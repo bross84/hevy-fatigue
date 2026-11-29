@@ -1796,3 +1796,11 @@ weight-and-reps estimate when effort is missing. It uses the +2.5% and −5%
 classification thresholds. Both badges show a count when fewer than four
 sessions qualify. The coach's e1RM evidence retains its own 28-day comparison.
 Chart range buttons leave both badge comparisons fixed.
+
+## Exercise detail and builder trends (2026-11-29, local, #212)
+
+Opening an exercise displays its Movement Trend chart at e1RM and 6M. Top Set,
+Avg Weight, Volume and the window controls stay available inside the detail.
+Back returns to the exercise list and restores the standalone chart selection.
+The program builder shows Load and e1RM beneath each movement name, including
+eligible-session counts when history is sparse.

@@ -286,7 +286,7 @@ class ReportIntegrationTests(TestCase):
         self.assertEqual([], report['progress_summary']['attention'])
 
     def test_exercise_metrics_load_prefers_exact_sets_and_e1rm_matches_chart(self):
-        from main import get_exercise_metrics
+        from main import ExerciseTrendRequest, get_exercise_metrics, get_exercise_trends
 
         self.seed(100, 110)
         with logger.get_db() as conn:
@@ -305,6 +305,13 @@ class ReportIntegrationTests(TestCase):
                 self.assertEqual('progressing', detail['e1rm_trend']['status'])
                 self.assertEqual('declining', detail['load_trend']['status'])
                 self.assertAlmostEqual((90 - 95) / 95 * 100, detail['load_trend']['change_pct'])
+            request = ExerciseTrendRequest(exercise_ids=['SQ', 'untrained', 'SQ'])
+            trends = get_exercise_trends(request, db=self.db)
+            self.assertEqual({'SQ', 'untrained'}, set(trends))
+            for metric in ('load_trend', 'e1rm_trend'):
+                self.assertEqual(detail[metric], trends['SQ'][metric])
+                self.assertEqual('insufficient_evidence', trends['untrained'][metric]['status'])
+                self.assertEqual(0, trends['untrained'][metric]['eligible_sessions'])
         self.assertEqual(snapshot, self.path.read_bytes())
 
     def test_exercise_metrics_trends_four_loads_without_qualifying_rpe(self):
@@ -324,7 +331,7 @@ class ReportIntegrationTests(TestCase):
             self.assertEqual(4, load['eligible_sessions'])
             self.assertEqual('progressing', load['status'])
             self.assertAlmostEqual(20, load['change_pct'])
-            chart = movements_session_trend(exercise_id='sq', window='all', db=self.db)
+            chart = movements_session_trend(exercise_id='SQ', window='all', db=self.db)
             estimates = [point['e1rm'] for point in chart if point['session_date'] <= str(DAY) and point['e1rm']][-4:]
             e1rm = detail['e1rm_trend']
             self.assertEqual(4, e1rm['eligible_sessions'])
