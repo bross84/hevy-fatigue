@@ -1032,3 +1032,14 @@ compare a movement's Load and e1RM summaries with its Exercises detail, then
 switch to a day with a newly added movement and check the eligible-session
 counts. Include the phone layout. The previous image can read the same plans
 and drafts without a data migration.
+
+## Program Builder weight settings and set entry release checks (#217)
+
+On the phone, add seven copies of one set using Additional sets, then add one
+set at a time with + Set. Verify the controls stay above the rows and a copied
+TS remains unchecked. Save and reopen a movement with an explicitly selected
+e1RM source, TM and LSe1RM off. In Log, verify the source and date, the trained
+movement's own Previous sets, and manual starting weight when the source is
+unavailable. Clear the source in the builder and load a fresh draft to verify
+the movement uses its own references. An earlier image can read the same plan
+JSON, but saving a plan there drops the new optional settings.

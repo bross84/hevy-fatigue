@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 from .database import get_db
 from .session_advice import OutcomeView
 from .motivation import MotivationRecord
+from .mesocycles import PlannedWeightSettings
 
 
 class PrescribedSet(BaseModel):
@@ -27,7 +28,7 @@ class PrescribedSet(BaseModel):
         return self
 
 
-class PrescribedExercise(BaseModel):
+class PrescribedExercise(PlannedWeightSettings):
     id: str = Field(min_length=1, max_length=200)
     exercise_template_id: str = Field(min_length=1, max_length=200)
     title: str = Field(max_length=200)

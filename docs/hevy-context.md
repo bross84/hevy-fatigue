@@ -1805,3 +1805,15 @@ Avg Weight, Volume and the window controls stay available inside the detail.
 Back returns to the exercise list and restores the standalone chart selection.
 The program builder shows Load and e1RM beneath each movement name, including
 eligible-session counts when history is sparse.
+
+## Program Builder weight settings and set entry (#217)
+
+An alternate e1RM source is selected explicitly for a planned movement. Log
+uses that movement's eligible historical e1RM for the configured e1RM or TM
+basis. The regular 90-day cutoff applies. If the selection has no usable
+history, Log asks for a starting weight. The trained movement keeps its
+identity, Previous sets, TS records and its own LSe1RM calculations.
+
+The builder can override the weight basis and LSe1RM for a planned movement.
+Existing plans inherit Log preferences. The set controls sit above the rows
+and can copy the last prescription up to the 50-set movement limit.

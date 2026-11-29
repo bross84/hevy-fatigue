@@ -8,6 +8,7 @@ const SessionCapture = (() => {
       plan_id:draft.planned_session?.mesocycle_id || null, session_id:draft.planned_session?.session_id || null,
       rpe_chart:[...chart].map(([key, percentage])=>({rpe:Number(key.split('|')[0]),reps:Number(key.split('|')[1]),percentage})),
       exercises:source==='ad_hoc'?[]:draft.exercises.map(ex=>({id:ex.id,exercise_template_id:ex.template_id,title:ex.title,notes:ex.notes || '',
+        ...ex.weightSettings,
         sets:ex.sets.map(s=>({id:s.review_id ||= id(),reps:number(s.tRepsMax == null ? s.reps : s.tReps),
           ...(s.tRepsMax == null ? {} : {reps_max:s.tRepsMax}),rpe:number(s.rpe),weight_kg:number(s.kg),type:s.type,ts:Boolean(s.ts)}))}))};
   }

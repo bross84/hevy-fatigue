@@ -4,7 +4,7 @@
   <script src="/training/static/exercise-trends.js?v=2"></script>
   <script src="/training/static/exercise-create.js?v=3"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
-  <script src="/training/static/draft-transfer.js?v=2"></script>
+  <script src="/training/static/draft-transfer.js?v=3"></script>
   <link rel="icon" type="image/png" sizes="192x192" href="/training/static/icon-192.png" />
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/training/manifest.webmanifest"><link rel="apple-touch-icon" href="/training/static/apple-touch-icon.png">
@@ -25,6 +25,9 @@ a {color:var(--accent)} h2 {font-size:19px;margin:0} h3 {font-size:16px;margin:0
 .movement {padding:14px;background:var(--soft);border:1px solid var(--line);border-radius:12px;margin:12px 0} .movement .row {margin-bottom:10px}
 .movement .grow {overflow-wrap:anywhere} .movement-actions {display:flex;flex-wrap:wrap;gap:6px}
 .movement-trends {display:flex;flex-wrap:wrap;column-gap:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.weight-settings {margin:12px 0}.weight-settings .row {align-items:flex-end;margin-bottom:0}
+.weight-settings select,.weight-settings button {max-width:100%}.source-controls {display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.set-tools {align-items:flex-end}.set-tools input {width:7.5rem}
 .set-scroll {overflow:auto}.plan-set {display:grid;grid-template-columns:30px minmax(100px,1.6fr) minmax(60px,1fr) minmax(74px,1.2fr) 44px 44px;gap:6px;align-items:center;min-width:370px;margin-bottom:6px}
 .plan-set input {min-width:0;width:100%;padding:6px;text-align:center}.plan-set input[type=checkbox] {min-height:24px;height:24px;accent-color:var(--accent)} .plan-head {font-size:12px;color:var(--muted);text-align:center}
 .plan-reps {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:2px;align-items:center;color:var(--muted)}
@@ -108,6 +111,94 @@ function repFields(set, i) {
  group.append(minimum,dash,maximum);validate();
  return group;
 }
+function weightSettings(day, ex) {
+ const fields=el('div','weight-settings'), row=el('div','row');
+ function choice(label, key, options){
+  const wrap=el('label',null,label), select=el('select');
+  select.setAttribute('aria-label',label+' for '+ex.title);
+  for(const [value,text] of options){const option=el('option',null,text);option.value=value;select.append(option);}
+  select.value=String(ex[key]??'');
+  select.addEventListener('change',()=>{
+   if(!select.value)delete ex[key];
+   else ex[key]=key==='ls_e1rm'?select.value==='true':select.value;
+   remember();
+  });
+  wrap.append(select);return wrap;
+ }
+ const source=el('div','source-controls');
+ const pick=button(ex.e1rm_source?.title||'Choose movement',()=>openPicker(day,ex,'source'));
+ pick.setAttribute('aria-label','Choose e1RM source for '+ex.title);
+ source.append(pick);
+ if(ex.e1rm_source)source.append(button('Use own history',()=>{delete ex.e1rm_source;remember();renderSession();}));
+ const sourceLabel=el('div');sourceLabel.append(el('div','muted','e1RM source'),source);
+ row.append(sourceLabel,
+  choice('Weight basis','weight_basis',[['','Saved setting'],['e1rm','e1RM'],['tm','TM'],['manual','Manual']]),
+  choice('LSe1RM','ls_e1rm',[['','Saved setting'],['true','On'],['false','Off']]));
+ fields.append(row);return fields;
+}
+function planSetEditor(ex, done){
+ const tools=el('div','row set-tools'), scroll=el('div','set-scroll');
+ const countLabel=el('label',null,'Additional sets'), count=el('input');
+ count.type='number';count.min=1;count.max=49;count.step=1;count.inputMode='numeric';
+ countLabel.append(count);
+ const addOne=button('+ Set',()=>add(1));
+ const addMany=button('Add sets',()=>{
+  if(!count.value)return;
+  const remaining=50-ex.sets.length;
+  count.setCustomValidity(count.valueAsNumber>remaining?'You can add up to '+remaining+' more sets.':'');
+  if(!count.reportValidity()){count.setCustomValidity('');return;}
+  add(count.valueAsNumber);
+  count.value='';
+  updateControls();
+  if(!addOne.disabled)addOne.focus({preventScroll:true});
+ });
+ count.addEventListener('input',updateControls);
+ count.addEventListener('keydown',event=>{
+  if(event.key==='Enter'){event.preventDefault();addMany.click();}
+ });
+ function updateControls(){
+  const remaining=50-ex.sets.length;
+  addOne.disabled=done||!remaining;
+  count.disabled=addOne.disabled;
+  addMany.disabled=count.disabled||!count.value;
+ }
+ function add(amount){
+  if(done||!Number.isInteger(amount)||amount<1||ex.sets.length+amount>50)return;
+  const last=ex.sets.at(-1);
+  ex.sets.push(...Array.from({length:amount},()=>({...last,ts:false})));
+  remember();renderRows();
+ }
+ function renderRows(){
+  const weightHead=el('span');
+  weightHead.append(el('span','wide-only','Weight ('),unit,el('span','wide-only',')'));
+  const labels=el('div','plan-set plan-head');
+  for(const label of ['Set','Reps','RPE',null,'TS',''])labels.append(label===null?weightHead:el('span',null,label));
+  const offset=scroll.scrollLeft;
+  scroll.replaceChildren(labels);
+  ex.sets.forEach((set,i)=>{
+   const row=el('div','plan-set'), factor=unit==='lb'?2.20462262185:1;
+   row.append(el('span','muted',String(i+1)),repFields(set,i),
+    numeric(set.rpe,'Target RPE',{min:4,max:10,step:.5,placeholder:'—'},v=>set.rpe=v),
+    numeric(set.weight_kg==null?null:Math.round(set.weight_kg*factor*100)/100,'Fixed weight in '+unit,
+     {min:0,step:'any',placeholder:'Auto'},v=>set.weight_kg=v==null?null:v/factor));
+   const ts=el('input');ts.type='checkbox';ts.checked=set.ts;ts.setAttribute('aria-label','Mark as TS');
+   ts.addEventListener('change',()=>{
+    ex.sets.forEach(x=>x.ts=false);set.ts=ts.checked;
+    for(const other of scroll.querySelectorAll('input[type=checkbox]'))if(other!==ts)other.checked=false;
+    remember();
+   });
+   const remove=button('×',()=>{ex.sets.splice(i,1);remember();renderRows();});
+   remove.setAttribute('aria-label','Remove set '+(i+1));
+   row.append(ts,remove);
+   if(done)row.querySelectorAll('input').forEach(input=>input.disabled=true);
+   remove.disabled=done||ex.sets.length===1;
+   scroll.append(row);
+  });
+  scroll.scrollLeft=offset;updateControls();
+ }
+ tools.append(addOne,countLabel,addMany);renderRows();
+ return [tools,scroll];
+}
 function rpeAssignmentField(ex){
  const label=el('label',null,'Contributes to RPE chart'),select=el('select');
  select.setAttribute('aria-label','RPE chart for '+ex.title);
@@ -170,12 +261,8 @@ function renderSession(focusReplacement=-1){const box=$('sessionEditor'),s=sessi
  const trends = el('div','movement-trends muted','Loading trends…');
  trendRows.push([ex.exercise_template_id, trends]);
  heading.append(el('h3',null,ex.title), trends);
- head.append(heading,actions);card.append(head,rpeAssignmentField(ex));
- const weightHead=()=>{const w=el('span');w.append(el('span','wide-only','Weight ('),unit,el('span','wide-only',')'));return w;};
- const scroll=el('div','set-scroll'),labels=el('div','plan-set plan-head');for(const text of ['Set','Reps','RPE',null,'TS',''])labels.append(text===null?weightHead():el('span',null,text));scroll.append(labels);
- ex.sets.forEach((set,i)=>{const row=el('div','plan-set');row.append(el('span','muted',String(i+1)),repFields(set,i),numeric(set.rpe,'Target RPE',{min:4,max:10,step:.5,placeholder:'—'},v=>set.rpe=v),numeric(set.weight_kg==null?null:Math.round(set.weight_kg*(unit==='lb'?2.20462262185:1)*100)/100,'Fixed weight in '+unit,{min:0,step:'any',placeholder:'Auto'},v=>set.weight_kg=v==null?null:v/(unit==='lb'?2.20462262185:1)));
- const ts=el('input');ts.type='checkbox';ts.checked=set.ts;ts.setAttribute('aria-label','Mark as TS');ts.addEventListener('change',()=>{ex.sets.forEach(x=>x.ts=false);set.ts=ts.checked;remember();renderSession();});row.append(ts,button('×',()=>{if(ex.sets.length===1)return message('A movement needs at least one set.');ex.sets.splice(i,1);remember();renderSession();}));scroll.append(row);});card.append(scroll,button('+ Set',()=>{if(ex.sets.length>=50)return;ex.sets.push({...ex.sets.at(-1),ts:false});remember();renderSession();}));
- const note=el('label',null,'Movement notes'),text=el('textarea');text.rows=1;text.value=ex.notes;text.maxLength=2000;text.addEventListener('input',()=>{ex.notes=text.value;remember();});note.append(text);card.append(note);if(done)card.querySelectorAll('input,textarea,button').forEach(control=>control.disabled=true);fields.append(card);});
+ head.append(heading,actions);card.append(head,rpeAssignmentField(ex),weightSettings(s,ex),...planSetEditor(ex,done));
+ const note=el('label',null,'Movement notes'),text=el('textarea');text.rows=1;text.value=ex.notes;text.maxLength=2000;text.addEventListener('input',()=>{ex.notes=text.value;remember();});note.append(text);card.append(note);if(done)card.querySelectorAll('input,textarea,select,button').forEach(control=>control.disabled=true);fields.append(card);});
  const addMovement=button('+ Movement',()=>openPicker(s));addMovement.disabled=done;fields.append(addMovement);box.append(fields,el('p','muted','Leave weight blank to plan from the movement’s current e1RM/TM and target RPE when you load the workout. Fixed weights override automatic loading. TS takes effect only after a checked set is saved.'));
  if(plan.id&&!dirty&&!done&&s.exercises.length){const a=el('a',null,'Load this workout into the log');a.href=startUrl(plan,s);box.append(a);}
  // Completed prescriptions are immutable; naming fields must also respect this.
@@ -189,7 +276,8 @@ function renderEditor(){applyNaming(plan);$('editor').hidden=false;$('usePlan').
 async function save(){if(busy||!$('editor').reportValidity())return false;busy=true;$('savePlan').disabled=true;try{plan.name=$('planName').value.trim();plan.notes=$('planNotes').value;applyNaming(plan);const body={name:plan.name,program_name:plan.program_name||'',cycle:plan.cycle===undefined?1:plan.cycle,week:plan.week===undefined?1:plan.week,notes:plan.notes,weeks:plan.weeks,revision:plan.revision,rpe_assignments:rpeAssignmentsForPlan()};plan=await api(plan.id?'/api/mesocycles/'+encodeURIComponent(plan.id):'/api/mesocycles',json(plan.id?'PUT':'POST',body));dirty=false;localStorage.removeItem(KEY);await refreshPlans();$('editor').hidden=true;message('Microcycle saved.');return true;}catch(e){message(e.message);return false;}finally{busy=false;$('savePlan').disabled=false;}}
 async function loadPicker(){
  const target=pickerTarget;
- const [list,history,assignments]=await Promise.allSettled([api('/exercises'),api('/hevy/workouts?page=1&page_size=10'),api('/rpe-chart-assignments')]);
+ const [list,history,assignments]=await Promise.allSettled([api('/exercises'),api('/hevy/workouts?page=1&page_size=10'),
+  target.mode==='source'?assignmentCatalog:api('/rpe-chart-assignments')]);
  if(target!==pickerTarget||!$('exercisePicker').open)return;
  if(list.status==='rejected')throw list.reason;
  if(assignments.status==='rejected')throw assignments.reason;
@@ -198,12 +286,12 @@ async function loadPicker(){
  $('pickerStatus').textContent=history.status==='fulfilled'?'Most recently trained first':'Recent history unavailable. Showing alphabetical order.';
  renderExercises();
 }
-async function openPicker(day,movement=null){
+async function openPicker(day,movement=null,mode=movement?'replace':'add'){
  if(busy||completed(day))return;
- const target=pickerTarget={day,movement,loaded:false},dialog=$('exercisePicker'),details=$('replacementDetails');
- message('');$('exercisePickerTitle').textContent=movement?'Replace movement':'Add movement';
+ const target=pickerTarget={day,movement,mode,loaded:false},dialog=$('exercisePicker'),details=$('replacementDetails');
+ message('');$('exercisePickerTitle').textContent=mode==='source'?'Choose e1RM source':movement?'Replace movement':'Add movement';
  details.hidden=!movement;
- if(movement)details.textContent=`Replacing ${movement.title}. Keeps sets, reps, target RPE and TS. Clears fixed weights and movement notes.`;
+ if(movement)details.textContent=mode==='source'?'Choose a movement to provide the starting e1RM for '+movement.title+'.':`Replacing ${movement.title}. Keeps sets, reps, target RPE and TS. Clears fixed weights and movement notes.`;
  $('exerciseSearch').value='';$('pickerStatus').textContent='';
  $('exerciseResults').replaceChildren(el('p','muted','Loading movements…'));dialog.showModal();
  try{await loadPicker();}catch(e){if(dialog.open&&pickerTarget===target)$('exerciseResults').replaceChildren(el('p','muted',e.message));}
@@ -212,6 +300,14 @@ function sortedExerciseMatches(items,workouts,query){const pool=new Map(items.ma
 function selectExercise(target,exercise){
  if(!plan||!$('exercisePicker').open||target!==pickerTarget||target.day!==session()||completed(target.day))return;
  const {day,movement}=target;
+ if(target.mode==='source'){
+  if(!day.exercises.includes(movement)||movement.exercise_template_id===exercise.id)return;
+  movement.e1rm_source={exercise_template_id:exercise.id,title:exercise.title};
+  $('exercisePicker').close();remember();renderSession();
+  const controls=$('sessionEditor').querySelectorAll('.source-controls');
+  controls[day.exercises.indexOf(movement)]?.querySelector('button')?.focus({preventScroll:true});
+  return;
+ }
  let index=-1;
  if(movement){
   index=day.exercises.indexOf(movement);
@@ -232,13 +328,15 @@ function renderExercises(){
  if(!$('exercisePicker').open||!pickerTarget?.loaded)return;
  const target=pickerTarget,box=$('exerciseResults');
  box.replaceChildren();
- const actions=el('div','picker-actions');
- for(const duplicate of [false,true])actions.append(button(duplicate?'Copy exercise':'+ New exercise',()=>ExerciseCreate.open({catalog,duplicate,onCreated:loadPicker})));
- box.append(actions);
- const excluded=new Set(target.movement?target.day.exercises.map(ex=>ex.exercise_template_id):[]);
+ if(target.mode!=='source'){
+  const actions=el('div','picker-actions');
+  for(const duplicate of [false,true])actions.append(button(duplicate?'Copy exercise':'+ New exercise',()=>ExerciseCreate.open({catalog,duplicate,onCreated:loadPicker})));
+  box.append(actions);
+ }
+ const excluded=new Set(target.mode==='source'?[target.movement.exercise_template_id]:target.movement?target.day.exercises.map(ex=>ex.exercise_template_id):[]);
  const hits=sortedExerciseMatches(catalog,recentWorkouts,$('exerciseSearch').value).filter(ex=>!excluded.has(ex.id)).slice(0,100);
  for(const ex of hits)box.append(button(ex.title,()=>selectExercise(target,ex)));
- if(!hits.length)box.append(el('p','muted',target.movement?'No matching movements outside this day.':'No matches. Refresh the exercise list if needed.'));
+ if(!hits.length)box.append(el('p','muted',target.mode==='replace'?'No matching movements outside this day.':'No matches. Refresh the exercise list if needed.'));
 }
 function cancelEdit(){if(busy)return;if(dirty&&!confirm(plan&&plan.id?'Discard your unsaved changes to this microcycle?':'Discard this new microcycle? It has not been saved.'))return;plan=null;wi=si=0;dirty=false;try{localStorage.removeItem(KEY);}catch(e){}$('editor').hidden=true;$('saveState').textContent='';message('');}
 $('cancelPlan').addEventListener('click',cancelEdit);

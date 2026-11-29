@@ -1972,3 +1972,15 @@ passed. The Docker preview used a separate localhost port and disposable data.
   1280 px checked both badges on stale and current movements, the four old
   points in the All chart data and the shared builder label.
 - Physical-device and deployed-history checks remain pending.
+
+## Program Builder weight settings and set entry (#217)
+
+- Docker built and started a disposable mocked preview at 127.0.0.1:8135.
+- Mocked Edge at 390 and 1280 px verified seven additional copies, a single
+  preserved TS, stable set control position, explicit source selection and
+  clearing, persistence in the builder and Log, TM and LSe1RM overrides, and
+  manual entry when the selected source has no usable estimate.
+- The existing builder replacement, day preview and reference-recency browser
+  checks passed. The three host JavaScript checks and all 41 Rackbook JavaScript
+  checks passed. Physical-device and real Hevy history checks remain pending.
+- The isolated Docker Python suites passed all 326 host and 544 Rackbook tests.

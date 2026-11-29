@@ -5,8 +5,8 @@
   <script src="/training/static/exercise-create.js?v=3"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
   <script src="/training/static/save-recovery.js?v=3"></script>
-  <script src="/training/static/draft-transfer.js?v=2"></script>
-  <script src="/training/static/session-review.js?v=2"></script>
+  <script src="/training/static/draft-transfer.js?v=3"></script>
+  <script src="/training/static/session-review.js?v=3"></script>
   <script src="/training/static/joint-hold.js?v=1"></script>
   <script src="/training/static/session-advice.js?v=3"></script>
   <script src="/training/static/session-motivation.js?v=4"></script>
@@ -913,13 +913,19 @@
       ex.staleTsConfirmation !== tsConfirmationKey(ex);
   }
   function historyReference(ex) {
-    const st = ex.ref.state;
+    const st = ex.weightSettings?.e1rm_source ? ex.sourceState : ex.ref.state;
     return st?.found && recentReference(st.workout_start_time) ? st : null;
   }
   function referenceNotice(ex) {
     const box = el("div", "reference-notice");
     if (ex.ref.autoWeights === false) return box;
-    if (staleTsPending(ex)) {
+    const selectedSource = ex.weightSettings?.e1rm_source;
+    if (selectedSource) {
+      const history = historyReference(ex);
+      const status = history ? fmtShortDate(history.workout_start_time) : ex.sourceState ?
+        "No usable e1RM from the last 90 days. Enter a starting weight." : "Loading e1RM…";
+      box.append(el("p", "muted", "Selected e1RM source: " + selectedSource.title + " · " + status));
+    } else if (staleTsPending(ex)) {
       const ts = ex.ref.ts;
       box.append(el("p", "muted", "Pinned TS: " + Math.round(ts.e1rm_lb) + " lb e1RM · " +
         (Number.isFinite(Date.parse(ts.set_at)) ? new Date(ts.set_at).toLocaleDateString(undefined, {year:"numeric",month:"short",day:"numeric"}) : "date unavailable") +
@@ -975,6 +981,7 @@
       const e1 = setE1rm(s);
       if (e1) return e1;
     }
+    if (ex.weightSettings?.e1rm_source) return null;
     const ts = ex.ref.ts;
     return ts && ts.found && !staleTsPending(ex) ? ts.e1rm_lb : null;
   }
@@ -983,9 +990,11 @@
   function currentE1rm(ex) {
     const anchor = anchorE1rm(ex);
     if (anchor) return { value: anchor, best: null };
-    if (staleTsPending(ex)) return null;
-    const best = bestSetToday(ex);
-    if (best) return { value: best.e1, best };
+    if (!ex.weightSettings?.e1rm_source) {
+      if (staleTsPending(ex)) return null;
+      const best = bestSetToday(ex);
+      if (best) return { value: best.e1, best };
+    }
     const st = historyReference(ex);
     return st && st.found ? { value: st.e1rm_lb, best: null } : null;
   }
@@ -1015,7 +1024,7 @@
   // best set of the last session, so a movement keeps its weights while you have no TS yet.
   function tmValue(ex) {
     const ts = ex.ref.ts, st = historyReference(ex);
-    if (ts && ts.found) return staleTsPending(ex) ? null : ts.e1rm_lb * ex.ref.tmPct;
+    if (!ex.weightSettings?.e1rm_source && ts?.found) return staleTsPending(ex) ? null : ts.e1rm_lb * ex.ref.tmPct;
     return st && st.found ? st.e1rm_lb * ex.ref.tmPct : null;
   }
 
@@ -1035,7 +1044,6 @@
       const v = lastSetE1rm(ex, index);
       if (v) return v;
     }
-    const st = ex.ref.state;
     if (ex.ref.basis === "tm") return tmValue(ex);
     const cur = currentE1rm(ex);
     return cur ? cur.value : null;
@@ -1056,7 +1064,9 @@
       if (s.done || s.manual || s.type === "warmup") return;
       const w = autoWeight(ex, i);
       if (w == null) {
-        if (ex.ref.autoWeights !== false && (staleTsPending(ex) || (ex.ref.state && !historyReference(ex) && !ex.ref.ts?.found))) {
+        const waitingForReference = ex.weightSettings?.e1rm_source ? !historyReference(ex) :
+          staleTsPending(ex) || (ex.ref.state && !historyReference(ex) && !ex.ref.ts?.found);
+        if (ex.ref.autoWeights !== false && waitingForReference) {
           s.kg = ""; delete s.autoSuggestion; showWeight(s, ex);
         }
         return;
@@ -1095,6 +1105,20 @@
 
   async function loadState(ex) {
     if (draft.frozenSave) return;
+    const source = ex.weightSettings?.e1rm_source;
+    if (source) {
+      const currentDraft = draft;
+      const read = id => api("/hevy/exercise-state/" + encodeURIComponent(id))
+        .catch(err => ({found:false,error:err.message}));
+      const [state, {found,e1rm_lb,workout_start_time,error}] = await Promise.all([
+        read(ex.template_id), read(source.exercise_template_id),
+      ]);
+      if (draft !== currentDraft || draft.frozenSave || !draft.exercises.includes(ex)) return;
+      ex.ref.state = state;
+      ex.sourceState = {found,e1rm_lb,workout_start_time,error};
+      applyAuto(ex); saveDraft(); refreshCard(ex);
+      return;
+    }
     await loadTs(ex);
     if (draft.frozenSave) return;
     try {
@@ -1117,6 +1141,13 @@
     refTimers[id] = setTimeout(async () => {
       const body = { basis: ex.ref.basis, auto_weights: ex.ref.autoWeights !== false, ls: ex.ref.ls, tm_pct: ex.ref.tmPct, step_kg: ex.ref.stepKg, step_lb: ex.ref.stepLb, bar_kg: ex.ref.barKg, chain_kg: ex.ref.chainKg, rest_sec: ex.ref.restSec, weight_unit: ex.ref.weightUnit ?? null };
       const pending = (refSaveQueues.get(id) || Promise.resolve()).catch(()=>{}).then(async () => {
+        // A planned override belongs to this workout, even when another preference is saved.
+        const defaults = refFromServer(id);
+        if (ex.weightSettings?.weight_basis) {
+          body.basis = defaults.basis;
+          body.auto_weights = defaults.autoWeights;
+        }
+        if (ex.weightSettings?.ls_e1rm != null) body.ls = defaults.ls;
         refs[id] = await api("/exercise-refs/" + encodeURIComponent(id), {
           method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
         });
@@ -1434,12 +1465,24 @@
       title: session.name, startedAt: new Date().toISOString(),
       planned_session: { mesocycle_id: plan.id, session_id: session.id },
       planLabel: plan.name + " · " + session.name,
-      exercises: session.exercises.map(ex => ({ id: uid(), template_id: ex.exercise_template_id,
-        title: ex.title, notes: ex.notes || "", ref: refFromServer(ex.exercise_template_id),
-        sets: ex.sets.map(s => ({type:s.type, ts:s.ts, kg:s.weight_kg == null ? "" : String(s.weight_kg),
+      exercises: session.exercises.map(ex => {
+        const ref = refFromServer(ex.exercise_template_id);
+        const {weight_basis, ls_e1rm, e1rm_source} = ex;
+        const weightSettings = {};
+        if (weight_basis) {
+          weightSettings.weight_basis = weight_basis;
+          ref.autoWeights = weight_basis !== "manual";
+          if (ref.autoWeights) ref.basis = weight_basis;
+        }
+        if (ls_e1rm != null) { weightSettings.ls_e1rm = ls_e1rm; ref.ls = ls_e1rm; }
+        if (e1rm_source) weightSettings.e1rm_source = e1rm_source;
+        return { id: uid(), template_id: ex.exercise_template_id,
+         title: ex.title, notes: ex.notes || "", ref,
+         ...(Object.keys(weightSettings).length ? {weightSettings} : {}),
+         sets: ex.sets.map(s => ({type:s.type, ts:s.ts, kg:s.weight_kg == null ? "" : String(s.weight_kg),
           reps:s.reps_max == null ? String(s.reps) : "", ...(s.reps_max == null ? {} : {tReps:String(s.reps), tRepsMax:s.reps_max}),
-          rpe:s.rpe == null ? "" : String(s.rpe), done:false, manual:s.weight_kg != null}))
-      }))
+          rpe:s.rpe == null ? "" : String(s.rpe), done:false, manual:s.weight_kg != null})) };
+      })
     };
     SessionCapture.start(draft, 'plan', rpeTable, plan.revision);
     for (const [index, exercise] of replacements || []) {
@@ -1720,7 +1763,9 @@
       if (caption) t.append(el("span", "cap", caption));
       const choose = () => {
         ex.ref.autoWeights = !(ex.ref.autoWeights !== false && ex.ref.basis === key);
-        ex.ref.basis = key; applyAuto(ex); saveDraft(); saveRef(ex); refreshCard(ex);
+        ex.ref.basis = key; applyAuto(ex); saveDraft();
+        if (!ex.weightSettings?.weight_basis) saveRef(ex);
+        refreshCard(ex);
       };
       t.addEventListener("click", choose);
       t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
@@ -1740,7 +1785,8 @@
     tmLabel.append(pct, "%");
     const tmv = tmValue(ex);
     const ts = ex.ref.ts;
-    const caption = markedTs(ex) ? "TS on save" : ts && ts.found ? "TS " + fmtShortDate(ts.set_at) : ts ? "no TS yet" : "";
+    const caption = markedTs(ex) ? "TS on save" :
+      ex.weightSettings?.e1rm_source ? "" : ts?.found ? "TS " + fmtShortDate(ts.set_at) : ts ? "no TS yet" : "";
     const tmTile = tile("tm", tmLabel, show(tmv != null ? Math.round(tmv) : null), caption);
     pct.addEventListener("input", () => {
       const v = Number(pct.value) / 100;
@@ -1755,7 +1801,11 @@
     const ls = el("button", "pill" + (active && ex.ref.ls ? " on" : ""), "LSe1RM");
     ls.type = "button"; ls.disabled = !active; ls.setAttribute("aria-pressed", String(active && ex.ref.ls));
     ls.title = active ? "Plan each set from the e1RM of the last set you ticked. Off: every set uses the e1RM or TM selected here." : "Select e1RM or TM to enable automatic weights.";
-    ls.addEventListener("click", () => { ex.ref.ls = !ex.ref.ls; applyAuto(ex); saveDraft(); saveRef(ex); refreshCard(ex); });
+    ls.addEventListener("click", () => {
+      ex.ref.ls = !ex.ref.ls; applyAuto(ex); saveDraft();
+      if (ex.weightSettings?.ls_e1rm == null) saveRef(ex);
+      refreshCard(ex);
+    });
     tiles.append(ls);
     wrap.append(tiles);
     if (!active) wrap.append(el("p", "muted", "Automatic weights off. Select e1RM or TM to enable."));
