@@ -284,6 +284,15 @@ def day_of(value):
         return None
 
 
+def _read_local_sessions(conn, start, end, result):
+    # Logger timestamps are UTC instants, but both views use the athlete's local days.
+    dates = (str(start), str(end))
+    result['sets'] = [dict(r) for r in conn.execute(
+        'SELECT * FROM logged_sets WHERE local_day(workout_start) BETWEEN ? AND ? ORDER BY workout_start,id', dates)]
+    result['reviews'] = [dict(r) for r in conn.execute(
+        'SELECT * FROM session_reviews WHERE local_day(workout_start) BETWEEN ? AND ? ORDER BY workout_start', dates)]
+
+
 def local_evidence(start, end):
     """Read only, no initialization, credentials, settings, or frozen-trial rewrites."""
     result = dict(status='unavailable', sets=[], reviews=[], plans=[], completions=[],
@@ -297,8 +306,7 @@ def local_evidence(start, end):
             conn.execute('BEGIN')
             def rows(sql, args=()):
                 return [dict(r) for r in conn.execute(sql, args)]
-            result['sets'] = rows('SELECT * FROM logged_sets WHERE local_day(workout_start)>=? AND local_day(workout_start)<=? ORDER BY workout_start,id', (str(start), str(end)))
-            result['reviews'] = rows('SELECT * FROM session_reviews WHERE local_day(workout_start)>=? AND local_day(workout_start)<=? ORDER BY workout_start', (str(start), str(end)))
+            _read_local_sessions(conn, start, end, result)
             result['plans'] = rows('SELECT id,active,archived,revision,document FROM mesocycles ORDER BY active DESC,updated_at DESC LIMIT 10')
             result['plan_count'] = conn.execute('SELECT COUNT(*) FROM mesocycles').fetchone()[0]
             result['completions'] = rows('SELECT mesocycle_id,session_id,hevy_workout_id,workout_start,outcome,note FROM mesocycle_completions WHERE local_day(workout_start)>=? AND local_day(workout_start)<=?', (str(start), str(end)))
@@ -388,16 +396,7 @@ def live_planning(conversation_id):
     return result
 
 
-def build_report(db, *, today=None, monitoring_context=None, context_limit=None, encode_report=None,
-                 protected_workouts=(), protected_plan_id=None):
-    context_limit=MAX_CONTEXT_CHARS if context_limit is None else context_limit
-    encode_report = encode_report or (lambda report: report)
-    today = today or local_day.local_today()
-    month_index = today.year * 12 + today.month - 1 - 6
-    year, month = divmod(month_index, 12)
-    start = date(year, month + 1, min(today.day, calendar.monthrange(year, month + 1)[1]))
-    local = local_evidence(start, today)
-    local['pretraining'].sort(key=lambda r:(r['workout_start'],r.get('recorded_at','')))
+def _merged_sessions(db, start, today, local):
     sessions = {}
     for row in db.query(WorkoutSession).filter(WorkoutSession.workout_date.between(start, today)).all():
         sessions[row.hevy_workout_id] = dict(id=row.hevy_workout_id, date=str(row.workout_date),
@@ -440,7 +439,41 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
             actual = parsed(review['actual'], [])
             if not any(ex.get('sets') for ex in actual):
                 sessions[key] = dict(id=key,date=local_day.local_day_text(review['workout_start']),title=parsed(review['review'],{}).get('title'),source='local_exact',sets=[],start_time=review['workout_start'])
-    ordered = sorted(sessions.values(), key=lambda r:(r['date'],r.get('start_time') or '',r['id']))
+    return sorted(sessions.values(), key=lambda r:(r['date'],r.get('start_time') or '',r['id']))
+
+
+def exercise_progress(db, exercise_id, *, today=None):
+    """Assess one movement from the same logged and imported sessions as the coach."""
+    today = today or local_day.local_today()
+    start = coaching_progress.history_start(today)
+    local = dict(sets=[], reviews=[])
+    try:
+        with closing(sqlite3.connect(database_path().as_uri()+'?mode=ro', uri=True, timeout=2)) as conn:
+            conn.row_factory = sqlite3.Row
+            local_day.register(conn)
+            conn.execute('BEGIN')
+            _read_local_sessions(conn, start, today, local)
+    except (sqlite3.Error, OSError):
+        # The coach can still assess the available imported evidence.
+        pass
+    sessions = _merged_sessions(db, start, today, local)
+    progress = coaching_progress.assess_at(sessions, today, [exercise_id])[exercise_id]
+    return dict(status=progress['status'], change_pct=progress.get('change_pct'),
+                period_days=coaching_progress.PERIOD_DAYS)
+
+
+def build_report(db, *, today=None, monitoring_context=None, context_limit=None, encode_report=None,
+                 protected_workouts=(), protected_plan_id=None):
+    context_limit=MAX_CONTEXT_CHARS if context_limit is None else context_limit
+    encode_report = encode_report or (lambda report: report)
+    today = today or local_day.local_today()
+    month_index = today.year * 12 + today.month - 1 - 6
+    year, month = divmod(month_index, 12)
+    start = date(year, month + 1, min(today.day, calendar.monthrange(year, month + 1)[1]))
+    local = local_evidence(start, today)
+    local['pretraining'].sort(key=lambda r:(r['workout_start'],r.get('recorded_at','')))
+    ordered = _merged_sessions(db, start, today, local)
+    reviews = {r['hevy_workout_id']:r for r in local['reviews']}
     exercises, weeks = {}, defaultdict(lambda:dict(sessions=0, known_working_sets=0, unknown_role_sets=0))
     for session in ordered:
         # Rolling 7-day windows end on the report date, never a calendar week; count all

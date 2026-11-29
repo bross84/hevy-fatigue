@@ -1773,3 +1773,13 @@ AI Coach and the weekly call read and propose ranges. They may suggest more
 load in prose after one comparable session with all prescribed working sets
 at the top and entered effort at or below target, subject to recovery and
 joint evidence. Plan proposals and edits retain their existing acceptance flow.
+
+## Exercise Metrics e1RM trend (2026-11-29, local; #190)
+
+The Exercise Metrics detail shows an e1RM tag under the exercise name. It uses
+the coach's median comparison of the latest 28 local days with the preceding
+28, including the same session merge, eligible sets and thresholds. The tag
+shows Gaining at +2.5% or higher, Declining at −5% or lower, and Steady between
+them. It shows Not enough data if either period falls short of its minimum:
+three recent eligible sessions and two earlier ones. Chart range buttons leave
+the trend comparison fixed.

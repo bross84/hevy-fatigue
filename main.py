@@ -3111,6 +3111,7 @@ def get_exercise_metrics(
                 LIMIT 1
             )
             SELECT
+                eb.exercise_id,
                 eb.last_date,
                 eb.total_sessions,
                 rt.exercise_title AS recent_title,
@@ -3234,6 +3235,7 @@ def get_exercise_metrics(
             "personal_records": personal_records,
             "top_3_best_sets": top_3_best_sets,
             "charts": charts,
+            "e1rm_trend": coaching.exercise_progress(db, base_row.exercise_id),
         }
 
     # ── List mode ──────────────────────────────────────────────────────────

@@ -51,11 +51,15 @@ def _day(value):
         return None
 
 
+def history_start(today):
+    return today - timedelta(days=2 * PERIOD_DAYS - 1)
+
+
 def collect(ordered, today):
     """{exercise_id: points/unusable/low_effort} for sessions in the two comparison periods.
 
     A point is one exposure whose anchor set is usable; sessions on `today` are included."""
-    first = today - timedelta(days=2 * PERIOD_DAYS - 1)
+    first = history_start(today)
     found = {}
     for session in ordered:
         day = _day(session['date'])

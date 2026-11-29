@@ -993,3 +993,11 @@ Keep the usual backups and export unfinished drafts before a rollback. An older
 image loads ranged sets at the lower bound and may drop maxima when saving plan
 edits. Finish or export ranged drafts with the range-aware build before rolling
 back and defer editing affected microcycles until it is restored.
+
+## Exercise Metrics e1RM trend release checks (2026-11-29, pending; #190)
+
+On the deployed Exercises tab, open a movement with at least three eligible
+sessions in the last 28 days and two in the preceding 28. Compare its new tag
+with the same day's coaching evidence, then switch chart date ranges. Open a
+movement with sparse history to check the Not enough data state.
+The change needs no migration. The prior image can read the same databases.

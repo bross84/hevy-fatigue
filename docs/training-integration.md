@@ -921,3 +921,12 @@ one such session for a load suggestion after checking recorded loads and
 recent recovery. It can propose a range through the existing week-proposal
 and plan-change blocks. A load suggestion is prose and the athlete controls
 weight entry.
+
+## Exercise Metrics e1RM trend data (2026-11-29, local; #190)
+
+`GET /api/exercises/metrics?exercise_id=…` adds `e1rm_trend` with status,
+percentage change when available, and days per comparison period. The route
+uses the coach's shared read-only session merge and progress assessor over
+the two comparison periods. Matching local sessions supply the exact logged
+sets and Hevy imports cover other sessions. The chart window is independent.
+No provider call or SQLite schema change is required.
