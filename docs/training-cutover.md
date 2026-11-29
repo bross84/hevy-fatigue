@@ -1010,16 +1010,11 @@ image loads ranged sets at the lower bound and may drop maxima when saving plan
 edits. Finish or export ranged drafts with the range-aware build before rolling
 back and defer editing affected microcycles until it is restored.
 
-## Exercise Metrics e1RM trend release checks (2026-11-29, pending; #190)
+## Exercise Metrics session trend release checks (2026-11-29, pending; #190)
 
-On the deployed Exercises tab, open a movement with at least three eligible
-sessions in the last 28 days and two in the preceding 28. Compare its new tag
-with the same day's coaching evidence, then switch chart date ranges. Open a
-movement with sparse history to check the Not enough data state.
-The change needs no migration. The prior image can read the same databases.
-
-For the working-load follow-up, check a movement with two loaded sessions in
-each 28-day window and missing or low RPE. Compare the Load badge with the
-median heaviest working load in each window. Check the displayed counts for a
-movement with fewer sessions and that the chart range leaves both badges fixed.
-The load comparison is calculated on read and needs no migration or backfill.
+Open a movement with four sessions spaced unevenly, including missing or low
+RPE. Check Load against the heaviest working
+loads and e1RM against the verified session estimates in Movement Trends. Each
+badge compares the latest two values with the two before them. Check that a
+movement with fewer eligible sessions shows its count and that switching chart
+ranges leaves both badges fixed. There is no migration or backfill.

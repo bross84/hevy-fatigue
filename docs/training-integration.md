@@ -937,19 +937,13 @@ recent recovery. It can propose a range through the existing week-proposal
 and plan-change blocks. A load suggestion is prose and the athlete controls
 weight entry.
 
-## Exercise Metrics e1RM trend data (2026-11-29, local; #190)
+## Exercise Metrics session trends (2026-11-29, local; #190)
 
-`GET /api/exercises/metrics?exercise_id=…` adds `e1rm_trend` with status,
-percentage change when available, and days per comparison period. The route
-uses the coach's shared read-only session merge and progress assessor over
-the two comparison periods. Matching local sessions supply the exact logged
-sets and Hevy imports cover other sessions. The chart window is independent.
-No provider call or SQLite schema change is required.
-
-### Exercise Metrics working-load trend follow-up
-
-The exercise detail response also includes `load_trend`. It uses the same
-merged sessions and fixed 28-day periods. The comparison requires two sessions
-per period, each with a positive working load and reps. It reports status,
-change percentage and both session counts without an RPE filter. Load and
-e1RM describe separate measurements and can move in different directions.
+`GET /api/exercises/metrics?exercise_id=…` returns `load_trend` and `e1rm_trend`, each with status,
+percentage change when available, `sessions_per_group` and `eligible_sessions`
+(capped at four). Both compare the latest two eligible sessions with the two
+before them across all available history. Load reads merged local and imported
+working weights without an RPE filter. e1RM uses the Movement Trends chart's
+estimator and verified imported session scope. Chart ranges are independent.
+The coach continues to use its separate e1RM assessment. No provider call or
+SQLite schema change is required.

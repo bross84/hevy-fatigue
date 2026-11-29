@@ -8027,16 +8027,17 @@ function _exmTrendTag(trend, metric) {
     percent = change && Math.abs(change) < 0.05
       ? ' (&lt;0.1%)' : ` ${change > 0 ? '+' : ''}${change.toFixed(1)}%`;
   }
-  const days = trend.period_days;
-  const counts = [trend.recent_sessions, trend.previous_sessions, trend.minimum_sessions];
-  const load = metric === 'Load';
-  const detail = load && counts.every(Number.isInteger)
-    ? `. Median of the heaviest working load per session. ${counts[0]} recent and ${counts[1]} earlier sessions (${counts[2]} needed in each period).` : '';
-  const comparison = Number.isInteger(days) && days > 0
-    ? ` title="Last ${days} days vs the previous ${days} days${detail}"` : '';
-  const shortfall = trend.status === 'insufficient_evidence' && detail
-    ? ` (${counts[0]} recent, ${counts[1]} earlier)` : '';
-  return `<span class="exm-trend-tag"${comparison}>${metric} · ${labels[trend.status]}${percent}${shortfall}</span>`;
+  const group = trend.sessions_per_group;
+  let comparison = '';
+  let shortfall = '';
+  if (Number.isInteger(group) && Number.isInteger(trend.eligible_sessions)) {
+    const measure = metric === 'Load' ? 'heaviest working weight' : 'charted estimated 1RM';
+    comparison = `Median ${measure} in the latest ${group} sessions vs the ${group} before them`;
+    shortfall = ` (${trend.eligible_sessions} of ${group * 2} sessions)`;
+  }
+  const title = comparison ? ` title="${comparison}"` : '';
+  const counts = trend.status === 'insufficient_evidence' ? shortfall : '';
+  return `<span class="exm-trend-tag"${title}>${metric} · ${labels[trend.status]}${percent}${counts}</span>`;
 }
 
 async function loadExerciseDetail(exerciseId, windowDays = 0) {
@@ -8099,7 +8100,7 @@ async function loadExerciseDetail(exerciseId, windowDays = 0) {
     </div>
     <div class="exm-trends">
       ${_exmTrendTag(data.load_trend, 'Load')}
-      ${data.e1rm_trend?.status === 'insufficient_evidence' ? '' : _exmTrendTag(data.e1rm_trend, 'e1RM')}
+      ${_exmTrendTag(data.e1rm_trend, 'e1RM')}
     </div>
     <div class="exm-detail-sesscount">Total Sessions: ${data.total_sessions ?? '\u2014'}</div>
 

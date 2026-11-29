@@ -1,22 +1,18 @@
 """Descriptive load trends for the Exercises tab."""
-from datetime import date, timedelta
+from itertools import groupby, islice
 from math import isfinite
 from statistics import median
 
-from coaching_progress import PERIOD_DAYS, history_start
+from coaching_progress import DECLINE_PCT, NOISE_PCT
+from database import WorkoutLog, WorkoutSession
+from rpe_table import calculate_e1rm
 
-MIN_LOAD_SESSIONS = 2
+SESSIONS_PER_GROUP = 2
 
 
-def load_trend(sessions, exercise_id, today):
-    """Compare the median of each period's heaviest working load per session."""
-    first = history_start(today)
-    boundary = today - timedelta(days=PERIOD_DAYS - 1)
-    exercise_id = exercise_id.casefold()
-    recent, previous = [], []
-    for session in sessions:
-        day = date.fromisoformat(session['date'])
-        if not first <= day <= today:
+def _latest_working_loads(ordered_sessions, exercise_id, today):
+    for session in reversed(ordered_sessions):
+        if session['date'] > today:
             continue
         weights = [s['weight_kg'] for s in session['sets']
                    if s['exercise_id'].casefold() == exercise_id
@@ -24,12 +20,51 @@ def load_trend(sessions, exercise_id, today):
                    and s['reps'] is not None and s['reps'] > 0
                    and s['weight_kg'] is not None and isfinite(s['weight_kg']) and s['weight_kg'] > 0]
         if weights:
-            (recent if day >= boundary else previous).append(max(weights))
+            yield max(weights)
 
-    result = dict(status='insufficient_evidence', change_pct=None, period_days=PERIOD_DAYS,
-                  recent_sessions=len(recent), previous_sessions=len(previous), minimum_sessions=MIN_LOAD_SESSIONS)
-    if min(len(recent), len(previous)) >= MIN_LOAD_SESSIONS:
-        now, before = median(recent), median(previous)
-        status = 'progressing' if now > before else 'declining' if now < before else 'flat'
-        result.update(status=status, change_pct=(now / before - 1) * 100)
+
+def _compare_latest(values, *, rise=0, drop=0):
+    required = 2 * SESSIONS_PER_GROUP
+    points = list(islice(values, required))
+    result = dict(status='insufficient_evidence', change_pct=None,
+                  eligible_sessions=len(points), sessions_per_group=SESSIONS_PER_GROUP)
+    if len(points) == required:
+        now = median(points[:SESSIONS_PER_GROUP])
+        before = median(points[SESSIONS_PER_GROUP:])
+        change = (now - before) / before * 100
+        classification = round(change, 6)
+        status = 'flat'
+        if change > 0 and classification >= rise:
+            status = 'progressing'
+        elif change < 0 and classification <= -drop:
+            status = 'declining'
+        result.update(status=status, change_pct=change)
     return result
+
+
+def load_trend(ordered_sessions, exercise_id, today):
+    """Compare the heaviest working load from each of the latest four sessions."""
+    return _compare_latest(_latest_working_loads(ordered_sessions, exercise_id.casefold(), str(today)))
+
+
+def best_session_e1rm(sets):
+    """Use the same session estimate in the movement chart and the Exercises badge."""
+    estimates = (calculate_e1rm(row.weight_lbs, row.reps, row.rpe, row.rir) for row in sets)
+    best = max((value for value in estimates if value is not None), default=None)
+    return round(best, 1) if best is not None else None
+
+
+def _latest_e1rm_estimates(db, exercise_id, today):
+    rows = (db.query(WorkoutLog.workout_id, WorkoutLog.weight_lbs, WorkoutLog.reps, WorkoutLog.rpe, WorkoutLog.rir)
+            .join(WorkoutSession, WorkoutLog.workout_id == WorkoutSession.hevy_workout_id)
+            .filter(WorkoutLog.exercise_id.collate('NOCASE') == exercise_id,
+                    WorkoutSession.verification_status == 'verified', WorkoutSession.workout_date <= today)
+            .order_by(WorkoutSession.workout_date.desc(), WorkoutLog.workout_id.desc()))
+    for _, sets in groupby(rows, key=lambda row: row.workout_id):
+        estimate = best_session_e1rm(sets)
+        if estimate is not None and isfinite(estimate) and estimate > 0:
+            yield estimate
+
+
+def e1rm_trend(db, exercise_id, today):
+    return _compare_latest(_latest_e1rm_estimates(db, exercise_id, today), rise=NOISE_PCT, drop=DECLINE_PCT)
