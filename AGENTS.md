@@ -32,6 +32,8 @@ HEVY_WRITES_ENABLED defaults to 0; preview also blocks at the client layer.
 Never use the real Hevy account or real databases in tests/experiments. Mock the
 client below routes and use temporary SQLite. tools.preview_app provides an
 entirely mocked disposable preview. Never deploy intermediate logging builds.
+Use 127.0.0.1:8135 for the local Docker dev server. Replace the active local
+preview on that port and shut down superseded previews.
 
 Every combined UI save supplies a persisted UUID and frozen payload. Commit
 sending before remote I/O, remote ID before local effects, and all required local
