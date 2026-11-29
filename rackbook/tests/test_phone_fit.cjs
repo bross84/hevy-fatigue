@@ -21,7 +21,6 @@ for (const page of ['rackbook/log.html', 'rackbook/mesocycles.html', 'rackbook/p
 // #121
 const meso = read('rackbook/mesocycles.html');
 assert.match(meso, /label input,label textarea \{[^}]*font-size:16px/, 'Plans form boxes are 16px');
-assert.match(meso, /#weekText \{font:16px\//, 'Write week as text box is 16px');
 // The 16px dropdown rule lives in the shared theme that every training page links.
 assert.match(read('rackbook/static/theme.css'), /\.controls select \{[^}]*font-size: 16px/, 'shared theme dropdowns are 16px');
 for (const page of ['rackbook/stress.html', 'rackbook/trial.html']) {
@@ -107,6 +106,5 @@ assert.match(plans, /function showEditor\(\)\{\$\('editor'\)\.scrollIntoView\(\{
 assert.match(plans, /function openPlan\(p\) \{[^\n]*renderEditor\(\);message\(''\);showEditor\(\);\}/, 'Edit plan scrolls to the editor');
 assert.match(plans, /function newPlan\(\)\{[^\n]*renderEditor\(\);showEditor\(\);\}/, 'New microcycle scrolls to the editor');
 assert.match(plans, /function duplicateMicrocycle\(p\)\{[^\n]*renderEditor\(\);showEditor\(\);\}/, 'Duplicate microcycle scrolls to the editor');
-assert.match(plans, /renderEditor\(\);wtDone\(\);showEditor\(\);/, 'Write week as text scrolls to the editor');
-assert.equal((plans.match(/showEditor\(\);/g) || []).length, 4, 'redraws while editing never jump the page');
+assert.equal((plans.match(/showEditor\(\);/g) || []).length, 3, 'redraws while editing never jump the page');
 console.log('Phone fit (#120 safe areas, #121 16px boxes, #122 messages above the bar, #106 Edit plan) passed');

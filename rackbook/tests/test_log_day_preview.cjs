@@ -4,10 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const WeekText = require('../static/week-text.js');
 const log = fs.readFileSync(path.join(__dirname, '..', 'log.html'), 'utf8');
 
-const start = log.indexOf('  function dayPreview(session)');
+const start = log.indexOf('  function plannedSetsText(sets)');
 const end = log.indexOf('  async function loadPlannedStart()');
 assert.ok(start > 0 && end > start, 'day preview helper is present');
 function el(tag, cls, text) {
@@ -15,12 +14,12 @@ function el(tag, cls, text) {
     append(...xs) { this.children.push(...xs); }, setAttribute(k, v) { this.attrs[k] = v; },
     addEventListener(n, fn) { this.events[n] = fn; } };
 }
-const ctx = vm.createContext({ el, WeekText });
+const ctx = vm.createContext({ el });
 vm.runInContext(log.slice(start, end), ctx);
 
 const [toggle, list] = ctx.dayPreview({ name: 'Day 2 Lower', exercises: [
-  { title: 'Squat (Barbell)', notes: '', tm_pct: null, sets: [
-    { reps: 3, rpe: 8, ts: true }, { reps: 5, rpe: 7, backoff: true }, { reps: 5, rpe: 7, backoff: true }] },
+  { title: 'Squat (Barbell)', notes: '', sets: [
+    { reps: 3, rpe: 8, ts: true }, { reps: 5, rpe: 7 }, { reps: 5, rpe: 7 }] },
   { title: 'Romanian Deadlift (Barbell)', notes: 'Pause at the knee', sets: [
     { reps: 8, rpe: 7 }, { reps: 8, rpe: 7 }, { reps: 8, rpe: 7 }] },
   { title: 'Leg Curl', notes: '', sets: [] }] });
@@ -43,7 +42,7 @@ assert.equal(list.attrs['aria-label'], 'Day 2 Lower preview');
 assert.equal(list.children.length, 3, 'one row per movement');
 const [squat, rdl, curl] = list.children;
 assert.equal(squat.children[0].textContent, 'Squat (Barbell)');
-assert.equal(squat.children[1].textContent, '1x3@8 TS, 2x5@7 BO', 'sets use the week-text shorthand');
+assert.equal(squat.children[1].textContent, '1x3@8 TS, 2x5@7', 'sets use the short form');
 assert.equal(squat.children.length, 2, 'no note line without a note');
 assert.equal(rdl.children[1].textContent, '3x8@7');
 assert.equal(rdl.children[2].textContent, 'Pause at the knee', 'movement notes show');
