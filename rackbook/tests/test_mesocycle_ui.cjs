@@ -72,6 +72,7 @@ const logContext=vm.createContext({trainingUrl:path=>path.startsWith("/training/
 logContext.rpeTable=new Map();
 vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../static/session-review.js'),'utf8'),logContext);
 vm.runInContext(log.slice(log.indexOf('  async function loadPlannedWorkout('),log.indexOf('  async function loadPlannedQuery(')),logContext);
+vm.runInContext(log.slice(log.indexOf('  function swappedMovement('),log.indexOf('  function swapExercise(')),logContext);
 vm.runInContext(log.slice(log.indexOf('  function buildEntry()'),log.indexOf('  const saveDialog =')),logContext);
 (async()=>{
  let activationUrl='',activationFailure=false;
@@ -126,6 +127,13 @@ vm.runInContext(log.slice(log.indexOf('  function buildEntry()'),log.indexOf('  
  assert.equal(sets.every(s=>!s.done),true);assert.equal(loaded[0],'squat');
  await logContext.loadPlannedWorkout('plan-1','a');assert.equal(snapshots,1,'Reload must preserve an existing matching draft');
  await assert.rejects(logContext.loadPlannedWorkout('plan-1','b'),/needs movements/);
+ const currentDraft=logContext.draft;
+ logContext.draft=null;
+ doc.revision=2;
+ const previewSwap=new Map([[0,{id:'front',title:'Front Squat'}]]);
+ await assert.rejects(logContext.loadPlannedWorkout('plan-1','a',previewSwap,1),/changed since you previewed/);
+ assert.equal(logContext.draft,null,'A stale preview must leave the starting draft untouched');
+ logContext.draft=currentDraft;
  sets[0].done=true;sets[0].kg='120';
  const payload=logContext.buildEntry();
  assert.equal(payload.weight_unit,'kg');assert.equal(payload.planned_session.session_id,'a');assert.equal(payload.exercises[0].sets.length,1);
@@ -145,5 +153,25 @@ vm.runInContext(log.slice(log.indexOf('  function buildEntry()'),log.indexOf('  
  await logContext.loadPlannedWorkout('plan-1','a');assert.equal(logContext.draft.title,'BS-Bridge1.2.1');
  logContext.draft.exercises[0].sets[0].done=true;logContext.draft.exercises[0].sets[0].kg='120';
  assert.equal(logContext.buildEntry().title,'BS-Bridge1.2.1','Generated name must reach the Hevy save payload');
+ doc.weeks[0].sessions[0].exercises[0].sets[1].reps_max=8;
+ logContext.draft=null;
+ await logContext.loadPlannedWorkout('plan-1','a');
+ const ranged=logContext.draft.exercises[0].sets[1];
+ assert.equal(ranged.reps,'','A range requires independently logged actual reps');
+ assert.equal(ranged.tReps,'5');
+ assert.equal(ranged.tRepsMax,8);
+ ranged.done=true;ranged.reps='7';ranged.arpe='6';
+ logContext.draft.exercises[0].sets[0].ts=false;
+ const rangedPayload=logContext.buildEntry();
+ assert.equal(rangedPayload.exercises[0].sets[0].reps,7);
+ const target=rangedPayload.prescription.exercises[0].sets[1];
+ assert.deepEqual([target.reps,target.reps_max],[5,8]);
+ logContext.draft=null;
+ await logContext.loadPlannedWorkout('plan-1','a',previewSwap,2);
+ const replacement=logContext.draft.exercises[0];
+ assert.equal(replacement.template_id,'front');
+ assert.deepEqual([replacement.sets[1].tReps,replacement.sets[1].tRepsMax,replacement.sets[1].kg],['5',8,'']);
+ assert.equal(logContext.draft.prescription.exercises[0].exercise_template_id,'squat');
+ assert.equal(logContext.draft.prescription.exercises[0].sets[1].reps_max,8);
  console.log('Mesocycle sequencing, independent copies, log draft/loading, fixed/auto weights, TS, checked-only save linkage and script syntax passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

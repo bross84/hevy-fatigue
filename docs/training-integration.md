@@ -901,3 +901,47 @@ multi-tab settings page) is deleted and `GET /training/legacy` returns a no-cach
 Exercise sync is in the Log and Plans pickers, and its Theme and kg/lbs controls affected nothing
 else. The lbs control wrote `"lbs"` while Log reads `"lb"`. training.js no longer checks for that
 page's `#themeSelect`. No storage, trial timing or service-worker scope changed.
+
+## Builder movement replacement (2026-11-28, local, #204)
+
+`rackbook/mesocycles.html` extends the existing picker and edits the selected
+movement in the browser draft. The existing revision-checked plan `PUT` saves
+it and compares trained and skipped prescriptions in the same transaction.
+There are no new routes or schema changes. The browser and Coach have separate
+implementations because the builder can edit an unsaved draft and the Coach
+applies a revision-pinned change to a saved plan. The mocked browser check
+compares the two saved prescriptions for the default replacement.
+
+Log's Preview day holds swaps in memory for each pending day on the start screen. It uses Log's
+exercise picker and blocks loading a staged swap if the plan revision changed or the day was
+finished after the preview. On load, session capture records the saved prescription before the
+swap is applied to the normal Log draft. The plan link is retained for completion on workout save.
+
+## Planned rep ranges (2026-11-29, local; #203)
+
+`PlannedSet` and coach set proposals accept optional `reps_max` above `reps`,
+up to 100. Existing fixed sets serialize as before. The logger draft retains the
+range beside actual reps, including across reload and draft transfer. The
+captured prescription and saved session review carry the bounds. Completed
+reps and exact effort continue through the existing workout save, monitoring
+and trial paths. Automatic ranged loads still require a strength reference and
+an RPE chart cell for the upper bound. An absent maximum is omitted from
+serialized prescriptions so pre-upgrade frozen workout identities keep their
+canonical hash.
+
+The review records whether all the movement's prescribed working sets matched
+their set identities and roles, reached the upper bound at a usable load, and
+had entered RPE at or below both original and final targets. The coach can use
+one such session for a load suggestion after checking recorded loads and
+recent recovery. It can propose a range through the existing week-proposal
+and plan-change blocks. A load suggestion is prose and the athlete controls
+weight entry.
+
+## Exercise Metrics e1RM trend data (2026-11-29, local; #190)
+
+`GET /api/exercises/metrics?exercise_id=…` adds `e1rm_trend` with status,
+percentage change when available, and days per comparison period. The route
+uses the coach's shared read-only session merge and progress assessor over
+the two comparison periods. Matching local sessions supply the exact logged
+sets and Hevy imports cover other sessions. The chart window is independent.
+No provider call or SQLite schema change is required.

@@ -1862,3 +1862,62 @@ Docker and physical-device limitations remain unchanged. No deployment.
   the log held no errors. The container and image were removed.
 - Not run: the mocked browser preview (the built-in browser would not open localhost) and physical-device checks
   (see the removal note in `docs/training-cutover.md`). No real Hevy account or real database used.
+
+## Builder movement replacement release evidence (2026-11-28, local, #204)
+
+- Python in isolated Docker containers with disposable databases: 323 host and
+  542 Rackbook tests passed. All 47 host and Rackbook JavaScript checks passed.
+- `python -X utf8 -m tools.check_builder_replacement_browser` passed at 390 and
+  1280 px using the mocked preview. It covers shared search, exclusion of existing
+  movements, cancel and keyboard focus, draft reload, the saved result matching a
+  default Coach swap, Add, trained/skipped locks and refusal when the day is
+  skipped while the edit is open. The weekly Coach and stabilization browser
+  checks also passed.
+- Baseline: the stabilization check timed out on the old **Edit plan** button
+  label on clean HEAD. It passed after its selector was updated to the existing
+  **Edit microcycle** label. Its behavior assertions were retained.
+- The Docker image built. The existing write-disabled startup check passed with
+  networking disabled, read-only root and temporary mounts. It covered repeated
+  startup, mounted routes and assets, separate schemas and the workout write guard.
+- Physical-device and deployed-data checks are pending. Verification used mocked
+  Hevy and Coach services and disposable databases.
+
+The Log Preview day follow-up passed the same 323 host, 542 Rackbook and 47 JavaScript
+checks. The mocked 390 and 1280 px browser runs covered opening and cancelling the
+picker, search, swap and Undo, independently selecting days, and loading the replacement
+with the original session evidence and saved plan intact. The mesocycle JS check verifies
+that a stale preview leaves the draft untouched. The existing stabilization check also
+passed. The Docker preview used a separate localhost port and disposable data.
+
+## Planned rep ranges release evidence (2026-11-29, local; #203)
+
+- Python passed in isolated containers with in-memory temporary storage. 323
+  host tests and 544 Rackbook tests passed, including range validation,
+  coach proposal persistence, and the one-session progression evidence gate.
+- All 44 requested JavaScript checks passed. The Log day preview groups ranged
+  and fixed sets separately, and the workout payload tests preserve the range
+  with the prescription and the performed reps with the actual set.
+- Mocked Edge browser coverage used 320, 390 and 1280 px widths. It checked
+  Builder validation, Log reload, upper-bound load and planned
+  stress, actual reps after completion, and the saved session review.
+- After removing the per-set copy buttons, a focused Edge check confirmed that
+  `+ Set` duplicates the preceding range, RPE and fixed load, leaves the new
+  TS box clear, and allows independent edits at all three widths.
+- Docker built and started with isolated temporary databases and networking
+  disabled. Both schemas initialized and host, Log and plan routes returned 200.
+- Pre-existing browser failure. The broad training script expects the old
+  `Plans` sidebar label. The baseline menu already displays `Microcycles`.
+  The focused range check completes independently.
+- Physical-device and deployed-data checks are pending. No real Hevy account,
+  production database or live AI provider was used.
+
+## Exercise Metrics e1RM trend release evidence (2026-11-29, local; #190)
+
+- All 324 host tests, 544 Rackbook tests and 47 JavaScript checks passed.
+  The host regression matches the detail API to the coach when local logged
+  sets disagree with the Hevy imports and when the chart range changes.
+- The Docker build started on the existing localhost port 8135. The preview
+  restored the disposable databases and kept the rep-range demo plan.
+- Edge verified all four tag states, the fixed trend comparison after a chart
+  range change, fit at 320, 390 and 1280 px, and contrast in light and dark.
+  Physical-device and deployed-data checks remain pending.

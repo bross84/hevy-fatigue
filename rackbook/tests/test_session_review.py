@@ -21,6 +21,29 @@ def captured_payload():
 
 
 class SessionDescriptionTests(unittest.TestCase):
+    def test_range_progression_requires_all_prescribed_sets_and_entered_effort(self):
+        payload = captured_payload()
+        planned = payload['prescription']['exercises'][0]['sets']
+        planned.pop()
+        actual = payload['exercises'][0]['sets']
+        for target, result in zip(planned, actual):
+            target.update(reps=8, reps_max=10, rpe=8)
+            result.update(reps=10, rpe=8, target_rpe=8)
+        ex = build(payload)['movements'][0]
+        self.assertTrue(ex['hit_rep_range_top'])
+        self.assertEqual((ex['planned_reps'], ex['planned_reps_max'], ex['completed_reps']), (16, 20, 20))
+        self.assertEqual(ex['sets'][0]['planned_reps_max'], 10)
+        for key, value in [('reps', 9), ('rpe', 8.5), ('target_rpe', 7.5), ('ts', True), ('weight_kg', None)]:
+            with self.subTest(key=key):
+                modified = copy.deepcopy(payload)
+                modified['exercises'][0]['sets'][0][key] = value
+                self.assertFalse(build(modified)['movements'][0]['hit_rep_range_top'])
+        actual[0]['review']['rpe_source'] = 'copied_target'
+        self.assertFalse(build(payload)['movements'][0]['hit_rep_range_top'])
+        actual[0]['review']['rpe_source'] = 'entered'
+        actual.pop()
+        self.assertFalse(build(payload)['movements'][0]['hit_rep_range_top'])
+
     def test_original_sets_reps_and_like_for_like_e1rm(self):
         payload=captured_payload()
         before=copy.deepcopy(payload)

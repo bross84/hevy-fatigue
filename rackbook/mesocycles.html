@@ -3,7 +3,7 @@
   <script src="/training/static/training.js?v=2"></script>
   <script src="/training/static/exercise-create.js?v=3"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
-  <script src="/training/static/draft-transfer.js?v=1"></script>
+  <script src="/training/static/draft-transfer.js?v=2"></script>
   <link rel="icon" type="image/png" sizes="192x192" href="/training/static/icon-192.png" />
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/training/manifest.webmanifest"><link rel="apple-touch-icon" href="/training/static/apple-touch-icon.png">
@@ -22,14 +22,17 @@ a {color:var(--accent)} h2 {font-size:19px;margin:0} h3 {font-size:16px;margin:0
 .sidebar details {border-bottom:1px solid var(--line);padding:8px 0} summary {cursor:pointer;min-height:36px} .session-tab {width:100%;text-align:left;margin:3px 0;border-color:transparent;font-size:14px}
 .session-tab[aria-current=true] {background:var(--accent-soft);color:var(--accent);border-color:var(--accent)} .editor-tools {margin-bottom:16px} .day-name-tools {align-items:flex-end} #cycleNumber,#weekNumber {width:100px} #programName {min-width:0} .editor-title .row>label {max-width:100%}
 .movement {padding:14px;background:var(--soft);border:1px solid var(--line);border-radius:12px;margin:12px 0} .movement .row {margin-bottom:10px}
-.set-scroll {overflow:auto}.plan-set {display:grid;grid-template-columns:30px minmax(58px,1fr) minmax(60px,1fr) minmax(90px,1.4fr) 44px 44px;gap:6px;align-items:center;min-width:370px;margin-bottom:6px}
+.movement .grow {overflow-wrap:anywhere} .movement-actions {display:flex;flex-wrap:wrap;gap:6px}
+.set-scroll {overflow:auto}.plan-set {display:grid;grid-template-columns:30px minmax(100px,1.6fr) minmax(60px,1fr) minmax(74px,1.2fr) 44px 44px;gap:6px;align-items:center;min-width:370px;margin-bottom:6px}
 .plan-set input {min-width:0;width:100%;padding:6px;text-align:center}.plan-set input[type=checkbox] {min-height:24px;height:24px;accent-color:var(--accent)} .plan-head {font-size:12px;color:var(--muted);text-align:center}
+.plan-reps {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:2px;align-items:center;color:var(--muted)}
+.plan-reps input {appearance:textfield}.plan-reps input::-webkit-inner-spin-button {appearance:none}
 .danger {color:var(--danger,#a32d2d);background:var(--danger-bg,#fcebeb)} .message {padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:16px;background:var(--card)} #status:empty {display:none}
 .editor-title {margin-bottom:16px}.editor-title label {margin-bottom:10px} .savebar {position:sticky;bottom:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;z-index:2;box-shadow:var(--shadow);margin-top:14px}
 dialog {color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(560px,95vw);max-height:80vh} dialog::backdrop {background:rgba(0,0,0,.4)} #exerciseResults {max-height:50vh;overflow:auto;margin-top:12px} .picker-footer {border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.picker-footer button {font-size:13px} #exerciseResults button {display:block;width:100%;text-align:left;margin-bottom:6px} #exerciseResults .picker-actions button {display:flex;align-items:center;justify-content:center;width:auto;text-align:center;margin:0} .empty {padding:24px 0;text-align:center;color:var(--muted)}
 @media(max-width:750px) {.editor-layout{grid-template-columns:minmax(0,1fr)}.sidebar{position:static;max-height:250px}}
 /* Phones: the three number boxes share the width so TS and remove stay in view (#134). */
-@media(max-width:480px) {.plan-set{grid-template-columns:22px repeat(3,minmax(0,1fr)) 34px 32px;gap:5px;min-width:0}.plan-set input{padding:6px 2px}.plan-set .wide-only{display:none}}
+@media(max-width:480px) {.plan-set{grid-template-columns:22px minmax(0,1.65fr) minmax(0,1fr) minmax(0,1fr) 34px 32px;gap:5px;min-width:0}.plan-set input{padding:6px 2px}.plan-set .wide-only{display:none}}
 </style><link rel="stylesheet" href="/training/static/theme.css?v=3" />  <script src="/training/static/app-menu.js?v=4"></script>
 </head><body><main>
 <header class="app-header"><div class="page-heading"><div class="page-title"><span class="eyebrow">Hevy-Fatigue</span><h1>Microcycles</h1></div></div><nav class="app-nav" aria-label="Pages" data-app-menu="shell"></nav></header>
@@ -43,12 +46,13 @@ dialog {color:var(--text);background:var(--card);border:1px solid var(--line);bo
  <div class="editor-layout"><aside class="card sidebar"><h3>Days</h3><div id="weeks"></div><button id="addDay" type="button">+ Add day</button></aside><section class="card"><div id="sessionEditor"></div></section></div>
  <div class="row savebar"><span id="saveState" class="muted grow"></span><button id="savePlan" class="primary" type="submit">Save microcycle</button><button id="usePlan" type="button">Use this microcycle</button><button id="cancelPlan" type="button">Cancel</button></div>
 </form>
-<dialog id="exercisePicker" aria-label="Add movement"><div class="row"><h2 class="grow">Add movement</h2><button id="closeExercisePicker" type="button" class="close-x" aria-label="Close">✕</button></div><label>Find an exercise<input id="exerciseSearch" type="search" placeholder="Search your Hevy exercises"></label><div id="exerciseResults"></div><div class="row picker-footer"><span id="pickerStatus" class="muted grow" role="status">Most recently trained first</span><button id="syncExercises" type="button">Refresh list</button></div></dialog>
+<dialog id="exercisePicker" aria-labelledby="exercisePickerTitle"><div class="row"><h2 id="exercisePickerTitle" class="grow">Add movement</h2><button id="closeExercisePicker" type="button" class="close-x" aria-label="Close">✕</button></div><p id="replacementDetails" class="muted" hidden></p><label>Find an exercise<input id="exerciseSearch" type="search" placeholder="Search your Hevy exercises" autofocus></label><div id="exerciseResults"></div><div class="row picker-footer"><span id="pickerStatus" class="muted grow" role="status">Most recently trained first</span><button id="syncExercises" type="button">Refresh list</button></div></dialog>
 </main><script>
 if ('serviceWorker' in navigator) navigator.serviceWorker.register(trainingUrl('/sw.js')).catch(()=>{});
 const $=id=>document.getElementById(id), KEY='training.mesocycleEditor';
 // Unsaved editor changes survive reloads and can be transferred between devices.
 let plans=[], plan=null, wi=0, si=0, dirty=false, catalog=[], recentWorkouts=[], busy=false, assignmentCatalog={};
+let pickerTarget=null;
 let unit='kg';try{if(localStorage.getItem('training.unit')==='lb')unit='lb';}catch(e){}
 const id=()=>crypto.randomUUID ? crypto.randomUUID() : Date.now()+'-'+Math.random();
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
@@ -88,6 +92,20 @@ function removeDay(){const s=session();if(!s)return;if(completed(s))return messa
 function renderWeeks(){applyNaming(plan);const box=$('weeks');box.replaceChildren();wi=0;si=Math.max(0,Math.min(si,plan.weeks[0].sessions.length-1));$('addDay').disabled=plan.weeks[0].sessions.length>=14;plan.weeks[0].sessions.forEach((s,j)=>{const b=button((completed(s)?'✓ ':'')+s.name,()=>{si=j;renderWeeks();renderSession();},'session-tab');b.setAttribute('aria-label',b.textContent);b.setAttribute('aria-current',String(j===si));box.append(b);});}
 function nameField(label,value,change){const wrap=el('label',null,label),input=el('input');input.value=value;input.required=true;input.maxLength=120;input.addEventListener('input',()=>{change(input.value);remember();});input.addEventListener('change',renderWeeks);wrap.append(input);return wrap;}
 function numeric(value,label,attrs,change){const input=el('input');input.type='number';input.value=value??'';input.setAttribute('aria-label',label);for(const[k,v]of Object.entries(attrs))input.setAttribute(k,v);input.addEventListener('input',()=>{change(input.value===''?null:Number(input.value));remember();});return input;}
+function repFields(set, i) {
+ const group=el('div','plan-reps'), dash=el('span',null,'–');
+ dash.setAttribute('aria-hidden','true');
+ function validate(){
+  maximum.setCustomValidity(set.reps_max!=null&&set.reps!=null&&set.reps_max<=set.reps?'Enter a maximum above the minimum.':'');
+ }
+ const minimum=numeric(set.reps,'Reps, set '+(i+1),{min:1,max:100,step:1,required:''},v=>{set.reps=v;validate();});
+ const maximum=numeric(set.reps_max,'Maximum reps, set '+(i+1),{min:2,max:100,step:1,placeholder:'Max'},v=>{
+  if(v==null)delete set.reps_max;else set.reps_max=v;
+  validate();
+ });
+ group.append(minimum,dash,maximum);validate();
+ return group;
+}
 function rpeAssignmentField(ex){
  const label=el('label',null,'Contributes to RPE chart'),select=el('select');
  select.setAttribute('aria-label','RPE chart for '+ex.title);
@@ -99,31 +117,85 @@ function rpeAssignmentField(ex){
  return label;
 }
 function rpeAssignmentsForPlan(){const ids=new Set(plan.weeks.flatMap(w=>w.sessions.flatMap(s=>s.exercises.map(ex=>ex.exercise_template_id))));return Object.fromEntries(Object.entries(plan.rpe_assignments||{}).filter(([id])=>ids.has(id)));}
-function renderSession(){const box=$('sessionEditor'),s=session();box.replaceChildren();if(!s){box.append(el('p','empty','No days yet. Add a day to start planning.'),button('Add first day',addDay));return;}const done=completed(s);
+function renderSession(focusReplacement=-1){const box=$('sessionEditor'),s=session();box.replaceChildren();if(!s){box.append(el('p','empty','No days yet. Add a day to start planning.'),button('Add first day',addDay));return;}const done=completed(s);let replacementFocus;
  const titleRow=el('div','row editor-tools day-name-tools');titleRow.append(nameField('Day name',s.name,v=>s.name=v),button('Duplicate day',()=>{if(plan.weeks[wi].sessions.length>=14)return message('A week can have up to 14 workouts.');const copy=cloneSession(s);copy.name+=' copy';plan.weeks[wi].sessions.push(copy);si=plan.weeks[wi].sessions.length-1;remember();renderEditor();}));box.append(titleRow);
  const tools=el('div','row editor-tools');const remove=button('Remove day',removeDay,'danger');remove.disabled=done;if(done)remove.title='Completed days retain their history';tools.append(remove);box.append(tools);
  if(done)box.append(el('p','muted','Completed workout: duplicate it to make a new session. Its original prescription stays intact.'));
  const fields=el('fieldset');fields.style.cssText='border:0;padding:0;margin:0;min-width:0';
  if(!s.exercises.length)fields.append(el('p','empty','Add a movement to begin planning this workout.'));
- s.exercises.forEach((ex,ei)=>{const card=el('div','movement'),head=el('div','row');head.append(el('h3','grow',ex.title),button('↑',()=>{if(ei){[s.exercises[ei-1],s.exercises[ei]]=[s.exercises[ei],s.exercises[ei-1]];remember();renderSession();}}),button('Remove',()=>{if(confirm('Remove '+ex.title+' from this microcycle?')){s.exercises.splice(ei,1);remember();renderSession();}},'danger'));card.append(head,rpeAssignmentField(ex));
+ s.exercises.forEach((ex,ei)=>{const card=el('div','movement'),head=el('div','row'),actions=el('div','movement-actions');
+ const replace=button('Replace',()=>openPicker(s,ex));replace.setAttribute('aria-label','Replace '+ex.title);
+ if(ei===focusReplacement)replacementFocus=replace;
+ actions.append(button('↑',()=>{if(ei){[s.exercises[ei-1],s.exercises[ei]]=[s.exercises[ei],s.exercises[ei-1]];remember();renderSession();}}),replace,button('Remove',()=>{if(confirm('Remove '+ex.title+' from this microcycle?')){s.exercises.splice(ei,1);remember();renderSession();}},'danger'));
+ head.append(el('h3','grow',ex.title),actions);card.append(head,rpeAssignmentField(ex));
  const weightHead=()=>{const w=el('span');w.append(el('span','wide-only','Weight ('),unit,el('span','wide-only',')'));return w;};
  const scroll=el('div','set-scroll'),labels=el('div','plan-set plan-head');for(const text of ['Set','Reps','RPE',null,'TS',''])labels.append(text===null?weightHead():el('span',null,text));scroll.append(labels);
- ex.sets.forEach((set,i)=>{const row=el('div','plan-set');row.append(el('span','muted',String(i+1)),numeric(set.reps,'Reps',{min:1,max:100,step:1,required:''},v=>set.reps=v),numeric(set.rpe,'Target RPE',{min:4,max:10,step:.5,placeholder:'—'},v=>set.rpe=v),numeric(set.weight_kg==null?null:Math.round(set.weight_kg*(unit==='lb'?2.20462262185:1)*100)/100,'Fixed weight in '+unit,{min:0,step:'any',placeholder:'Auto'},v=>set.weight_kg=v==null?null:v/(unit==='lb'?2.20462262185:1)));
+ ex.sets.forEach((set,i)=>{const row=el('div','plan-set');row.append(el('span','muted',String(i+1)),repFields(set,i),numeric(set.rpe,'Target RPE',{min:4,max:10,step:.5,placeholder:'—'},v=>set.rpe=v),numeric(set.weight_kg==null?null:Math.round(set.weight_kg*(unit==='lb'?2.20462262185:1)*100)/100,'Fixed weight in '+unit,{min:0,step:'any',placeholder:'Auto'},v=>set.weight_kg=v==null?null:v/(unit==='lb'?2.20462262185:1)));
  const ts=el('input');ts.type='checkbox';ts.checked=set.ts;ts.setAttribute('aria-label','Mark as TS');ts.addEventListener('change',()=>{ex.sets.forEach(x=>x.ts=false);set.ts=ts.checked;remember();renderSession();});row.append(ts,button('×',()=>{if(ex.sets.length===1)return message('A movement needs at least one set.');ex.sets.splice(i,1);remember();renderSession();}));scroll.append(row);});card.append(scroll,button('+ Set',()=>{if(ex.sets.length>=50)return;ex.sets.push({...ex.sets.at(-1),ts:false});remember();renderSession();}));
  const note=el('label',null,'Movement notes'),text=el('textarea');text.rows=1;text.value=ex.notes;text.maxLength=2000;text.addEventListener('input',()=>{ex.notes=text.value;remember();});note.append(text);card.append(note);if(done)card.querySelectorAll('input,textarea,button').forEach(control=>control.disabled=true);fields.append(card);});
- const addMovement=button('+ Movement',openPicker);addMovement.disabled=done;fields.append(addMovement);box.append(fields,el('p','muted','Leave weight blank to plan from the movement’s current e1RM/TM and target RPE when you load the workout. Fixed weights override automatic loading. TS takes effect only after a checked set is saved.'));
+ const addMovement=button('+ Movement',()=>openPicker(s));addMovement.disabled=done;fields.append(addMovement);box.append(fields,el('p','muted','Leave weight blank to plan from the movement’s current e1RM/TM and target RPE when you load the workout. Fixed weights override automatic loading. TS takes effect only after a checked set is saved.'));
  if(plan.id&&!dirty&&!done&&s.exercises.length){const a=el('a',null,'Load this workout into the log');a.href=startUrl(plan,s);box.append(a);}
  // Completed prescriptions are immutable; naming fields must also respect this.
  titleRow.querySelector('input').disabled=done;titleRow.querySelector('input').readOnly=!!(plan.program_name||'').trim();
+ replacementFocus?.focus();
 }
 // On a phone the plan cards fill the screen and the editor opens below them, so take you to it.
 function showEditor(){$('editor').scrollIntoView({block:'start',behavior:'instant'});}
 function renderEditor(){applyNaming(plan);$('editor').hidden=false;$('usePlan').disabled=!plan.weeks[0].sessions.length;$('programName').value=plan.program_name||'';$('cycleNumber').value=plan.cycle===undefined?1:(plan.cycle??'');$('weekNumber').value=plan.week===undefined?1:(plan.week??'');for(const key of ['programName','cycleNumber','weekNumber'])$(key).disabled=!!(plan.completed||[]).length;$('planName').value=plan.name;$('planName').readOnly=!!(plan.program_name||'').trim();$('planNotes').value=plan.notes;$('saveState').textContent=dirty?'Unsaved changes':'Microcycle saved';renderWeeks();renderSession();}
 async function save(){if(busy||!$('editor').reportValidity())return false;busy=true;$('savePlan').disabled=true;try{plan.name=$('planName').value.trim();plan.notes=$('planNotes').value;applyNaming(plan);const body={name:plan.name,program_name:plan.program_name||'',cycle:plan.cycle===undefined?1:plan.cycle,week:plan.week===undefined?1:plan.week,notes:plan.notes,weeks:plan.weeks,revision:plan.revision,rpe_assignments:rpeAssignmentsForPlan()};plan=await api(plan.id?'/api/mesocycles/'+encodeURIComponent(plan.id):'/api/mesocycles',json(plan.id?'PUT':'POST',body));dirty=false;localStorage.removeItem(KEY);await refreshPlans();$('editor').hidden=true;message('Microcycle saved.');return true;}catch(e){message(e.message);return false;}finally{busy=false;$('savePlan').disabled=false;}}
-async function loadPicker(){const [list,history,assignments]=await Promise.allSettled([api('/exercises'),api('/hevy/workouts?page=1&page_size=10'),api('/rpe-chart-assignments')]);if(list.status==='rejected')throw list.reason;if(assignments.status==='rejected')throw assignments.reason;assignmentCatalog=assignments.value;catalog=list.value;recentWorkouts=history.status==='fulfilled'?history.value.workouts:[];$('pickerStatus').textContent=history.status==='fulfilled'?'Most recently trained first':'Recent history unavailable. Showing alphabetical order.';renderExercises();}
-async function openPicker(){message('');$('exercisePicker').showModal();$('exerciseSearch').value='';$('exerciseResults').replaceChildren(el('p','muted','Loading movements…'));try{await loadPicker();$('exerciseSearch').focus();}catch(e){$('exerciseResults').replaceChildren(el('p','muted',e.message));}}
+async function loadPicker(){
+ const target=pickerTarget;
+ const [list,history,assignments]=await Promise.allSettled([api('/exercises'),api('/hevy/workouts?page=1&page_size=10'),api('/rpe-chart-assignments')]);
+ if(target!==pickerTarget||!$('exercisePicker').open)return;
+ if(list.status==='rejected')throw list.reason;
+ if(assignments.status==='rejected')throw assignments.reason;
+ assignmentCatalog=assignments.value;catalog=list.value;recentWorkouts=history.status==='fulfilled'?history.value.workouts:[];
+ target.loaded=true;
+ $('pickerStatus').textContent=history.status==='fulfilled'?'Most recently trained first':'Recent history unavailable. Showing alphabetical order.';
+ renderExercises();
+}
+async function openPicker(day,movement=null){
+ if(busy||completed(day))return;
+ const target=pickerTarget={day,movement,loaded:false},dialog=$('exercisePicker'),details=$('replacementDetails');
+ message('');$('exercisePickerTitle').textContent=movement?'Replace movement':'Add movement';
+ details.hidden=!movement;
+ if(movement)details.textContent=`Replacing ${movement.title}. Keeps sets, reps, target RPE and TS. Clears fixed weights and movement notes.`;
+ $('exerciseSearch').value='';$('pickerStatus').textContent='';
+ $('exerciseResults').replaceChildren(el('p','muted','Loading movements…'));dialog.showModal();
+ try{await loadPicker();}catch(e){if(dialog.open&&pickerTarget===target)$('exerciseResults').replaceChildren(el('p','muted',e.message));}
+}
 function sortedExerciseMatches(items,workouts,query){const pool=new Map(items.map(e=>[e.id,e])),lastUsed=new Map(),terms=query.toLowerCase().trim().split(/\s+/);for(const w of workouts){const time=Date.parse(w.start_time)||0;for(const ex of w.exercises||[]){const key=ex.exercise_template_id;if(!key)continue;if(!pool.has(key)&&ex.title)pool.set(key,{id:key,title:ex.title});lastUsed.set(key,Math.max(lastUsed.get(key)||0,time));}}return [...pool.values()].filter(e=>terms.every(t=>e.title.toLowerCase().includes(t))).sort((a,b)=>(lastUsed.get(b.id)||0)-(lastUsed.get(a.id)||0)||a.title.localeCompare(b.title));}
-function renderExercises(){const box=$('exerciseResults');box.replaceChildren();const actions=el('div','picker-actions');for(const duplicate of [false,true])actions.append(button(duplicate?'Copy exercise':'+ New exercise',()=>ExerciseCreate.open({catalog,duplicate,onCreated:loadPicker})));box.append(actions);const hits=sortedExerciseMatches(catalog,recentWorkouts,$('exerciseSearch').value).slice(0,100);for(const ex of hits)box.append(button(ex.title,()=>{session().exercises.push({exercise_template_id:ex.id,title:ex.title,notes:'',sets:[{reps:5,rpe:7,weight_kg:null,type:'normal',ts:false}]});if(assignmentCatalog[ex.id]&&!Object.hasOwn(plan.rpe_assignments||{},ex.id)){plan.rpe_assignments||={};plan.rpe_assignments[ex.id]=structuredClone(assignmentCatalog[ex.id]);}$('exercisePicker').close();remember();renderSession();}));if(!hits.length)box.append(el('p','muted','No matches. Refresh the exercise list if needed.'));}
+function selectExercise(target,exercise){
+ if(!plan||!$('exercisePicker').open||target!==pickerTarget||target.day!==session()||completed(target.day))return;
+ const {day,movement}=target;
+ let index=-1;
+ if(movement){
+  index=day.exercises.indexOf(movement);
+  if(index<0||day.exercises.some(ex=>ex.exercise_template_id===exercise.id))return;
+  // Match the default Coach swap in plan_changes.py while keeping this edit in the local draft.
+  const sets=movement.sets.map(set=>({...set,weight_kg:null}));
+  day.exercises[index]={exercise_template_id:exercise.id,title:exercise.title,notes:'',sets};
+ }else{
+  day.exercises.push({exercise_template_id:exercise.id,title:exercise.title,notes:'',sets:[{reps:5,rpe:7,weight_kg:null,type:'normal',ts:false}]});
+ }
+ if(assignmentCatalog[exercise.id]&&!Object.hasOwn(plan.rpe_assignments||{},exercise.id)){
+  plan.rpe_assignments||={};
+  plan.rpe_assignments[exercise.id]=structuredClone(assignmentCatalog[exercise.id]);
+ }
+ $('exercisePicker').close();remember();renderSession(index);
+}
+function renderExercises(){
+ if(!$('exercisePicker').open||!pickerTarget?.loaded)return;
+ const target=pickerTarget,box=$('exerciseResults');
+ box.replaceChildren();
+ const actions=el('div','picker-actions');
+ for(const duplicate of [false,true])actions.append(button(duplicate?'Copy exercise':'+ New exercise',()=>ExerciseCreate.open({catalog,duplicate,onCreated:loadPicker})));
+ box.append(actions);
+ const excluded=new Set(target.movement?target.day.exercises.map(ex=>ex.exercise_template_id):[]);
+ const hits=sortedExerciseMatches(catalog,recentWorkouts,$('exerciseSearch').value).filter(ex=>!excluded.has(ex.id)).slice(0,100);
+ for(const ex of hits)box.append(button(ex.title,()=>selectExercise(target,ex)));
+ if(!hits.length)box.append(el('p','muted',target.movement?'No matching movements outside this day.':'No matches. Refresh the exercise list if needed.'));
+}
 function cancelEdit(){if(busy)return;if(dirty&&!confirm(plan&&plan.id?'Discard your unsaved changes to this microcycle?':'Discard this new microcycle? It has not been saved.'))return;plan=null;wi=si=0;dirty=false;try{localStorage.removeItem(KEY);}catch(e){}$('editor').hidden=true;$('saveState').textContent='';message('');}
 $('cancelPlan').addEventListener('click',cancelEdit);
 $('newPlan').addEventListener('click',newPlan);$('addDay').addEventListener('click',addDay);

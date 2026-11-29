@@ -48,7 +48,8 @@ def _movements(proposed):
             if not key:
                 continue
             entry = found.setdefault(key, dict(title=movement.get('title') or key, reps=[]))
-            entry['reps'].extend(s['reps'] for s in movement.get('sets') or [] if isinstance(s.get('reps'), int))
+            for s in movement.get('sets') or []:
+                entry['reps'].extend(s[k] for k in ('reps', 'reps_max') if isinstance(s.get(k), int))
     return [(key, v['title'], [min(v['reps']), max(v['reps'])] if v['reps'] else None) for key, v in found.items()]
 
 

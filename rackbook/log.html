@@ -5,10 +5,10 @@
   <script src="/training/static/exercise-create.js?v=3"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
   <script src="/training/static/save-recovery.js?v=3"></script>
-  <script src="/training/static/draft-transfer.js?v=1"></script>
-  <script src="/training/static/session-review.js?v=1"></script>
+  <script src="/training/static/draft-transfer.js?v=2"></script>
+  <script src="/training/static/session-review.js?v=2"></script>
   <script src="/training/static/joint-hold.js?v=1"></script>
-  <script src="/training/static/session-advice.js?v=2"></script>
+  <script src="/training/static/session-advice.js?v=3"></script>
   <script src="/training/static/session-motivation.js?v=4"></script>
   <script src="/training/static/plan-proposal.js?v=5"></script>
   <script src="/training/static/plan-change.js?v=1"></script>
@@ -61,9 +61,13 @@
     .day-preview {list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--line);border-radius:8px}
     .day-preview li {padding:8px 10px;border-top:1px solid var(--line)}
     .day-preview li:first-child {border-top:0}
-    .day-preview .dp-title {font-weight:600}
+    .day-preview .dp-row {display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+    .day-preview .dp-copy {min-width:0}
+    .day-preview .dp-change {display:flex;align-items:center;flex-wrap:wrap;gap:0 6px}
+    .day-preview .dp-title {font-weight:600;overflow-wrap:anywhere}
+    .day-preview button {font-size:14px;padding:6px 10px;flex:none}
     .day-preview .dp-sets {color:var(--muted);font-size:14px}
-    .day-preview .dp-note {color:var(--muted);font-size:13px;font-style:italic}
+    .day-preview .dp-note {color:var(--muted);font-size:13px;font-style:italic;overflow-wrap:anywhere}
     #weeklyCall .reply {white-space:pre-wrap;margin:8px 0}
     #weeklyCall .actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
     .plan-proposal {margin:8px 0 12px;padding:10px 12px;border:1px solid var(--accent);border-radius:8px;max-width:100%;overflow-wrap:anywhere}
@@ -347,7 +351,7 @@
     .workout-log.typing main { padding-bottom: 60vh; }
     .workout-log.keypad-open main { padding-bottom: calc(var(--keypad-height, 250px) + 32px); }
   </style>
-  <link rel="stylesheet" href="/training/static/logger-layout.css?v=18" />
+  <link rel="stylesheet" href="/training/static/logger-layout.css?v=19" />
 </head>
 <body class="workout-log">
 <button id="loggerNavScrim" type="button" aria-label="Close navigation" hidden></button>
@@ -439,6 +443,7 @@
       <button id="closePicker" type="button" class="close-x" aria-label="Close">✕</button>
     </div>
     <p id="pickerTitle" class="picker-title" hidden></p>
+    <p id="previewSwapDetails" class="hint" hidden>Keeps sets, reps, target RPE and TS. Clears fixed weights and movement notes.</p>
     <p id="syncnote" class="hint" hidden>Updating your exercise list from Hevy…</p>
     <div id="results"></div>
   </div>
@@ -663,9 +668,10 @@
     const sets = [], preview_sets = [];
     for (const ex of draft.exercises.filter((e) => e.template_id === templateId)) {
       for (const s of ex.sets) {
-        const kg = num(s.kg), reps = Number(s.reps), logged = s.done ? (s.arpe ?? s.rpe) : s.rpe;
+        const kg = num(s.kg), repText = s.done ? s.reps : (s.tRepsMax ?? s.reps);
+        const reps = Number(repText), logged = s.done ? (s.arpe ?? s.rpe) : s.rpe;
         const entry = { type: s.type, weight_kg: Number.isFinite(kg) && kg >= 0 ? kg : null,
-          reps: String(s.reps).trim() && Number.isInteger(reps) && reps >= 0 ? reps : null,
+          reps: String(repText).trim() && Number.isInteger(reps) && reps >= 0 ? reps : null,
           rpe: logged ? Number(logged) : null };
         preview_sets.push(entry);
         if (s.done) sets.push(entry);
@@ -1037,7 +1043,7 @@
 
   function autoWeight(ex, index) {
     const s = ex.sets[index];
-    const base = baseFor(ex, index), reps = parseInt(s.reps, 10), rpe = parseFloat(s.rpe);
+    const base = baseFor(ex, index), reps = parseInt(s.tRepsMax ?? s.reps, 10), rpe = parseFloat(s.rpe);
     if (!base || !(reps > 0) || isNaN(rpe)) return null;
     const pct = pctFor(rpe, reps);
     return pct ? plannedKg(base * pct, ex.ref) : null;
@@ -1229,25 +1235,27 @@
     actions.append(open); box.append(actions);
   }
 
+  function repTargetText(reps, max) {
+    return max == null ? String(reps ?? "") : reps + "–" + max;
+  }
   // A movement's planned sets in short form, e.g. "1x3@8 TS, 2x5@7": consecutive sets with the same reps
   // and top-set mark form one group; the RPE shows once when equal, else one per set.
   function plannedSetsText(sets) {
     const groups = [];
     for (const s of sets || []) {
       const cur = groups[groups.length - 1], prev = cur && cur[cur.length - 1];
-      if (prev && prev.reps === s.reps && !!prev.ts === !!s.ts) cur.push(s); else groups.push([s]);
+      if (prev && prev.reps === s.reps && (prev.reps_max ?? null) === (s.reps_max ?? null) && !!prev.ts === !!s.ts) cur.push(s); else groups.push([s]);
     }
     return groups.map((g) => {
       const rpes = g.map((s) => s.rpe);
       const rpe = rpes.every((r) => r == null) ? ""
         : "@" + (rpes.every((r) => r === rpes[0]) ? rpes[0] : rpes.map((r) => (r == null ? "?" : r)).join(","));
-      return g.length + "x" + g[0].reps + rpe + (g[0].ts ? " TS" : "");
+      return g.length + "x" + repTargetText(g[0].reps, g[0].reps_max) + rpe + (g[0].ts ? " TS" : "");
     }).join(", ");
   }
 
-  // Read-only look at a planned day before loading it, behind a Preview day button: each movement with its
-  // sets in short form. Picking another day redraws the card, so the list starts closed again.
-  function dayPreview(session) {
+  // Preview the saved prescription and stage workout-only swaps for a pending day.
+  function dayPreview(session, swaps = null) {
     const list = el("ul", "day-preview"); list.setAttribute("aria-label", session.name + " preview"); list.hidden = true;
     list.id = "dayPreviewList";
     const toggle = el("button", "wide", "Preview day"); toggle.type = "button";
@@ -1257,10 +1265,38 @@
       toggle.textContent = list.hidden ? "Preview day" : "Hide preview";
       toggle.setAttribute("aria-expanded", String(!list.hidden));
     });
-    for (const ex of session.exercises) {
+    for (const [index, ex] of session.exercises.entries()) {
       const item = el("li");
-      item.append(el("div", "dp-title", ex.title), el("div", "dp-sets", plannedSetsText(ex.sets) || "No sets yet"));
-      if (ex.notes) item.append(el("div", "dp-note", ex.notes));
+      const title = el("div", "dp-title", ex.title), sets = el("div", "dp-sets", plannedSetsText(ex.sets) || "No sets yet");
+      if (swaps) {
+        const row = el("div", "dp-row"), copy = el("div", "dp-copy");
+        const swap = el("button", null, "Swap"); swap.type = "button";
+        const note = el("div", "dp-note", ex.notes), change = el("div", "dp-change");
+        const undo = el("button", null, "Undo"); undo.type = "button";
+        undo.setAttribute("aria-label", "Undo swap for " + ex.title);
+        change.append(el("span", "dp-note", "Swapped in for " + ex.title), undo);
+        copy.append(title, sets, note, change); row.append(copy, swap); item.append(row);
+        const update = () => {
+          const replacement = swaps.get(index);
+          title.textContent = replacement?.title || ex.title;
+          swap.setAttribute("aria-label", "Swap " + title.textContent);
+          note.hidden = Boolean(replacement) || !ex.notes;
+          change.hidden = !replacement;
+        };
+        update();
+        undo.addEventListener("click", () => { swaps.delete(index); update(); swap.focus(); });
+        swap.addEventListener("click", () => {
+          const excluded = new Set(session.exercises.map(movement => movement.exercise_template_id));
+          for (const exercise of swaps.values()) excluded.add(exercise.id);
+          openPicker({title: title.textContent, excluded, trigger: swap, choose(exercise) {
+            if (!swap.isConnected || excluded.has(exercise.id)) return;
+            swaps.set(index, exercise); update();
+          }});
+        });
+      } else {
+        item.append(title, sets);
+        if (ex.notes) item.append(el("div", "dp-note", ex.notes));
+      }
       list.append(item);
     }
     return [toggle, list];
@@ -1271,6 +1307,7 @@
     box.hidden = false; box.replaceChildren(el("p", "muted", "Loading planned workout…"));
     try {
       const plans = await api("/api/mesocycles");
+      const previewSwaps = new WeakMap();
       box.replaceChildren();
       const link = el("a", null, "Open Microcycles"); link.href = trainingUrl("/microcycles");
       box.append(el("h2", null, "Planned workout"));
@@ -1305,7 +1342,14 @@
           workoutDetails.replaceChildren();
           const selected = sessions.find(session => session.id === daySelect.value);
           if (!selected) return;
-          if (selected.exercises.length) workoutDetails.append(...dayPreview(selected));
+          let swaps = null;
+          if (selected.exercises.length) {
+            if (!done.has(selected.id)) {
+              swaps = previewSwaps.get(selected) || new Map();
+              previewSwaps.set(selected, swaps);
+            }
+            workoutDetails.append(...dayPreview(selected, swaps));
+          }
           if (done.has(selected.id)) {
             if (skipped.has(selected.id)) {
               const restore = el("button", "wide", "Undo skip"); restore.type = "button";
@@ -1360,10 +1404,12 @@
           if (!selected.exercises.length) { workoutDetails.append(el("p", "muted", "Add movements to this workout in the builder before loading it."), mark, skip); return; }
           start = el("button", "primary wide", "Load selected workout"); start.type = "button";
           start.addEventListener("click", async () => {
+            const replacements = new Map(swaps);
             start.disabled = true; mark.disabled = true; skip.disabled = true; select.disabled = true; daySelect.disabled = true;
             try {
               if (!plan.active) { await api("/api/mesocycles/" + encodeURIComponent(plan.id) + "/activate", { method: "POST" }); plans.forEach(p => { p.active = p.id === plan.id; }); for (const option of select.children) { const p = plans.find(p => p.id === option.value); option.textContent = p.name + (p.active ? " · Active" : ""); } }
-              await loadPlannedWorkout(plan.id, selected.id);
+              if (replacements.size) await loadPlannedWorkout(plan.id, selected.id, replacements, plan.revision);
+              else await loadPlannedWorkout(plan.id, selected.id);
             } catch (err) { say(err.message); }
             finally { start.disabled = false; mark.disabled = false; skip.disabled = false; select.disabled = false; daySelect.disabled = false; }
           });
@@ -1375,13 +1421,14 @@
     } catch (err) { box.replaceChildren(el("p", "muted", "Could not load planned workouts: " + err.message)); }
   }
 
-  async function loadPlannedWorkout(planId, sessionId) {
+  async function loadPlannedWorkout(planId, sessionId, replacements = null, previewRevision = null) {
     if (draft && draft.planned_session && draft.planned_session.mesocycle_id === planId && draft.planned_session.session_id === sessionId) return;
     const plan = await api("/api/mesocycles/" + encodeURIComponent(planId) + "/sessions/" + encodeURIComponent(sessionId));
     const week = plan.weeks.find(w => w.sessions.some(s => s.id === sessionId));
     const session = week && week.sessions.find(s => s.id === sessionId);
     if (!session || !session.exercises.length) throw new Error("This planned workout needs movements before you can load it.");
     if (plan.completed.some(s => s.session_id === sessionId)) throw new Error("This planned workout is already completed. Choose the next one in the builder.");
+    if (replacements?.size && plan.revision !== previewRevision) throw new Error("The microcycle changed since you previewed it. Reload Log and preview the updated day.");
     if (draft && !confirm("Replace the current workout draft with this planned workout?")) return;
     draft = {
       title: session.name, startedAt: new Date().toISOString(),
@@ -1390,10 +1437,15 @@
       exercises: session.exercises.map(ex => ({ id: uid(), template_id: ex.exercise_template_id,
         title: ex.title, notes: ex.notes || "", ref: refFromServer(ex.exercise_template_id),
         sets: ex.sets.map(s => ({type:s.type, ts:s.ts, kg:s.weight_kg == null ? "" : String(s.weight_kg),
-          reps:String(s.reps), rpe:s.rpe == null ? "" : String(s.rpe), done:false, manual:s.weight_kg != null}))
+          reps:s.reps_max == null ? String(s.reps) : "", ...(s.reps_max == null ? {} : {tReps:String(s.reps), tRepsMax:s.reps_max}),
+          rpe:s.rpe == null ? "" : String(s.rpe), done:false, manual:s.weight_kg != null}))
       }))
     };
     SessionCapture.start(draft, 'plan', rpeTable, plan.revision);
+    for (const [index, exercise] of replacements || []) {
+      const original = draft.exercises[index];
+      draft.exercises[index] = swappedMovement(original, exercise, original.sets);
+    }
     saveDraft(); say(""); renderWorkout();
     draft.exercises.forEach(loadState);
   }
@@ -1463,9 +1515,10 @@
     const working = ex.sets.filter(s => s.type !== "warmup");
     if (ex.trialStarted || working.some(s => s.done)) return;
     const target = working.find(s => s.ts) || working[0];
+    const plannedReps = Number(target?.tRepsMax ?? target?.reps);
     const rating = draft.soreness?.[sorenessPatterns?.[ex.title]] || ex.trialSoreness || {};
     if (!Number.isInteger(rating.level) || rating.level < 0 || rating.level > 3 || !target ||
-        !Number.isInteger(Number(target.reps)) || Number(target.reps) < 1 ||
+        !Number.isInteger(plannedReps) || plannedReps < 1 ||
         target.rpe === "" || target.rpe == null || !Number.isFinite(Number(target.rpe)) || Number(target.rpe) < 4 || Number(target.rpe) > 10 || Number(target.rpe)*2 % 1 ||
         !(Number(target.kg) > 0)) return;
     trialRecording.add(ex);
@@ -1473,7 +1526,7 @@
       const result = await api("/fatigue-trial/snapshots", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
         session_key:workout.startedAt, workout_start:workout.startedAt, exercise_template_id:ex.template_id, exercise_order:workout.exercises.indexOf(ex),
         local_date:localTrialDate(), soreness:rating.level, pain:rating.pain === true, working_set_started:false,
-        mode:working.some(s=>s.ts)?"strength":"hypertrophy", planned_reps:Number(target.reps), planned_rpe:Number(target.rpe), planned_weight_kg:Number(target.kg)})});
+        mode:working.some(s=>s.ts)?"strength":"hypertrophy", planned_reps:plannedReps, planned_rpe:Number(target.rpe), planned_weight_kg:Number(target.kg)})});
       ex.trialId = result.id; ex.trialProspective = result.prospective; delete ex.trialRecordError;
       if (draft === workout) saveDraft();
     } catch (err) { ex.trialRecordError = err.message; }
@@ -2057,6 +2110,7 @@
   // What the plan asked for on a set: the planned weight (the automatic suggestion while there is one), the planned
   // reps and the RPE target. Shown beside the boxes, so changing a box never hides the target.
   function targetText(ex, s) {
+    if (s.tRepsMax != null) return repTargetText(s.tReps, s.tRepsMax) + (s.rpe ? " @ " + s.rpe : "");
     const plannedKg = s.autoSuggestion != null ? s.autoSuggestion : s.kg;
     const weight = primaryText({ kg: String(plannedKg ?? "") }, ex);
     const reps = s.tReps ?? s.reps;
@@ -2248,7 +2302,7 @@
       }));
 
       const prevCell = el("span", "prev", previousText(p));
-      const targetCell = el("span", "target", targetText(ex, s));
+      const targetCell = el("span", s.tRepsMax == null ? "target" : "target ranged-target", targetText(ex, s));
       const wt = el("input"); wt.type = "text"; wt.inputMode = "decimal"; wt.setAttribute("aria-label", "Weight in " + (unit === "lb" ? "pounds" : "kilograms"));
       prepareKeypadInput(wt, true, ex.title + " · Set " + (idx + 1));
       const refCell = el("span", "refcol");
@@ -2283,17 +2337,21 @@
       const repCell = el("div", "repcell");
       repCell.append(reps, actualRpe);
 
-      // The Targets sheet edits this set's planned reps and RPE target.
+      // The Targets sheet shows the plan's range and edits fixed reps and target RPE.
       const tRow = el("div", "target-row");
-      const tReps = el("input", "target-reps"); tReps.type = "text"; tReps.inputMode = "numeric"; tReps.value = s.tReps ?? "";
-      tReps.setAttribute("aria-label", "Target reps, " + (k === "normal" ? "set " + working : label));
-      tReps.addEventListener("input", () => {
-        const v = tReps.value.replace(/\D/g, "");
-        s.tReps = v;
-        if (!s.done) { s.reps = v; reps.value = v; applyAuto(ex, s); }
-        targetCell.textContent = targetText(ex, s);
-        saveDraft();
-      });
+      const hasRange = s.tRepsMax != null;
+      const tReps = hasRange ? el("span", null, repTargetText(s.tReps, s.tRepsMax)) : el("input", "target-reps");
+      if (!hasRange) {
+        tReps.type = "text"; tReps.inputMode = "numeric"; tReps.value = s.tReps ?? "";
+        tReps.setAttribute("aria-label", "Target reps, " + (k === "normal" ? "set " + working : label));
+        tReps.addEventListener("input", () => {
+          const v = tReps.value.replace(/\D/g, "");
+          s.tReps = v;
+          if (!s.done) { s.reps = v; reps.value = v; applyAuto(ex, s); }
+          targetCell.textContent = targetText(ex, s);
+          saveDraft();
+        });
+      }
       tRow.append(el("span", "target-label", k === "normal" ? String(working) : label), tReps, rpe);
       targetRows.append(tRow);
 
@@ -2318,6 +2376,9 @@
           say('Confirm your motivation check-in before working sets.');$("motivation-level")?.focus();return;
         }
         if (!rpe.reportValidity() || !actualRpe.reportValidity()) return;
+        if (!s.done && s.tRepsMax != null && (!s.reps.trim() || !Number.isInteger(Number(s.reps)) || Number(s.reps) < 0)) {
+          say("Enter the reps you did before marking this ranged set done."); reps.focus(); return;
+        }
         s.done = !s.done;
         if (s.done && s.type !== "warmup") {
           ex.trialStarted = true;
@@ -2376,7 +2437,9 @@
     const add = el("button", "addset", "+ Add set"); add.type = "button";
     add.addEventListener("click", () => {
       const prev = ex.sets[ex.sets.length - 1];
-      const next = { type: "normal", kg: prev ? prev.kg : "", reps: prev ? prev.reps : "", rpe: prev ? prev.rpe : "", done: false, manual: false };
+      const next = { type: "normal", kg: prev ? prev.kg : "", reps: prev && prev.tRepsMax == null ? prev.reps : "",
+        ...(prev?.tRepsMax == null ? {} : {tReps:prev.tReps, tRepsMax:prev.tRepsMax}),
+        rpe: prev ? prev.rpe : "", done: false, manual: false };
       ex.collapsed = false;
       ex.sets.push(next);
       applyAuto(ex, next);
@@ -2445,16 +2508,21 @@
   // Swapping gives the new movement its own identity, so the saved record shows the original as not done and
   // the new one as added. Ticked sets stay with the original; unticked working sets move across with their reps,
   // RPE and top-set mark, and their weights clear so the new lift's own numbers fill them in.
+  function swappedMovement(ex, exercise, sets) {
+    const moving = sets.map(s => ({ type: s.type, ...(s.ts ? { ts: true } : {}),
+      kg: "", reps: s.reps, ...(s.tRepsMax == null ? {} : {tReps:s.tReps, tRepsMax:s.tRepsMax}),
+      rpe: s.rpe, done: false, manual: false }));
+    if (!moving.length) moving.push({ type: "normal", kg: "", reps: "", rpe: "", done: false, manual: false });
+    return { id: uid(), template_id: exercise.id, title: exercise.title, notes: "", ref: refFromServer(exercise.id),
+      swappedFrom: ex.title, sets: moving };
+  }
+
   function swapExercise(ex, e) {
     $("picker").hidden = true;
     if (!draft || !draft.exercises.includes(ex) || e.id === ex.template_id) return;
     if (draft.frozenSave) { say("This workout is pending save recovery, so its exercises can't change."); return; }
     const kept = ex.sets.filter((s) => s.done);
-    const moving = ex.sets.filter((s) => !s.done && s.type !== "warmup").map((s) => ({ type: s.type, ...(s.ts ? { ts: true } : {}),
-      kg: "", reps: s.reps, rpe: s.rpe, done: false, manual: false }));
-    if (!moving.length) moving.push({ type: "normal", kg: "", reps: "", rpe: "", done: false, manual: false });
-    const swapped = { id: uid(), template_id: e.id, title: e.title, notes: "", ref: refFromServer(e.id), swappedFrom: ex.title,
-      sets: moving };
+    const swapped = swappedMovement(ex, e, ex.sets.filter(s => !s.done && s.type !== "warmup"));
     const at = draft.exercises.indexOf(ex);
     if (kept.length) { ex.sets = kept; draft.exercises.splice(at + 1, 0, swapped); }
     else draft.exercises.splice(at, 1, swapped);
@@ -2467,7 +2535,12 @@
   function squareCard(e, isRecent, muscle) {
     const b = el("button", "sq" + (isRecent ? " recent" : "")); b.type = "button"; b.title = e.title;
     b.append(el("span", "t", e.title), el("span", "m", muscle || ""));
-    b.addEventListener("click", () => (swapTarget ? swapExercise(swapTarget, e) : addExercise(e)));
+    b.addEventListener("click", () => {
+      if (swapTarget?.choose) {
+        swapTarget.choose(e); closeExercisePicker();
+      } else if (swapTarget) swapExercise(swapTarget, e);
+      else addExercise(e);
+    });
     return b;
   }
 
@@ -2501,20 +2574,23 @@
     }
     const muscles = new Map(catalog.map((e) => [e.id, e.primary_muscle]));
     const muscleOf = (id) => muscles.get(id) || "";
-    const recents = recentExercises();
+    const allowed = (exercise) => !swapTarget?.excluded?.has(exercise.id);
+    const recents = recentExercises().filter(allowed);
+    const available = catalog.filter(allowed);
     const recentIds = new Set(recents.map((e) => e.id));
     const terms = $("search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
     if (!terms.length) {
       section(box, "Recent", recents, recentIds, muscleOf);
-      section(box, "All exercises (" + catalog.length + ")", catalog, recentIds, muscleOf);
+      section(box, "All exercises (" + available.length + ")", available, recentIds, muscleOf);
+      if (!available.length && !recents.length) box.append(el("p", "muted", "No other exercises available for this day."));
       return;
     }
     // Every word must appear in the title. Recent exercises first, then titles starting with the first word.
     const hit = (title) => { const t = title.toLowerCase(); return terms.every((x) => t.includes(x)); };
     const pool = new Map();
     for (const e of recents) if (hit(e.title)) pool.set(e.id, e);
-    for (const e of catalog) if (hit(e.title) && !pool.has(e.id)) pool.set(e.id, e);
+    for (const e of available) if (hit(e.title) && !pool.has(e.id)) pool.set(e.id, e);
     const rank = (e) => (recentIds.has(e.id) ? 0 : e.title.toLowerCase().startsWith(terms[0]) ? 1 : 2);
     const results = [...pool.values()].sort((a, b) => rank(a) - rank(b));
     if (!results.length) {
@@ -2555,21 +2631,35 @@
     renderResults();
   }
 
-  let swapTarget = null;   // the exercise being swapped while the picker is open; null when adding
+  let swapTarget = null;   // the draft movement or preview selection; null when adding
   async function openPicker(target) {
-    swapTarget = target && target.sets ? target : null;
+    const openedFor = target?.sets || target?.choose ? target : null;
+    swapTarget = openedFor;
     $("pickerTitle").hidden = !swapTarget;
-    $("pickerTitle").textContent = swapTarget ? "Swap " + swapTarget.title + " for…" : "";
+    $("pickerTitle").textContent = swapTarget?.choose ? "Swap " + swapTarget.title + " for this workout"
+      : swapTarget ? "Swap " + swapTarget.title + " for…" : "";
+    $("previewSwapDetails").hidden = !swapTarget?.choose;
     $("picker").hidden = false; $("search").value = ""; missRefreshed = false;
     $("results").replaceChildren(el("p", "muted", "Loading exercises…"));
     try { catalog = catalog || (await api("/exercises")); } catch (err) { catalog = []; }
     if (!recentPage) { try { recentPage = await api("/hevy/workouts?page=1&page_size=10"); } catch (err) { /* no recents */ } }
+    if ($("picker").hidden || swapTarget !== openedFor) return;
     renderResults(); $("search").focus();
     refreshCatalogIfStale();
   }
 
+  function closeExercisePicker() {
+    const trigger = swapTarget?.trigger;
+    swapTarget = null;
+    $("picker").hidden = true;
+    if (trigger?.isConnected) trigger.focus();
+  }
+
   $("addEx").addEventListener("click", () => openPicker(null));
-  $("closePicker").addEventListener("click", () => { $("picker").hidden = true; });
+  $("closePicker").addEventListener("click", closeExercisePicker);
+  $("picker").addEventListener("keydown", event => {
+    if (event.key === "Escape" && swapTarget?.choose) { event.preventDefault(); closeExercisePicker(); }
+  });
   $("search").addEventListener("input", renderResults);
 
   // ── Finish ──────────────────────────────────────────────────────────────────
