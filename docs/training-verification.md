@@ -1962,3 +1962,13 @@ passed. The Docker preview used a separate localhost port and disposable data.
   name, sparse history counts, and day switching.
 - The existing rep-range and builder replacement browser checks passed.
 - Physical-device and deployed-history checks remain pending.
+
+## Exercise trend 90-day cutoff (2026-11-29, local)
+
+- Passed 326 host tests, 544 Rackbook tests and 47 JavaScript checks. The API
+  includes the 90-day boundary, excludes the 91-day session and returns zero
+  qualifying sessions for a movement last trained 139 weeks earlier.
+- Docker built and started the disposable preview. Edge at 320, 390 and
+  1280 px checked both badges on stale and current movements, the four old
+  points in the All chart data and the shared builder label.
+- Physical-device and deployed-history checks remain pending.

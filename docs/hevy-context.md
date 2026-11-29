@@ -1787,9 +1787,10 @@ joint evidence. Plan proposals and edits retain their existing acceptance flow.
 
 ## Exercise Metrics trends (2026-11-29, local; #190)
 
-Both Exercises badges now compare the latest two qualifying sessions with the
-two before them. Load uses each session's heaviest working weight with positive
-weight and reps. It requires no RPE and changes direction with any difference
+Both Exercises badges compare the latest two qualifying sessions with the
+two before them, using sessions within 90 elapsed local days. Load uses each
+session's heaviest working set with positive weight and reps. It requires no
+RPE and changes direction with any difference
 in the medians. The e1RM badge uses the same best per-session estimate as the
 Movement Trends chart for verified Hevy-imported sessions, including its
 weight-and-reps estimate when effort is missing. It uses the +2.5% and −5%

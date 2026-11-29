@@ -940,10 +940,11 @@ weight entry.
 ## Exercise Metrics session trends (2026-11-29, local; #190)
 
 `GET /api/exercises/metrics?exercise_id=…` returns `load_trend` and `e1rm_trend`, each with status,
-percentage change when available, `sessions_per_group` and `eligible_sessions`
-(capped at four). Both compare the latest two eligible sessions with the two
-before them across all available history. Load reads merged local and imported
-working weights without an RPE filter. e1RM uses the Movement Trends chart's
+percentage change when available, `sessions_per_group`, `eligible_sessions`
+(capped at four) and `lookback_days`. Both compare the latest two eligible
+sessions with the two before them within 90 elapsed local days, inclusive.
+Load reads merged local and imported working weights without an RPE filter.
+e1RM uses the Movement Trends chart's
 estimator and verified imported session scope. Chart ranges are independent.
 The coach continues to use its separate e1RM assessment. No provider call or
 SQLite schema change is required.

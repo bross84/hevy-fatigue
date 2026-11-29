@@ -1,4 +1,5 @@
 """Descriptive load trends for the Exercises tab."""
+from datetime import timedelta
 from itertools import groupby, islice
 from math import isfinite
 from statistics import median
@@ -8,11 +9,16 @@ from database import WorkoutLog, WorkoutSession
 from rpe_table import calculate_e1rm
 
 SESSIONS_PER_GROUP = 2
+TREND_LOOKBACK_DAYS = 90
 
 
-def _latest_working_loads(ordered_sessions, exercise_id, today):
+def trend_window_start(today):
+    return today - timedelta(days=TREND_LOOKBACK_DAYS)
+
+
+def _latest_working_loads(ordered_sessions, exercise_id, start, end):
     for session in reversed(ordered_sessions):
-        if session['date'] > today:
+        if not start <= session['date'] <= end:
             continue
         weights = [s['weight_kg'] for s in session['sets']
                    if s['exercise_id'].casefold() == exercise_id
@@ -27,7 +33,8 @@ def _compare_latest(values, *, rise=0, drop=0):
     required = 2 * SESSIONS_PER_GROUP
     points = list(islice(values, required))
     result = dict(status='insufficient_evidence', change_pct=None,
-                  eligible_sessions=len(points), sessions_per_group=SESSIONS_PER_GROUP)
+                  eligible_sessions=len(points), sessions_per_group=SESSIONS_PER_GROUP,
+                  lookback_days=TREND_LOOKBACK_DAYS)
     if len(points) == required:
         now = median(points[:SESSIONS_PER_GROUP])
         before = median(points[SESSIONS_PER_GROUP:])
@@ -44,7 +51,9 @@ def _compare_latest(values, *, rise=0, drop=0):
 
 def load_trend(ordered_sessions, exercise_id, today):
     """Compare the heaviest working load from each of the latest four sessions."""
-    return _compare_latest(_latest_working_loads(ordered_sessions, exercise_id.casefold(), str(today)))
+    return _compare_latest(_latest_working_loads(
+        ordered_sessions, exercise_id.casefold(), str(trend_window_start(today)), str(today)
+    ))
 
 
 def best_session_e1rm(sets):
@@ -58,7 +67,8 @@ def _latest_e1rm_estimates(db, exercise_id, today):
     rows = (db.query(WorkoutLog.workout_id, WorkoutLog.weight_lbs, WorkoutLog.reps, WorkoutLog.rpe, WorkoutLog.rir)
             .join(WorkoutSession, WorkoutLog.workout_id == WorkoutSession.hevy_workout_id)
             .filter(WorkoutLog.exercise_id.collate('NOCASE') == exercise_id,
-                    WorkoutSession.verification_status == 'verified', WorkoutSession.workout_date <= today)
+                    WorkoutSession.verification_status == 'verified',
+                    WorkoutSession.workout_date.between(trend_window_start(today), today))
             .order_by(WorkoutSession.workout_date.desc(), WorkoutLog.workout_id.desc()))
     for _, sets in groupby(rows, key=lambda row: row.workout_id):
         estimate = best_session_e1rm(sets)

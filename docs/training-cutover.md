@@ -1019,6 +1019,10 @@ badge compares the latest two values with the two before them. Check that a
 movement with fewer eligible sessions shows its count and that switching chart
 ranges leaves both badges fixed. There is no migration or backfill.
 
+Check an exercise with four historical sessions and none in the last 90 days.
+Exercises and the builder should show a zero-session shortfall while the All
+chart still shows the old workouts. A session exactly 90 days old qualifies.
+
 ## Exercise detail and builder trend release checks (2026-11-29, pending, #212)
 
 On the reviewed deployment, open two different exercises from the Exercises

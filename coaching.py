@@ -11,7 +11,7 @@ import coaching_equipment
 import coaching_outcomes
 import coaching_progress
 import coaching_stress
-from exercise_metrics import load_trend
+from exercise_metrics import load_trend, trend_window_start
 from rackbook import plan_changes, plan_proposals
 from sqlalchemy import text
 from database import (WorkoutLog, WorkoutSession, DailyReadiness, ExerciseMapping,
@@ -455,7 +455,7 @@ def _merged_sessions(db, start, today, local, *, exercise_id=None):
 
 def exercise_load_trends(db, exercise_ids, *, today):
     """Read the logging snapshot once for the requested working-load trends."""
-    start = date.min
+    start = trend_window_start(today)
     local = dict(sets=[], reviews=[])
     try:
         with closing(sqlite3.connect(database_path().as_uri()+'?mode=ro', uri=True, timeout=2)) as conn:
