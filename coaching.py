@@ -397,12 +397,17 @@ def live_planning(conversation_id):
     return result
 
 
-def _merged_sessions(db, start, today, local):
+def _merged_sessions(db, start, today, local, *, exercise_id=None):
+    workouts = db.query(WorkoutSession).filter(WorkoutSession.workout_date.between(start, today))
+    logs = db.query(WorkoutLog).filter(WorkoutLog.date.between(start, today))
+    if exercise_id is not None:
+        logs = logs.filter(WorkoutLog.exercise_id.collate('NOCASE') == exercise_id)
+        workouts = workouts.filter(WorkoutSession.hevy_workout_id.in_(logs.with_entities(WorkoutLog.workout_id).statement))
     sessions = {}
-    for row in db.query(WorkoutSession).filter(WorkoutSession.workout_date.between(start, today)).all():
+    for row in workouts.all():
         sessions[row.hevy_workout_id] = dict(id=row.hevy_workout_id, date=str(row.workout_date),
             title=row.workout_title, source='hevy_import', sets=[], start_time=str(row.start_time) if row.start_time else None)
-    for row in db.query(WorkoutLog).filter(WorkoutLog.date.between(start, today)).order_by(WorkoutLog.id).all():
+    for row in logs.order_by(WorkoutLog.id).all():
         session = sessions.setdefault(row.workout_id, dict(id=row.workout_id,date=str(row.date),title=row.workout_title,source='hevy_import',sets=[],start_time=None))
         session['sets'].append(dict(exercise_id=row.exercise_id or 'unknown:'+row.exercise_title,
             title=row.exercise_title, weight_kg=round(row.weight_lbs/2.20462262185,4) if row.weight_lbs is not None else None,
@@ -414,14 +419,19 @@ def _merged_sessions(db, start, today, local):
     reviews = {r['hevy_workout_id']:r for r in local['reviews']}
     for key, sets in exact.items():
         old = sessions.get(key, {})
+        movement_sets = sets
+        if exercise_id is not None:
+            movement_sets = [row for row in sets if row['exercise_template_id'].casefold() == exercise_id.casefold()]
+            if not movement_sets and not old:
+                continue
         review = reviews.get(key)
-        actual = parsed(review['actual'], []) if review else []
+        actual = parsed(review['actual'], []) if review and movement_sets else []
         # Metadata mapped by template and set order; duplicate templates are explicitly ambiguous.
         by_ex = defaultdict(list)
         for ex in actual:
             by_ex[ex['exercise_template_id']].append(ex)
         normalized = []
-        for row in sets:
+        for row in movement_sets:
             candidates = by_ex[row['exercise_template_id']]
             rawsets = candidates[0]['sets'] if len(candidates)==1 else []
             number = row['set_number']
@@ -436,17 +446,17 @@ def _merged_sessions(db, start, today, local):
             source='local_exact', sets=normalized)
     # Preserve a completed zero-set review rather than resurrecting imported sets.
     for key, review in reviews.items():
-        if key not in exact:
+        if key not in exact and (exercise_id is None or key in sessions):
             actual = parsed(review['actual'], [])
             if not any(ex.get('sets') for ex in actual):
                 sessions[key] = dict(id=key,date=local_day.local_day_text(review['workout_start']),title=parsed(review['review'],{}).get('title'),source='local_exact',sets=[],start_time=review['workout_start'])
     return sorted(sessions.values(), key=lambda r:(r['date'],r.get('start_time') or '',r['id']))
 
 
-def exercise_trends(db, exercise_id, *, today=None):
-    """Assess load and e1RM from the merged logged and imported sessions."""
+def exercise_load_trend(db, exercise_id, *, today=None):
+    """Assess working loads from the merged logged and imported sessions."""
     today = today or local_day.local_today()
-    start = coaching_progress.history_start(today)
+    start = date.min
     local = dict(sets=[], reviews=[])
     try:
         with closing(sqlite3.connect(database_path().as_uri()+'?mode=ro', uri=True, timeout=2)) as conn:
@@ -457,13 +467,8 @@ def exercise_trends(db, exercise_id, *, today=None):
     except (sqlite3.Error, OSError):
         # The coach can still assess the available imported evidence.
         pass
-    sessions = _merged_sessions(db, start, today, local)
-    progress = coaching_progress.assess_at(sessions, today, [exercise_id])[exercise_id]
-    return dict(
-        load_trend=load_trend(sessions, exercise_id, today),
-        e1rm_trend=dict(status=progress['status'], change_pct=progress.get('change_pct'),
-                        period_days=coaching_progress.PERIOD_DAYS),
-    )
+    sessions = _merged_sessions(db, start, today, local, exercise_id=exercise_id)
+    return load_trend(sessions, exercise_id, today)
 
 
 def build_report(db, *, today=None, monitoring_context=None, context_limit=None, encode_report=None,

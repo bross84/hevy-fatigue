@@ -1933,3 +1933,15 @@ passed. The Docker preview used a separate localhost port and disposable data.
   four-session curl's +20.0% load trend, chart-range independence, sparse
   counts and a supported e1RM badge alongside Load.
 - Physical-device and deployed-data checks remain pending.
+
+## Exercise Metrics session trend follow-up (2026-11-29, local)
+
+- Passed 325 host tests, 544 Rackbook tests and 47 JavaScript checks. The
+  detail API regression covers four unevenly spaced sessions, including a
+  session older than 56 days, and matches the e1RM comparison to the chart.
+- Docker built and initialized both schemas in disposable storage. Edge at
+  320, 390 and 1280 px checked a mock belted deadlift with one recent session
+  and three earlier ones under the old cutoff. Both badges showed a trend
+  with no RPE. Chart range changes left both badges fixed and a two-session
+  exercise showed an explicit shortfall on each badge.
+- Physical-device and deployed-history checks remain pending.

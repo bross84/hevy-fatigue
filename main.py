@@ -19,6 +19,7 @@ from pattern_recovery import build_pattern_history
 import coaching
 import coaching_equipment
 import coaching_stream
+import exercise_metrics
 import weekly_coaching
 import daily_coaching
 import database as host_database
@@ -36,7 +37,7 @@ from credentials import (
     UNREADABLE_KEY_MESSAGE, StoredKeyUnreadable, _encrypt, _decrypt,
     get_db_api_key as _get_db_api_key,
 )
-from rpe_table import get_set_central_stress, get_set_peripheral_stress, seed_rpe_table, calculate_e1rm
+from rpe_table import get_set_central_stress, get_set_peripheral_stress, seed_rpe_table
 from importer import import_hevy_data, reclassify_existing_sessions
 
 app = FastAPI(title="Hevy Fatigue Monitor")
@@ -3090,6 +3091,7 @@ def get_exercise_metrics(
     if exercise_id:
         # ── Detail mode ────────────────────────────────────────────────────
         eid = exercise_id.strip().upper()
+        trend_today = local_today()
 
         # Basic info row
         base_row = db.execute(text("""
@@ -3235,7 +3237,8 @@ def get_exercise_metrics(
             "personal_records": personal_records,
             "top_3_best_sets": top_3_best_sets,
             "charts": charts,
-            **coaching.exercise_trends(db, base_row.exercise_id),
+            "load_trend": coaching.exercise_load_trend(db, base_row.exercise_id, today=trend_today),
+            "e1rm_trend": exercise_metrics.e1rm_trend(db, base_row.exercise_id, trend_today),
         }
 
     # ── List mode ──────────────────────────────────────────────────────────
@@ -3999,26 +4002,13 @@ def movements_session_trend(
         top_set = round(max(weights), 1) if weights else None
         avg_weight = round(sum(weights) / len(weights), 1) if weights else None
 
-        best_e1rm = None
-        for r in set_rows:
-            e1 = calculate_e1rm(
-                weight=r.weight_lbs,
-                reps=r.reps,
-                rpe=r.rpe,
-                rir=r.rir,
-            )
-            if e1 is None:
-                continue
-            if best_e1rm is None or e1 > best_e1rm:
-                best_e1rm = e1
-
         result.append({
             "session_date": str(session_dates[sid]),
             "exercise_id": exercise_id_stripped or set_rows[0].exercise_id,
             "movement_title": movement_title or set_rows[0].exercise_title,
             "top_set": top_set,
             "avg_weight": avg_weight,
-            "e1rm": round(best_e1rm, 1) if best_e1rm is not None else None,
+            "e1rm": exercise_metrics.best_session_e1rm(set_rows),
         })
 
     return result

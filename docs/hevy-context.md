@@ -1785,22 +1785,14 @@ load in prose after one comparable session with all prescribed working sets
 at the top and entered effort at or below target, subject to recovery and
 joint evidence. Plan proposals and edits retain their existing acceptance flow.
 
-## Exercise Metrics e1RM trend (2026-11-29, local; #190)
+## Exercise Metrics trends (2026-11-29, local; #190)
 
-The Exercise Metrics detail shows an e1RM tag under the exercise name. It uses
-the coach's median comparison of the latest 28 local days with the preceding
-28, including the same session merge, eligible sets and thresholds. The tag
-shows Gaining at +2.5% or higher, Declining at −5% or lower, and Steady between
-them. It shows Not enough data if either period falls short of its minimum:
-three recent eligible sessions and two earlier ones. Chart range buttons leave
-the trend comparison fixed.
-
-### Working-load trend follow-up
-
-Exercise detail shows Load first. It compares the median of the heaviest
-working load per session across the same two 28-day windows. Each period needs
-two sessions with positive weight and reps. Any rise is Gaining, a drop is
-Declining, and equal medians are Steady. No RPE is required. Sparse history
-shows session counts for both windows. The e1RM tag appears alongside Load
-when its own comparison is supported. The coach's e1RM evidence keeps its
-existing eligibility and thresholds.
+Both Exercises badges now compare the latest two qualifying sessions with the
+two before them. Load uses each session's heaviest working weight with positive
+weight and reps. It requires no RPE and changes direction with any difference
+in the medians. The e1RM badge uses the same best per-session estimate as the
+Movement Trends chart for verified Hevy-imported sessions, including its
+weight-and-reps estimate when effort is missing. It uses the +2.5% and −5%
+classification thresholds. Both badges show a count when fewer than four
+sessions qualify. The coach's e1RM evidence retains its own 28-day comparison.
+Chart range buttons leave both badge comparisons fixed.
