@@ -109,7 +109,7 @@ def _parse(text):
 
 
 def _set(s, weight=None):
-    return dict(reps=s.reps, rpe=s.rpe, weight_kg=weight, type=s.type, ts=s.ts)
+    return dict(s.model_dump(), weight_kg=weight)
 
 
 def _fixed(sets):

@@ -976,3 +976,20 @@ sync at the same time. Do not add `--workers` or run two copies against the same
 post-save monitoring refresh now uses its own sync's outcome (`main.run_incremental_sync`), so a
 sync that was already running leaves the save's monitoring status pending instead of borrowing
 another run's result.
+
+## Planned rep ranges release checks (2026-11-29, pending; #203)
+
+After deploying a reviewed image, create a plan with fixed and ranged sets on
+the phone. Add a set after a ranged set, verify it inherits the range, then
+save and reopen the microcycle. Confirm Log shows both bounds with an empty
+actual reps field. With a strength reference and matching RPE-chart cell,
+compare the automatic suggestion to the upper
+bound. Enter actual reps and effort and confirm both appear alongside the
+original range in the saved session review. Preview range proposals in the
+weekly call and AI Coach before accepting any plan changes.
+
+The release adds optional fields to JSON documents and needs no table migration.
+Keep the usual backups and export unfinished drafts before a rollback. An older
+image loads ranged sets at the lower bound and may drop maxima when saving plan
+edits. Finish or export ranged drafts with the range-aware build before rolling
+back and defer editing affected microcycles until it is restored.

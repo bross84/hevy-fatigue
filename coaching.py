@@ -132,6 +132,13 @@ Weekly evidence v2 uses compact_details for lossless shared values and column-ba
 An object containing detail_ref points to that key in compact_details.data; resolve its encoding
 using compact_details.encoding and shared. These are the full original values, not omitted evidence.
 Resolve referenced prescriptions, actual sets and session findings before comparing planned and actual work.
+For planned sets, reps is the fixed target or the lower bound when reps_max is present. Read both bounds
+as an inclusive range. The upper bound drives the logger's load and planned dose estimates. For completed
+sets use actual reps and actual effort. In a weekly or general training review you may suggest a modest
+load increase after one recent comparable session with hit_rep_range_top=true for that movement, keeping
+the range and RPE target. This requires all prescribed working sets to reach their own upper bound at or
+below target with entered RPE. First check recorded loads, recovery, joints and any more recent evidence.
+Missing or false evidence does not support a range-based increase. Describe any load suggestion in prose.
 Opening reviews should discuss the upcoming plan using current check-in, recent response and spacing.
 Closing reviews should compare planned versus actually linked work, motivation and response, revisit
 the opening discussion, and give one concise recommendation with its reason.
@@ -216,7 +223,7 @@ overrides held joint regions or other cautions. Sessions that felt harder than u
 PROPOSAL_EXAMPLE = json.dumps(dict(
     version=plan_proposals.FENCE, title='Week title', rationale='One to three sentences citing report fields.',
     sessions=[dict(name='Day name', exercises=[dict(exercise_template_id='<id from known_movements>', notes='',
-        sets=[dict(reps=5, rpe=7.5, ts=False, type='normal')])])]), separators=(',', ':'))
+        sets=[dict(reps=8, reps_max=10, rpe=7.5, ts=False, type='normal')])])]), separators=(',', ':'))
 BRIEF += f"""Only when the athlete asks for a concrete training week or plan, end that reply with exactly one fenced
 code block that opens with three backticks followed by {plan_proposals.FENCE} on the same line and closes with
 three backticks, containing JSON in this shape:
@@ -224,7 +231,8 @@ three backticks, containing JSON in this shape:
 {PROPOSAL_EXAMPLE}
 ```
 Use only exercise_template_id values listed in known_movements or the live exercise_library. Propose one week of at most 14 sessions,
-set the rationale (at most 500 characters) from report evidence, and give sets as reps, RPE in half steps
+set the rationale (at most 500 characters) from report evidence, and give sets as reps, optional reps_max
+(a higher integer up to 100 for a ranged set), RPE in half steps
 from 4 to 10, optional ts and type (normal, failure or dropset). Never include weights: loads come from the
 athlete's own TS/TM/RPE loading. Outside a weekly coaching call the athlete can preview it and save it only as an
 inactive draft; in a call they can accept it as their next microcycle with their own tap. You never apply it, so never

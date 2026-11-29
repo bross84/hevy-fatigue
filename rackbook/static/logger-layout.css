@@ -251,6 +251,7 @@
 /* Column headings readable at arm's length (older phone rules shrank some to 10px). */
 .workout-log #exercises .cols, .workout-log #exercises .cols > span { font-size:12px; }
 .workout-log #exercises .set .target { min-width:0; font-size:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+.workout-log #exercises .set .ranged-target { white-space:normal; text-overflow:clip; }
 .workout-log #exercises .set { min-height:56px; border:2px solid transparent; border-radius:12px; padding:0 4px; }
 .workout-log #exercises .set.done { background:var(--done); border-color:var(--done-line); }
 .workout-log #exercises .set.next-working-set { box-shadow:none; border-color:var(--accent); }

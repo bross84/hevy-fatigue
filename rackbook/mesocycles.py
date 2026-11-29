@@ -12,8 +12,25 @@ from . import rpe_assignments
 from .rpe_assignments import Assignment
 
 
-class PlannedSet(BaseModel):
+class RepTarget(BaseModel):
     reps: int = Field(ge=1, le=100)
+    reps_max: int | None = Field(default=None, ge=2, le=100, exclude_if=lambda value: value is None)
+
+    @field_validator('reps_max', mode='before')
+    @classmethod
+    def numeric_max(cls, value):
+        if isinstance(value, bool):
+            raise ValueError('Maximum reps must be a number')
+        return value
+
+    @model_validator(mode='after')
+    def ordered_reps(self):
+        if self.reps_max is not None and self.reps_max <= self.reps:
+            raise ValueError('Maximum reps must be higher than minimum reps')
+        return self
+
+
+class PlannedSet(RepTarget):
     rpe: float | None = Field(default=None, ge=4, le=10)
     weight_kg: float | None = Field(default=None, ge=0, le=2000)
     type: Literal['normal', 'failure', 'dropset'] = 'normal'

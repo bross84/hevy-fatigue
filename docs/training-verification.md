@@ -1862,3 +1862,25 @@ Docker and physical-device limitations remain unchanged. No deployment.
   the log held no errors. The container and image were removed.
 - Not run: the mocked browser preview (the built-in browser would not open localhost) and physical-device checks
   (see the removal note in `docs/training-cutover.md`). No real Hevy account or real database used.
+
+## Planned rep ranges release evidence (2026-11-29, local; #203)
+
+- Python passed in isolated containers with in-memory temporary storage. 323
+  host tests and 544 Rackbook tests passed, including range validation,
+  coach proposal persistence, and the one-session progression evidence gate.
+- All 44 requested JavaScript checks passed. The Log day preview groups ranged
+  and fixed sets separately, and the workout payload tests preserve the range
+  with the prescription and the performed reps with the actual set.
+- Mocked Edge browser coverage used 320, 390 and 1280 px widths. It checked
+  Builder validation, Log reload, upper-bound load and planned
+  stress, actual reps after completion, and the saved session review.
+- After removing the per-set copy buttons, a focused Edge check confirmed that
+  `+ Set` duplicates the preceding range, RPE and fixed load, leaves the new
+  TS box clear, and allows independent edits at all three widths.
+- Docker built and started with isolated temporary databases and networking
+  disabled. Both schemas initialized and host, Log and plan routes returned 200.
+- Pre-existing browser failure. The broad training script expects the old
+  `Plans` sidebar label. The baseline menu already displays `Microcycles`.
+  The focused range check completes independently.
+- Physical-device and deployed-data checks are pending. No real Hevy account,
+  production database or live AI provider was used.

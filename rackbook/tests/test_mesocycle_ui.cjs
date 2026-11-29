@@ -145,5 +145,18 @@ vm.runInContext(log.slice(log.indexOf('  function buildEntry()'),log.indexOf('  
  await logContext.loadPlannedWorkout('plan-1','a');assert.equal(logContext.draft.title,'BS-Bridge1.2.1');
  logContext.draft.exercises[0].sets[0].done=true;logContext.draft.exercises[0].sets[0].kg='120';
  assert.equal(logContext.buildEntry().title,'BS-Bridge1.2.1','Generated name must reach the Hevy save payload');
+ doc.weeks[0].sessions[0].exercises[0].sets[1].reps_max=8;
+ logContext.draft=null;
+ await logContext.loadPlannedWorkout('plan-1','a');
+ const ranged=logContext.draft.exercises[0].sets[1];
+ assert.equal(ranged.reps,'','A range requires independently logged actual reps');
+ assert.equal(ranged.tReps,'5');
+ assert.equal(ranged.tRepsMax,8);
+ ranged.done=true;ranged.reps='7';ranged.arpe='6';
+ logContext.draft.exercises[0].sets[0].ts=false;
+ const rangedPayload=logContext.buildEntry();
+ assert.equal(rangedPayload.exercises[0].sets[0].reps,7);
+ const target=rangedPayload.prescription.exercises[0].sets[1];
+ assert.deepEqual([target.reps,target.reps_max],[5,8]);
  console.log('Mesocycle sequencing, independent copies, log draft/loading, fixed/auto weights, TS, checked-only save linkage and script syntax passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -18,7 +18,7 @@ const SessionAdvice = (() => {
       draft.advisory_links=[...(draft.advisory_links || []).filter(x=>x.recommendation_id!==item.recommendation_id),item];save();};
     const load=async()=>{state.pending=true;draw();try{state.row=await post('/session-advice',{
       session_id:draft.client_workout_id,exercise_id:ex.id,exercise_template_id:ex.template_id,title:ex.title,
-      workout_start:draft.startedAt,local_date:day(),sets:working.map(s=>({reps:Number(s.reps),rpe:s.rpe?Number(s.rpe):null,ts:Boolean(s.ts)})),
+      workout_start:draft.startedAt,local_date:day(),sets:working.map(s=>({reps:Number(s.tRepsMax ?? s.reps),rpe:s.rpe?Number(s.rpe):null,ts:Boolean(s.ts)})),
       automatic_weights:ex.ref.autoWeights!==false,started:working.some(s=>s.done),pain});state.error=null;link();}
       catch(e){state.error=e.message;}finally{state.pending=false;state.render();}};
     function draw(){

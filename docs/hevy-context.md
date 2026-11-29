@@ -1760,3 +1760,16 @@ return `srpe_adjustment` (note shown when the difference is at least half a poin
 coach session lines carry the note, and the weekly call gets `monitoring_context.session_rpe`
 (`consistently_easier` = at least 3 recent rated sessions, three quarters easier than usual). Unrated sets
 behave as before. Frozen trial records and the daily/pattern fixture are unaffected (no sRPE in them).
+
+## Planned rep ranges (2026-11-29, local; #203)
+
+The Builder accepts an optional maximum for each set. `+ Set` duplicates the
+previous prescription and leaves the new set's TS box clear. In the plan JSON,
+`reps` is the fixed target or minimum and `reps_max` is present only for a range.
+Log shows both bounds and starts the actual reps field empty. The upper bound
+supplies weight, planned stress and pre-training recommendation inputs. Checked sets use the reps
+performed and actual effort. Session reviews preserve both original bounds.
+AI Coach and the weekly call read and propose ranges. They may suggest more
+load in prose after one comparable session with all prescribed working sets
+at the top and entered effort at or below target, subject to recovery and
+joint evidence. Plan proposals and edits retain their existing acceptance flow.

@@ -122,6 +122,20 @@ class PreviewTests(ProposalCase):
 
 
 class SaveTests(ProposalCase):
+    def test_ranges_validate_and_survive_preview_and_save(self):
+        body = proposal()
+        target = body['sessions'][0]['exercises'][1]['sets'][0]
+        for bad in (True, 7, 8, 10.5, 101):
+            with self.subTest(maximum=bad):
+                target['reps_max'] = bad
+                self.assertFalse(plan_proposals.preview(reply(body))['valid'])
+        target['reps_max'] = 10
+        report = plan_proposals.preview(reply(body))
+        self.assertEqual('1×8–10 @8', report['sessions'][0]['exercises'][1]['summary'])
+        saved = plan_proposals.save_draft(reply(body), *self.ids())['plan']
+        sets = saved['weeks'][0]['sessions'][0]['exercises'][1]['sets']
+        self.assertEqual((sets[0]['reps'], sets[0]['reps_max']), (8, 10))
+
     def test_save_creates_one_inactive_plan_with_provenance_and_is_idempotent(self):
         conversation, turn = self.ids()
         first = plan_proposals.save_draft(reply(), conversation, turn)

@@ -30,9 +30,8 @@ class ProposalError(Exception):
         super().__init__(message)
 
 
-class ProposedSet(BaseModel):
+class ProposedSet(mesocycles.RepTarget):
     model_config = ConfigDict(extra='forbid')
-    reps: int = Field(ge=1, le=100)
     rpe: float | None = Field(default=None, ge=4, le=10)
     ts: bool = False
     type: Literal['normal', 'failure', 'dropset'] = 'normal'
@@ -99,7 +98,8 @@ def _titles(conn):
 def _sets_text(sets):
     groups = []
     for s in sets:
-        label = f"{s['reps']}" + (f" @{s['rpe']:g}" if s.get('rpe') is not None else '') + (' TS' if s.get('ts') else '')
+        reps = f"{s['reps']}–{s['reps_max']}" if s.get('reps_max') is not None else str(s['reps'])
+        label = reps + (f" @{s['rpe']:g}" if s.get('rpe') is not None else '') + (' TS' if s.get('ts') else '')
         if groups and groups[-1][0] == label:
             groups[-1][1] += 1
         else:
@@ -175,7 +175,7 @@ def _analyse(conn, text):
             weeks=[dict(name='Week 1', sessions=[dict(
                 id=f'ai-{stamp}-{index}', name=s['name'], exercises=[
                     dict(exercise_template_id=e['exercise_template_id'], title=e['title'], notes=e['notes'],
-                         sets=[dict(reps=x['reps'], rpe=x['rpe'], ts=x['ts'], type=x['type']) for x in e['sets']])
+                         sets=e['sets'])
                     for e in s['exercises']]) for index, s in enumerate(sessions, 1)])])
     except ValidationError as exc:
         report['issues'].extend(_problems(exc))

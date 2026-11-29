@@ -8,7 +8,8 @@ const SessionCapture = (() => {
       plan_id:draft.planned_session?.mesocycle_id || null, session_id:draft.planned_session?.session_id || null,
       rpe_chart:[...chart].map(([key, percentage])=>({rpe:Number(key.split('|')[0]),reps:Number(key.split('|')[1]),percentage})),
       exercises:source==='ad_hoc'?[]:draft.exercises.map(ex=>({id:ex.id,exercise_template_id:ex.template_id,title:ex.title,notes:ex.notes || '',
-        sets:ex.sets.map(s=>({id:s.review_id ||= id(),reps:number(s.reps),rpe:number(s.rpe),weight_kg:number(s.kg),type:s.type,ts:Boolean(s.ts)}))}))};
+        sets:ex.sets.map(s=>({id:s.review_id ||= id(),reps:number(s.tRepsMax == null ? s.reps : s.tReps),
+          ...(s.tRepsMax == null ? {} : {reps_max:s.tRepsMax}),rpe:number(s.rpe),weight_kg:number(s.kg),type:s.type,ts:Boolean(s.ts)}))}))};
   }
   function complete(ex, s) {
     s.review = {set_id:s.review_id ||= id(), exercise_id:ex.id ||= id(),
@@ -27,6 +28,7 @@ const SessionReviewUI = (() => {
   const requests = new WeakMap();
   const node = (tag, text) => {const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
   const amount = n => n == null ? 'unknown' : String(Math.round(n*10)/10);
+  const repTarget = (min, max) => amount(min)+(max == null ? '' : '–'+amount(max));
   async function show(workoutId, box) {
     const request = (requests.get(box) || 0) + 1;
     requests.set(box,request);
@@ -66,13 +68,13 @@ const SessionReviewUI = (() => {
         const unit=ex.weight_unit || 'kg', weight=n=>amount(n==null?null:n*(unit==='lb'?2.20462262185:1));
         const section=node('section');section.append(node('h3',ex.title));
         section.append(node('p',ex.completed_sets+' working sets completed · '+amount(ex.planned_sets)+' originally planned · '+amount(ex.omitted_sets)+' omitted · '+amount(ex.added_sets)+' added.'));
-        section.append(node('p','Reps: '+amount(ex.completed_reps)+' completed / '+amount(ex.planned_reps)+' originally planned.'));
+        section.append(node('p','Reps: '+amount(ex.completed_reps)+' completed / '+repTarget(ex.planned_reps,ex.planned_reps_max)+' originally planned.'));
         section.append(node('p','Opening / final working-set e1RM: '+weight(ex.opening_e1rm_kg)+' / '+weight(ex.last_e1rm_kg)+' '+unit+'.'));
         if(ex.change_pct!=null)section.append(node('p','Like-for-like endpoint change: '+amount(ex.change_pct)+'%.'));
         const detail=node('details');detail.append(node('summary','Set evidence'));
         const list=node('ul');
         for(const s of ex.sets)list.append(node('li',s.role+(s.set_type&&s.set_type!=='normal'?' ('+s.set_type+')':'')+': '+weight(s.weight_kg)+' '+unit+' × '+amount(s.actual_reps)+
-          ' · original '+amount(s.planned_reps)+' reps @'+amount(s.planned_rpe)+
+          ' · original '+repTarget(s.planned_reps,s.planned_reps_max)+' reps @'+amount(s.planned_rpe)+
           (s.planned_weight_kg!=null?' at '+weight(s.planned_weight_kg)+' '+unit:'')+
           ' · final target @'+amount(s.target_rpe)+' / actual @'+amount(s.actual_rpe)+' ('+s.rpe_source.replaceAll('_',' ')+')'+
           ' · suggested '+weight(s.suggested_weight_kg)+' '+unit+(s.manual_weight?' · fixed/manual weight':'')+
