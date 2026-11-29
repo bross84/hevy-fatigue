@@ -1794,3 +1794,13 @@ shows Gaining at +2.5% or higher, Declining at −5% or lower, and Steady betwee
 them. It shows Not enough data if either period falls short of its minimum:
 three recent eligible sessions and two earlier ones. Chart range buttons leave
 the trend comparison fixed.
+
+### Working-load trend follow-up
+
+Exercise detail shows Load first. It compares the median of the heaviest
+working load per session across the same two 28-day windows. Each period needs
+two sessions with positive weight and reps. Any rise is Gaining, a drop is
+Declining, and equal medians are Steady. No RPE is required. Sparse history
+shows session counts for both windows. The e1RM tag appears alongside Load
+when its own comparison is supported. The coach's e1RM evidence keeps its
+existing eligibility and thresholds.

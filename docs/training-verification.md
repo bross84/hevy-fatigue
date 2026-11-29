@@ -1921,3 +1921,15 @@ passed. The Docker preview used a separate localhost port and disposable data.
 - Edge verified all four tag states, the fixed trend comparison after a chart
   range change, fit at 320, 390 and 1280 px, and contrast in light and dark.
   Physical-device and deployed-data checks remain pending.
+
+## Exercise Metrics working-load trend follow-up (2026-11-29, local)
+
+- Passed 325 host tests, 544 Rackbook tests and 47 JavaScript checks. The
+  detail API regression covers four sessions with low or missing RPE, both
+  period boundaries, sparse counts and the preference for exact local sets.
+- Docker built and started with separate disposable databases. The local
+  preview on port 8135 replaced its predecessor and retained the demo
+  snapshot. Mocked Edge checks at 320, 390 and 1280 px verified the fictional
+  four-session curl's +20.0% load trend, chart-range independence, sparse
+  counts and a supported e1RM badge alongside Load.
+- Physical-device and deployed-data checks remain pending.

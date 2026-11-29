@@ -11,6 +11,7 @@ import coaching_equipment
 import coaching_outcomes
 import coaching_progress
 import coaching_stress
+from exercise_metrics import load_trend
 from rackbook import plan_changes, plan_proposals
 from sqlalchemy import text
 from database import (WorkoutLog, WorkoutSession, DailyReadiness, ExerciseMapping,
@@ -442,8 +443,8 @@ def _merged_sessions(db, start, today, local):
     return sorted(sessions.values(), key=lambda r:(r['date'],r.get('start_time') or '',r['id']))
 
 
-def exercise_progress(db, exercise_id, *, today=None):
-    """Assess one movement from the same logged and imported sessions as the coach."""
+def exercise_trends(db, exercise_id, *, today=None):
+    """Assess load and e1RM from the merged logged and imported sessions."""
     today = today or local_day.local_today()
     start = coaching_progress.history_start(today)
     local = dict(sets=[], reviews=[])
@@ -458,8 +459,11 @@ def exercise_progress(db, exercise_id, *, today=None):
         pass
     sessions = _merged_sessions(db, start, today, local)
     progress = coaching_progress.assess_at(sessions, today, [exercise_id])[exercise_id]
-    return dict(status=progress['status'], change_pct=progress.get('change_pct'),
-                period_days=coaching_progress.PERIOD_DAYS)
+    return dict(
+        load_trend=load_trend(sessions, exercise_id, today),
+        e1rm_trend=dict(status=progress['status'], change_pct=progress.get('change_pct'),
+                        period_days=coaching_progress.PERIOD_DAYS),
+    )
 
 
 def build_report(db, *, today=None, monitoring_context=None, context_limit=None, encode_report=None,

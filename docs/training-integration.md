@@ -945,3 +945,11 @@ uses the coach's shared read-only session merge and progress assessor over
 the two comparison periods. Matching local sessions supply the exact logged
 sets and Hevy imports cover other sessions. The chart window is independent.
 No provider call or SQLite schema change is required.
+
+### Exercise Metrics working-load trend follow-up
+
+The exercise detail response also includes `load_trend`. It uses the same
+merged sessions and fixed 28-day periods. The comparison requires two sessions
+per period, each with a positive working load and reps. It reports status,
+change percentage and both session counts without an RPE filter. Load and
+e1RM describe separate measurements and can move in different directions.

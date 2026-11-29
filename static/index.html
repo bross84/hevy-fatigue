@@ -1304,9 +1304,8 @@ tbody tr:hover td { background: var(--row-hover); }
 }
 .exm-detail-title { font-size: 17px; font-weight: 700; color: var(--text); }
 .exm-detail-last  { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.exm-trends { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
 .exm-trend-tag {
-  display: inline-block;
-  margin: 2px 0 8px;
   padding: 4px 9px;
   border: 1px solid var(--border-mid);
   border-radius: 999px;
@@ -8014,7 +8013,7 @@ function _exmBuildBarChart(canvasId, points, color, yLabel) {
   });
 }
 
-function _exmTrendTag(trend) {
+function _exmTrendTag(trend, metric) {
   const labels = {
     progressing: 'Gaining',
     flat: 'Steady',
@@ -8023,11 +8022,21 @@ function _exmTrendTag(trend) {
   };
   if (!trend || !Object.hasOwn(labels, trend.status)) return '';
   const change = trend.change_pct;
-  const percent = Number.isFinite(change) ? ` ${change > 0 ? '+' : ''}${change.toFixed(1)}%` : '';
+  let percent = '';
+  if (Number.isFinite(change)) {
+    percent = change && Math.abs(change) < 0.05
+      ? ' (&lt;0.1%)' : ` ${change > 0 ? '+' : ''}${change.toFixed(1)}%`;
+  }
   const days = trend.period_days;
+  const counts = [trend.recent_sessions, trend.previous_sessions, trend.minimum_sessions];
+  const load = metric === 'Load';
+  const detail = load && counts.every(Number.isInteger)
+    ? `. Median of the heaviest working load per session. ${counts[0]} recent and ${counts[1]} earlier sessions (${counts[2]} needed in each period).` : '';
   const comparison = Number.isInteger(days) && days > 0
-    ? ` title="Last ${days} days vs the previous ${days} days"` : '';
-  return `<div><span class="exm-trend-tag"${comparison}>e1RM · ${labels[trend.status]}${percent}</span></div>`;
+    ? ` title="Last ${days} days vs the previous ${days} days${detail}"` : '';
+  const shortfall = trend.status === 'insufficient_evidence' && detail
+    ? ` (${counts[0]} recent, ${counts[1]} earlier)` : '';
+  return `<span class="exm-trend-tag"${comparison}>${metric} · ${labels[trend.status]}${percent}${shortfall}</span>`;
 }
 
 async function loadExerciseDetail(exerciseId, windowDays = 0) {
@@ -8088,7 +8097,10 @@ async function loadExerciseDetail(exerciseId, windowDays = 0) {
       <div class="exm-detail-title">${data.title || exerciseId}</div>
       <div class="exm-detail-last">${_exmDaysLabel(data.last_trained_days_ago)}</div>
     </div>
-    ${_exmTrendTag(data.e1rm_trend)}
+    <div class="exm-trends">
+      ${_exmTrendTag(data.load_trend, 'Load')}
+      ${data.e1rm_trend?.status === 'insufficient_evidence' ? '' : _exmTrendTag(data.e1rm_trend, 'e1RM')}
+    </div>
     <div class="exm-detail-sesscount">Total Sessions: ${data.total_sessions ?? '\u2014'}</div>
 
     <div class="exm-stats-row">
