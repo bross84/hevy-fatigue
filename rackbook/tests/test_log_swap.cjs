@@ -22,7 +22,7 @@ const set = (extra = {}) => ({type: 'normal', kg: '120', reps: '4', rpe: '7', do
 
 // Nothing ticked: the new movement takes the original's place, with a new identity and blank weights.
 {
-  const original = {id: 'sq-1', template_id: 'sq', title: 'Squat', planCallouts: '1x1@8 TS',
+  const original = {id: 'sq-1', template_id: 'sq', title: 'Squat', 
     sets: [set({ts: true, reps: '1', rpe: '8'}), set(), set({type: 'warmup'})]};
   const other = {id: 'bp-1', template_id: 'bp', title: 'Bench', sets: [set()]};
   const draft = {exercises: [original, other]};
@@ -34,7 +34,6 @@ const set = (extra = {}) => ({type: 'normal', kg: '120', reps: '4', rpe: '7', do
   assert.notEqual(swapped.id, 'sq-1', 'The swapped movement never reuses the prescribed identity');
   assert.equal(swapped.template_id, 'fsq');
   assert.equal(swapped.swappedFrom, 'Squat');
-  assert.equal(swapped.planCallouts, '1x1@8 TS');
   assert.equal(JSON.stringify(swapped.ref), JSON.stringify({basis: 'e1rm', from: 'fsq'}));
   assert.equal(swapped.sets.length, 2, 'Unticked warm-ups of the old lift are dropped');
   for (const s of swapped.sets) {

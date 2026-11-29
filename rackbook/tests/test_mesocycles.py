@@ -318,5 +318,22 @@ class MesocycleCase(unittest.TestCase):
         mesocycles.clear_initial_day_placeholders()
         self.assertEqual(3,len(self.client.get('/api/mesocycles/'+intentional['id']).json()['weeks'][0]['sessions']))
 
+    def test_completed_day_with_fields_the_model_no_longer_has_still_allows_editing_other_days(self):
+        # Plans saved while week text existed carry callout fields (amrap, backoff, ...) the model dropped.
+        done=dict(id='done',name='Day 1',exercises=[dict(exercise_template_id='squat',title='Squat',notes='',
+                  sets=[dict(reps=5,rpe=7,weight_kg=None,type='normal',ts=False,amrap=True,backoff=False)])])
+        stored=dict(name='Old',program_name='',cycle=1,week=1,notes='',
+                    weeks=[dict(name='Week 1',sessions=[done,dict(done,id='next',name='Day 2')])])
+        with main.get_db() as conn:
+            conn.execute('INSERT INTO mesocycles (id, document) VALUES (?, ?)',('old',json.dumps(stored)))
+            conn.execute("INSERT INTO mesocycle_completions (mesocycle_id, session_id, hevy_workout_id, workout_start) VALUES ('old', 'done', NULL, '2026-11-01T10:00:00Z')")
+        edited=json.loads(json.dumps(stored));edited['weeks'][0]['sessions'][1]['exercises'][0]['sets'][0]['reps']=3
+        loaded=self.client.get('/api/mesocycles/old').json()
+        response=self.client.put('/api/mesocycles/old',json=dict(edited,revision=loaded['revision']))
+        self.assertEqual(200,response.status_code,response.text)
+        changed=json.loads(json.dumps(stored));changed['weeks'][0]['sessions'][0]['exercises'][0]['sets'][0]['reps']=8
+        refused=self.client.put('/api/mesocycles/old',json=dict(changed,revision=self.client.get('/api/mesocycles/old').json()['revision']))
+        self.assertEqual(409,refused.status_code,'a real change to the completed day is still refused')
+
 
 if __name__=='__main__':unittest.main()

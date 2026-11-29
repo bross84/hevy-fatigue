@@ -1845,3 +1845,20 @@ Docker and physical-device limitations remain unchanged. No deployment.
 - No real Hevy account or real database used. Read-only checks of the live app (squat history,
   RPE fit, check-in history) informed the change; nothing was written except Brian's requested
   trial switch-off in Settings.
+
+## Text week entry removal release evidence (2026-11-28, pending)
+
+- Removed (#205): the builder's Write week as text dialog and `#` search, `POST /training/api/week-text/preview`
+  and `/drafts`, `week_text.py`, `week_entry.py`, `week-text.js`, the callout fields on planned sets and movements,
+  the builder's Callouts line and the Log page's progression chip. Top-set marking and Preview day are kept.
+- Python: 323 host tests and 542 rackbook tests passed. Every rackbook and host `.cjs` check passed.
+- Tests removed with the feature: `test_week_text.py`, `test_week_entry.py`, `test_week_text_ui.cjs`, and the
+  progression-chip and week-text assertions in `test_log_redesign.cjs`, `test_log_swap.cjs`, `test_mesocycle_ui.cjs`
+  and `test_phone_fit.cjs`. `test_log_day_preview.cjs` now expects `1x3@8 TS, 2x5@7`.
+- New: a plan whose completed day was saved with the old callout fields still lets other days be edited, and a
+  real change to the completed day is still refused (`test_mesocycles.py`).
+- Docker: the image built. A disposable `--network none --read-only` container with temporary volumes returned 200
+  for `/`, `/training/log`, `/training/microcycles` and `/training/health`; the removed week-text route returned 404;
+  the log held no errors. The container and image were removed.
+- Not run: the mocked browser preview (the built-in browser would not open localhost) and physical-device checks
+  (see the removal note in `docs/training-cutover.md`). No real Hevy account or real database used.

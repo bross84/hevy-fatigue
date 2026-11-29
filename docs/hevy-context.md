@@ -898,55 +898,16 @@ followed by the new opening review. Proposal-outcome timing is now reported in d
 `tools/check_weekly_coaching_browser.py`. Not included: skipping several days at once, automatic skip
 detection, moving a day, or linking work done elsewhere to the skipped day.
 
-## Writing a week as text (local, 2026-11-09)
+## Writing a week as text (removed, 2026-11-28)
 
-The Microcycle Builder has **Write week as text**: the athlete types a week in a short notation (or
-pastes it from notes), previews what it becomes, and loads it. Brian writes each week as it starts,
-so one week is the usual case.
-
-```
-Week 3 Day 1
-#squat, low bar w/ belt 1x3@8 TS, 3x5@7 BO TM90
-#Bench Press (Barbell) 5x4@6 DDP
-Week 3 Day 2
-#Lateral Raise (Dumbbell) myo 15-20@9
-```
-
-- `Week N Day N` starts a day. Day numbers set the training order, not days of the week.
-- `#name` is a movement. Typing `#` (or Ctrl+Space on an empty line) opens a compact list of the
-  athlete's movements just under the line being typed (up to 50, arrow keys/Enter/Tab, Esc closes;
-  it opens above the line when there is no room below); picking one writes its exact name. Names are matched exactly (case and spacing ignored) against the local movement list
-  (exercise cache, logged sets, saved plans). The longest exact name wins, so names may contain
-  commas or numbers. A name with no exact match, or shared by two movements, is never guessed: the
-  preview asks the athlete to choose, and that choice applies to every use of the name.
-- `3x5` is sets × reps (`x`, `X` or `×`). `@7` is the prescribed RPE (optional), and `@6,7,8` gives one
-  RPE per set. A comma followed by new sets × reps starts another group of sets.
-- Callouts: `TS` top set (one set only, one per movement), `BO` back-off, `+` AMRAP on the group's last
-  set, `DS` (drops chosen on the day) or `DS2` (planned drops after the last set), `myo 15-20@9` (no
-  sets × reps; one set carrying the target), `DDP`, and `TM90` (movement-level, 50–100).
-- ME and RE are accepted and ignored: plans carry no effort labels (ADR 0002). `*`, rep ranges outside
-  myo (`3x5-8`) and any unknown word are reported with their line number; nothing is dropped silently.
-
-Reading is pure (`rackbook/week_text.py`). `POST /training/api/week-text/preview` returns weeks → days →
-movements → sets, every problem by line, the names to choose, and builder-ready sessions once
-everything is resolved. It writes nothing. One week loads into the builder as an unsaved plan
-(program and cycle from the dialog, week from the heading, days named by order), saved with **Save
-plan** as usual. Several weeks in one text are saved by `POST /training/api/week-text/drafts` as one
-inactive draft per week in a single transaction (`rackbook/week_entry.py`); nothing is activated or
-sent to Hevy, and text with any problem saves nothing. The dialog keeps unsent text in the browser's
-local storage until it is loaded.
-
-Planned sets gained optional fields `amrap`, `backoff`, `ddp`, `myo`, `reps_max` (myo target top only),
-`drops`, `drops_open`, and movements gained `tm_pct`; all default to off, so older plans and AI proposals
-are unchanged. The builder shows a movement's callouts in the notation ("Callouts: 1x3@8 TS, 3x5@7 BO
-TM90"), and the Log page shows them under the movement name ("Plan: …"). They are labels only: weights
-are still chosen by the athlete, and the e1RM/TM choice on the Log page is unchanged. Editing a plan
-with a completed day now compares that day in the current shape, so plans saved before these fields
-existed can still be edited. Tests: `rackbook/tests/test_week_text.py`, `test_week_entry.py`,
-`test_week_text_ui.cjs`. Follow-ups (not built): DDP starting weight from last week's best DDP set
-converted to this week's reps and RPE, the myo-reps flow, AMRAP/BO/drop behaviour on the Log page,
-showing a saved week back as text (also for AI Coach), and rep ranges outside myo. The old
-`program_parser.py` (5/3/1 notation) was unrelated; it was removed with the old designer (#136).
+Text week entry was removed (#205): the builder's "Write week as text" dialog, the `#` movement search,
+`POST /training/api/week-text/preview` and `/drafts`, the callout fields on planned sets (`amrap`, `backoff`,
+`ddp`, `myo`, `reps_max`, `drops`, `drops_open`) and movements (`tm_pct`), the builder's "Callouts" line and
+the Log page's progression chip. The program builder is how weeks are written. Nothing stored is migrated:
+a plan saved while week text existed may still carry those fields, the plan model ignores them, and they
+disappear the next time that plan is saved. Editing a plan with a completed day still compares that day in
+the current shape, so such plans stay editable, and a real change to a completed day is still refused.
+`ts` (top set) is unchanged. The Log page's Preview day keeps working with its own short form.
 
 ## AI week proposals in the AI Coach (local, 2026-11-07)
 
@@ -1215,10 +1176,7 @@ Approved on a mockup (2026-11-15) and built:
 - **Workout clock.** The "Started 4:59 PM · 47 min" line is replaced by a clock beside the title that
   counts every second (m:ss, h:mm:ss after an hour); the start time is in its screen-reader label. It
   sits in the top card, so it scrolls out of view with the title.
-- **Progression chip.** The separate "Plan: …" line under the exercise name is gone. Its callouts become
-  the first chip in the button row (DDP, Myo, BO, DS, AMRAP, TM90; TS is a set label and is left out).
-  Tapping it shows the full plan line and what each one means. Still labels only: weights are unchanged.
-  There is no "density" callout in week text yet, so nothing shows for it.
+- **Progression chip.** Removed 2026-11-28 with week text (#205); it only showed callouts that week text set.
 
 ## Tap guard after a sheet closes (local, 2026-11-15)
 
@@ -1343,7 +1301,7 @@ approved from a before/after mockup on 2026-11-16.
 
 Issue #107, Log-page part. On the Log page start screen, picking a microcycle and Workout day now
 offers a Preview day button that opens a read-only list of that day's movements before you load it: each movement's title, its sets
-in week-text shorthand (WeekText.setsText, e.g. `1x3@8 TS, 3x5@7 BO`, `TM90` when set) and any
+in short form (plannedSetsText, e.g. `1x3@8 TS, 2x5@7`) and any
 movement note. The button sits under the Workout day picker, above Load selected workout; tapping it again
 (Hide preview) closes the list, and picking another day redraws the card with the list closed. It shows for completed and skipped days too. Nothing in it can be tapped or edited;
 loading, Mark already completed and Skip this day are unchanged. No new requests: it uses the plan

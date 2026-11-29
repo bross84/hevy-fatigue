@@ -6,7 +6,6 @@
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
   <script src="/training/static/save-recovery.js?v=3"></script>
   <script src="/training/static/draft-transfer.js?v=1"></script>
-  <script src="/training/static/week-text.js?v=1"></script>
   <script src="/training/static/session-review.js?v=1"></script>
   <script src="/training/static/joint-hold.js?v=1"></script>
   <script src="/training/static/session-advice.js?v=2"></script>
@@ -147,7 +146,6 @@
     .sheetgrid button.compact { font-size: 15px; line-height: 1.25; padding: 4px 6px; }
     .sheetgrid button.keep { grid-column: 1 / -1; font-size: 16px; padding: 4px 8px; height:4.5em; overflow:auto; }
     .sheetgrid button.keep:disabled { opacity: 1; color: var(--accent); }
-    .ex-chip.progression { color: var(--accent); border-color: var(--accent); font-weight: 650; }
     /* swipe a set left to reveal Delete */
     .setwrap { position: relative; overflow: hidden; border-radius: 8px; margin: 0 0 8px; }
     .setwrap .set { margin: 0; position: relative; touch-action: pan-y; transition: transform .18s ease; }
@@ -1231,8 +1229,24 @@
     actions.append(open); box.append(actions);
   }
 
+  // A movement's planned sets in short form, e.g. "1x3@8 TS, 2x5@7": consecutive sets with the same reps
+  // and top-set mark form one group; the RPE shows once when equal, else one per set.
+  function plannedSetsText(sets) {
+    const groups = [];
+    for (const s of sets || []) {
+      const cur = groups[groups.length - 1], prev = cur && cur[cur.length - 1];
+      if (prev && prev.reps === s.reps && !!prev.ts === !!s.ts) cur.push(s); else groups.push([s]);
+    }
+    return groups.map((g) => {
+      const rpes = g.map((s) => s.rpe);
+      const rpe = rpes.every((r) => r == null) ? ""
+        : "@" + (rpes.every((r) => r === rpes[0]) ? rpes[0] : rpes.map((r) => (r == null ? "?" : r)).join(","));
+      return g.length + "x" + g[0].reps + rpe + (g[0].ts ? " TS" : "");
+    }).join(", ");
+  }
+
   // Read-only look at a planned day before loading it, behind a Preview day button: each movement with its
-  // sets in week-text shorthand. Picking another day redraws the card, so the list starts closed again.
+  // sets in short form. Picking another day redraws the card, so the list starts closed again.
   function dayPreview(session) {
     const list = el("ul", "day-preview"); list.setAttribute("aria-label", session.name + " preview"); list.hidden = true;
     list.id = "dayPreviewList";
@@ -1245,7 +1259,7 @@
     });
     for (const ex of session.exercises) {
       const item = el("li");
-      item.append(el("div", "dp-title", ex.title), el("div", "dp-sets", WeekText.setsText(ex.sets, ex.tm_pct) || "No sets yet"));
+      item.append(el("div", "dp-title", ex.title), el("div", "dp-sets", plannedSetsText(ex.sets) || "No sets yet"));
       if (ex.notes) item.append(el("div", "dp-note", ex.notes));
       list.append(item);
     }
@@ -1375,8 +1389,6 @@
       planLabel: plan.name + " · " + session.name,
       exercises: session.exercises.map(ex => ({ id: uid(), template_id: ex.exercise_template_id,
         title: ex.title, notes: ex.notes || "", ref: refFromServer(ex.exercise_template_id),
-        // Callouts from week text (DDP, myo, BO...) are shown as a label only; weights stay the athlete's choice.
-        ...(WeekText.hasCallouts(ex) ? { planCallouts: WeekText.setsText(ex.sets, ex.tm_pct) } : {}),
         sets: ex.sets.map(s => ({type:s.type, ts:s.ts, kg:s.weight_kg == null ? "" : String(s.weight_kg),
           reps:String(s.reps), rpe:s.rpe == null ? "" : String(s.rpe), done:false, manual:s.weight_kg != null}))
       }))
@@ -2066,21 +2078,6 @@
     });
   }
 
-  const PROGRESSIONS = [
-    [/\bDDP\b/, "DDP", "DDP", "Planned DDP sets. You choose the weights for now."],
-    [/\bmyo\b/i, "Myo", "Myo-reps", "One activation set, then short mini-sets to the target."],
-    [/\bBO\b/, "BO", "Back-off sets", "Lighter sets after the top work."],
-    [/\bDS\d*\b/, "DS", "Drop sets", "Lower the weight and keep going after the set."],
-    [/\d\+/, "AMRAP", "AMRAP", "As many reps as you can on the group's last set."],
-  ];
-  function progressionTypes(text) {
-    if (!text) return [];
-    const found = PROGRESSIONS.filter(([re]) => re.test(text)).map(([, short, name, desc]) => ({ short, name, desc }));
-    const tm = /\bTM(\d+)\b/.exec(text);
-    if (tm) found.push({ short: "TM" + tm[1], name: "Training max " + tm[1] + "%", desc: "The plan sets this movement's training max at " + tm[1] + "%. You choose the weights for now." });
-    return found;
-  }
-
   function renderExercise(ex) {
     const unit = unitFor(ex.ref);
     const card = el("section", "card");
@@ -2152,12 +2149,6 @@
       const b = el("button", "ex-chip" + (extra ? " " + extra : ""), label); b.type = "button";
       b.addEventListener("click", action); chips.append(b); return b;
     };
-    const progression = progressionTypes(ex.planCallouts);
-    if (progression.length) {
-      const b = chipButton(progression.map((t) => t.short).join(" \u00b7 "), () => openSheet(
-        ex.title, "Plan: " + ex.planCallouts, progression.map((t) => ({ v: t.short, label: t.name, desc: t.desc })), 1, () => {}), "progression");
-      b.setAttribute("aria-label", "Progression for " + ex.title + ": " + progression.map((t) => t.name).join(", ") + ". Plan " + ex.planCallouts);
-    }
     chipButton("Info", () => openPanel(card, "info"));
     chipButton("Targets", () => openPanel(card, "targets"));
     chipButton("Warm-up", () => addWarmups(ex));
@@ -2463,7 +2454,7 @@
       kg: "", reps: s.reps, rpe: s.rpe, done: false, manual: false }));
     if (!moving.length) moving.push({ type: "normal", kg: "", reps: "", rpe: "", done: false, manual: false });
     const swapped = { id: uid(), template_id: e.id, title: e.title, notes: "", ref: refFromServer(e.id), swappedFrom: ex.title,
-      ...(ex.planCallouts ? { planCallouts: ex.planCallouts } : {}), sets: moving };
+      sets: moving };
     const at = draft.exercises.indexOf(ex);
     if (kept.length) { ex.sets = kept; draft.exercises.splice(at + 1, 0, swapped); }
     else draft.exercises.splice(at, 1, swapped);

@@ -739,12 +739,10 @@ timer remains visible and the regular Save action is hidden. Use Finish
 local records for a confirmed Hevy save or Check save status for an unknown
 outcome. Reconcile only an existing workout that matches the retained draft.
 
-For week text, on the physical PWA open the Microcycle Builder, tap **Write week as text** and
-type a week. Check that `#` opens the movement search above the keyboard and picking one
-writes its full name. Preview a week with a misspelt movement and a `*`: the problem lists its line,
-and the movement can be chosen. Load one week, save it, start Day 1 and check the "Plan: …" label
-under each movement with callouts. Text holding two weeks should save two inactive drafts and leave
-the active microcycle as it was.
+Week text was removed (#205). On the physical PWA open the Microcycle Builder and check that
+there is no "Write week as text" button, that New microcycle and Edit plan still work, and that the
+Log page's Preview day lists a day's sets such as `1x3@8 TS, 2x5@7`. Open a plan saved earlier and
+check that it still loads and saves.
 
 For the day check-in, on the physical tablet and phone start a workout whose squat is not
 "Squat, Low Bar w/ Belt" (for example Squat (Barbell)). Check that no exercise card asks about
