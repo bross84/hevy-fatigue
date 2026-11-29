@@ -252,12 +252,12 @@ class ReportIntegrationTests(TestCase):
         self.env.stop()
         self.temp.cleanup()
 
-    def imported(self, identity, days_ago, kg):
+    def imported(self, identity, days_ago, kg, rpe=8):
         day = DAY - timedelta(days=days_ago)
         self.db.add(WorkoutSession(hevy_workout_id=identity, workout_date=day, workout_title='Strength',
                                    start_time=datetime(day.year, day.month, day.day, 17)))
         self.db.add(WorkoutLog(workout_id=identity, date=day, exercise_id='sq', exercise_title='Squat', set_number=1,
-                               weight_lbs=kg * 2.20462262185, reps=5, rpe=8))
+                               weight_lbs=kg * 2.20462262185, reps=5, rpe=rpe))
 
     def seed(self, before, after):
         for days_ago in EARLIER:
@@ -304,7 +304,35 @@ class ReportIntegrationTests(TestCase):
                 detail = get_exercise_metrics(exercise_id='SQ', window_days=window, db=self.db)
                 self.assertEqual(dict(status=expected['status'], change_pct=expected['change_pct'],
                                       period_days=coaching_progress.PERIOD_DAYS), detail['e1rm_trend'])
+                self.assertEqual('declining', detail['load_trend']['status'])
+                self.assertAlmostEqual(-10, detail['load_trend']['change_pct'])
         self.assertEqual(snapshot, self.path.read_bytes())
+
+    def test_exercise_metrics_trends_four_loads_without_qualifying_rpe(self):
+        from main import get_exercise_metrics
+
+        for identity, days_ago, kg, rpe in (
+            ('old', 55, 15, None), ('earlier', 28, 25, 6),
+            ('recent', 27, 22, None), ('latest', 0, 26, 5),
+            ('out-of-window', 56, 50, None), ('future', -1, 50, None),
+            ('no-load', 7, 0, None),
+        ):
+            self.imported(identity, days_ago, kg, rpe)
+        self.db.commit()
+        with patch.object(coaching.local_day, 'local_today', return_value=DAY):
+            detail = get_exercise_metrics(exercise_id='SQ', db=self.db)
+            self.assertEqual('insufficient_evidence', detail['e1rm_trend']['status'])
+            load = detail['load_trend']
+            self.assertEqual((2, 2), (load['recent_sessions'], load['previous_sessions']))
+            self.assertEqual('progressing', load['status'])
+            self.assertAlmostEqual(20, load['change_pct'])
+
+            self.db.query(WorkoutLog).filter_by(workout_id='recent').delete()
+            self.db.commit()
+            sparse = get_exercise_metrics(exercise_id='SQ', db=self.db)['load_trend']
+            self.assertEqual((1, 2), (sparse['recent_sessions'], sparse['previous_sessions']))
+            self.assertEqual('insufficient_evidence', sparse['status'])
+            self.assertIsNone(sparse['change_pct'])
 
     def test_brief_frames_progress_as_context_not_a_recommendation(self):
         brief = ' '.join(coaching.BRIEF.split())

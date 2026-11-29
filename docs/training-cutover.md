@@ -1017,3 +1017,9 @@ sessions in the last 28 days and two in the preceding 28. Compare its new tag
 with the same day's coaching evidence, then switch chart date ranges. Open a
 movement with sparse history to check the Not enough data state.
 The change needs no migration. The prior image can read the same databases.
+
+For the working-load follow-up, check a movement with two loaded sessions in
+each 28-day window and missing or low RPE. Compare the Load badge with the
+median heaviest working load in each window. Check the displayed counts for a
+movement with fewer sessions and that the chart range leaves both badges fixed.
+The load comparison is calculated on read and needs no migration or backfill.
