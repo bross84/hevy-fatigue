@@ -901,3 +901,18 @@ multi-tab settings page) is deleted and `GET /training/legacy` returns a no-cach
 Exercise sync is in the Log and Plans pickers, and its Theme and kg/lbs controls affected nothing
 else. The lbs control wrote `"lbs"` while Log reads `"lb"`. training.js no longer checks for that
 page's `#themeSelect`. No storage, trial timing or service-worker scope changed.
+
+## Builder movement replacement (2026-11-28, local, #204)
+
+`rackbook/mesocycles.html` extends the existing picker and edits the selected
+movement in the browser draft. The existing revision-checked plan `PUT` saves
+it and compares trained and skipped prescriptions in the same transaction.
+There are no new routes or schema changes. The browser and Coach have separate
+implementations because the builder can edit an unsaved draft and the Coach
+applies a revision-pinned change to a saved plan. The mocked browser check
+compares the two saved prescriptions for the default replacement.
+
+Log's Preview day holds swaps in memory for each pending day on the start screen. It uses Log's
+exercise picker and blocks loading a staged swap if the plan revision changed or the day was
+finished after the preview. On load, session capture records the saved prescription before the
+swap is applied to the normal Log draft. The plan link is retained for completion on workout save.

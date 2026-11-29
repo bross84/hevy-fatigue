@@ -126,6 +126,13 @@ vm.runInContext(log.slice(log.indexOf('  function buildEntry()'),log.indexOf('  
  assert.equal(sets.every(s=>!s.done),true);assert.equal(loaded[0],'squat');
  await logContext.loadPlannedWorkout('plan-1','a');assert.equal(snapshots,1,'Reload must preserve an existing matching draft');
  await assert.rejects(logContext.loadPlannedWorkout('plan-1','b'),/needs movements/);
+ const currentDraft=logContext.draft;
+ logContext.draft=null;
+ doc.revision=2;
+ const previewSwap=new Map([[0,{id:'front',title:'Front Squat'}]]);
+ await assert.rejects(logContext.loadPlannedWorkout('plan-1','a',previewSwap,1),/changed since you previewed/);
+ assert.equal(logContext.draft,null,'A stale preview must leave the starting draft untouched');
+ logContext.draft=currentDraft;
  sets[0].done=true;sets[0].kg='120';
  const payload=logContext.buildEntry();
  assert.equal(payload.weight_unit,'kg');assert.equal(payload.planned_session.session_id,'a');assert.equal(payload.exercises[0].sets.length,1);

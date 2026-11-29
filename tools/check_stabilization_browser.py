@@ -146,7 +146,7 @@ def run():
                 assert calls[0]['other_muscles']==['triceps']
                 # The builder shares the same editor and exposes both entry points.
                 page.goto(URL+'/training/mesocycles')
-                page.get_by_role('button',name='Edit plan',exact=True).click()
+                page.get_by_role('button',name='Edit microcycle',exact=True).click()
                 page.get_by_role('button',name='+ Movement',exact=True).click()
                 page.get_by_role('button',name='+ New exercise',exact=True).click()
                 form=page.locator('.exercise-create')

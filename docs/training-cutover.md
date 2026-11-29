@@ -976,3 +976,19 @@ sync at the same time. Do not add `--workers` or run two copies against the same
 post-save monitoring refresh now uses its own sync's outcome (`main.run_incremental_sync`), so a
 sync that was already running leaves the save's monitoring status pending instead of borrowing
 another run's result.
+
+## Builder movement replacement release checks (2026-11-28, #204)
+
+After an authorized release, reload Microcycles on the phone or tablet and open a
+plan with a trained or skipped day and a pending day. Check that Replace is
+disabled on the finished days. On a pending day, search for a different movement,
+cancel once, then choose it and save. Reopen the plan and check the movement order,
+reps, target RPE, set type and TS. Fixed weights should show Auto and the movement
+notes should be blank. Use a disposable plan for the check.
+
+Rollback to the prior reviewed image removes the Replace control. Saved
+prescriptions and unsubmitted builder drafts use the existing format.
+
+On Log, use **Preview day** to swap a movement before **Load selected workout**. Check that Undo
+restores the original, the loaded draft shows the replacement with automatic weights, and reopening
+the saved microcycle still shows the original prescription. Use the disposable preview for the test.

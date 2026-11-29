@@ -1862,3 +1862,29 @@ Docker and physical-device limitations remain unchanged. No deployment.
   the log held no errors. The container and image were removed.
 - Not run: the mocked browser preview (the built-in browser would not open localhost) and physical-device checks
   (see the removal note in `docs/training-cutover.md`). No real Hevy account or real database used.
+
+## Builder movement replacement release evidence (2026-11-28, local, #204)
+
+- Python in isolated Docker containers with disposable databases: 323 host and
+  542 Rackbook tests passed. All 47 host and Rackbook JavaScript checks passed.
+- `python -X utf8 -m tools.check_builder_replacement_browser` passed at 390 and
+  1280 px using the mocked preview. It covers shared search, exclusion of existing
+  movements, cancel and keyboard focus, draft reload, the saved result matching a
+  default Coach swap, Add, trained/skipped locks and refusal when the day is
+  skipped while the edit is open. The weekly Coach and stabilization browser
+  checks also passed.
+- Baseline: the stabilization check timed out on the old **Edit plan** button
+  label on clean HEAD. It passed after its selector was updated to the existing
+  **Edit microcycle** label. Its behavior assertions were retained.
+- The Docker image built. The existing write-disabled startup check passed with
+  networking disabled, read-only root and temporary mounts. It covered repeated
+  startup, mounted routes and assets, separate schemas and the workout write guard.
+- Physical-device and deployed-data checks are pending. Verification used mocked
+  Hevy and Coach services and disposable databases.
+
+The Log Preview day follow-up passed the same 323 host, 542 Rackbook and 47 JavaScript
+checks. The mocked 390 and 1280 px browser runs covered opening and cancelling the
+picker, search, swap and Undo, independently selecting days, and loading the replacement
+with the original session evidence and saved plan intact. The mesocycle JS check verifies
+that a stale preview leaves the draft untouched. The existing stabilization check also
+passed. The Docker preview used a separate localhost port and disposable data.

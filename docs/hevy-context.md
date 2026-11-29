@@ -1299,13 +1299,12 @@ approved from a before/after mockup on 2026-11-16.
 
 ## Log page day preview (local, 2026-11-17)
 
-Issue #107, Log-page part. On the Log page start screen, picking a microcycle and Workout day now
-offers a Preview day button that opens a read-only list of that day's movements before you load it: each movement's title, its sets
-in short form (plannedSetsText, e.g. `1x3@8 TS, 2x5@7`) and any
-movement note. The button sits under the Workout day picker, above Load selected workout; tapping it again
-(Hide preview) closes the list, and picking another day redraws the card with the list closed. It shows for completed and skipped days too. Nothing in it can be tapped or edited;
-loading, Mark already completed and Skip this day are unchanged. No new requests: it uses the plan
-data the start screen already loads. Editing a day on a phone stays on the Plans page.
+On the Log page start screen, **Preview day** under the Workout day picker lists each movement,
+its sets in short form (e.g. `1x3@8 TS, 2x5@7`) and its note. Opening a different day closes the
+list. Pending days offer **Swap** and **Undo** before **Load selected workout**. The swap applies
+to this workout and keeps the movement's position, set types, reps, target RPE and TS. Fixed weights
+and movement notes are cleared. The original saved prescription is captured for session review.
+Finished days that can be selected show a read-only preview. Use the Microcycle Builder for lasting changes.
 
 ## Workout stabilization and custom exercises (local, 2026-11-20)
 
@@ -1760,3 +1759,15 @@ return `srpe_adjustment` (note shown when the difference is at least half a poin
 coach session lines carry the note, and the weekly call gets `monitoring_context.session_rpe`
 (`consistently_easier` = at least 3 recent rated sessions, three quarters easier than usual). Unrated sets
 behave as before. Frozen trial records and the daily/pattern fixture are unaffected (no sRPE in them).
+
+## Replace a movement in the Microcycle Builder (2026-11-28, local, #204)
+
+On a pending day, **Replace** opens the same movement search as **+ Movement**.
+The search excludes movements already on that day. The choice stays in the same
+position and keeps the set count, reps, target RPE, set type and TS. Fixed weights
+and movement notes are cleared. The new movement uses its own RPE chart assignment.
+Those defaults match an AI Coach swap with no explicit replacement sets or notes.
+
+The builder keeps the choice in its recoverable draft until **Save microcycle**.
+Trained and skipped days stay locked, including when a day is finished elsewhere
+after the draft was opened. Other pending days in a started microcycle remain editable.
