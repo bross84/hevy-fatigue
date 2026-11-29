@@ -1771,3 +1771,26 @@ Those defaults match an AI Coach swap with no explicit replacement sets or notes
 The builder keeps the choice in its recoverable draft until **Save microcycle**.
 Trained and skipped days stay locked, including when a day is finished elsewhere
 after the draft was opened. Other pending days in a started microcycle remain editable.
+
+## Planned rep ranges (2026-11-29, local; #203)
+
+The Builder accepts an optional maximum for each set. `+ Set` duplicates the
+previous prescription and leaves the new set's TS box clear. In the plan JSON,
+`reps` is the fixed target or minimum and `reps_max` is present only for a range.
+Log shows both bounds and starts the actual reps field empty. The upper bound
+supplies weight, planned stress and pre-training recommendation inputs. Checked sets use the reps
+performed and actual effort. Session reviews preserve both original bounds.
+AI Coach and the weekly call read and propose ranges. They may suggest more
+load in prose after one comparable session with all prescribed working sets
+at the top and entered effort at or below target, subject to recovery and
+joint evidence. Plan proposals and edits retain their existing acceptance flow.
+
+## Exercise Metrics e1RM trend (2026-11-29, local; #190)
+
+The Exercise Metrics detail shows an e1RM tag under the exercise name. It uses
+the coach's median comparison of the latest 28 local days with the preceding
+28, including the same session merge, eligible sets and thresholds. The tag
+shows Gaining at +2.5% or higher, Declining at −5% or lower, and Steady between
+them. It shows Not enough data if either period falls short of its minimum:
+three recent eligible sessions and two earlier ones. Chart range buttons leave
+the trend comparison fixed.

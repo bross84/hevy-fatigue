@@ -285,6 +285,27 @@ class ReportIntegrationTests(TestCase):
         self.assertEqual('progressing', report['exercises'][0]['progress']['status'])
         self.assertEqual([], report['progress_summary']['attention'])
 
+    def test_exercise_metrics_uses_the_same_exact_sets_and_status_as_the_coach(self):
+        from main import get_exercise_metrics
+
+        self.seed(100, 110)
+        with logger.get_db() as conn:
+            for days_ago in RECENT:
+                day = DAY - timedelta(days=days_ago)
+                conn.execute(
+                    'INSERT INTO logged_sets (hevy_workout_id, workout_start, exercise_template_id, exercise_title, '
+                    'set_number, set_type, weight_kg, reps, rpe, is_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    (f'r{days_ago}', f'{day}T17:00:00Z', 'sq', 'Squat', 1, 'normal', 90, 5, 8, False))
+        snapshot = self.path.read_bytes()
+        expected = coaching.build_report(self.db, today=DAY)['exercises'][0]['progress']
+        self.assertEqual('declining', expected['status'])
+        with patch.object(coaching.local_day, 'local_today', return_value=DAY):
+            for window in (0, 30):
+                detail = get_exercise_metrics(exercise_id='SQ', window_days=window, db=self.db)
+                self.assertEqual(dict(status=expected['status'], change_pct=expected['change_pct'],
+                                      period_days=coaching_progress.PERIOD_DAYS), detail['e1rm_trend'])
+        self.assertEqual(snapshot, self.path.read_bytes())
+
     def test_brief_frames_progress_as_context_not_a_recommendation(self):
         brief = ' '.join(coaching.BRIEF.split())
         for phrase in ('progress_summary.attention', 'not a daily interpretation',

@@ -992,3 +992,28 @@ prescriptions and unsubmitted builder drafts use the existing format.
 On Log, use **Preview day** to swap a movement before **Load selected workout**. Check that Undo
 restores the original, the loaded draft shows the replacement with automatic weights, and reopening
 the saved microcycle still shows the original prescription. Use the disposable preview for the test.
+
+## Planned rep ranges release checks (2026-11-29, pending; #203)
+
+After deploying a reviewed image, create a plan with fixed and ranged sets on
+the phone. Add a set after a ranged set, verify it inherits the range, then
+save and reopen the microcycle. Confirm Log shows both bounds with an empty
+actual reps field. With a strength reference and matching RPE-chart cell,
+compare the automatic suggestion to the upper
+bound. Enter actual reps and effort and confirm both appear alongside the
+original range in the saved session review. Preview range proposals in the
+weekly call and AI Coach before accepting any plan changes.
+
+The release adds optional fields to JSON documents and needs no table migration.
+Keep the usual backups and export unfinished drafts before a rollback. An older
+image loads ranged sets at the lower bound and may drop maxima when saving plan
+edits. Finish or export ranged drafts with the range-aware build before rolling
+back and defer editing affected microcycles until it is restored.
+
+## Exercise Metrics e1RM trend release checks (2026-11-29, pending; #190)
+
+On the deployed Exercises tab, open a movement with at least three eligible
+sessions in the last 28 days and two in the preceding 28. Compare its new tag
+with the same day's coaching evidence, then switch chart date ranges. Open a
+movement with sparse history to check the Not enough data state.
+The change needs no migration. The prior image can read the same databases.
