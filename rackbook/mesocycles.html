@@ -137,6 +137,5 @@ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.return
 // A link such as ?plan=<id> from an AI Coach card opens that plan, unless unsaved edits were restored.
 refreshPlans().then(()=>{const wanted=new URLSearchParams(location.search).get('plan'),target=wanted&&plans.find(p=>p.id===wanted);if(target&&!dirty)openPlan(target);else if(wanted&&!target)message('That microcycle is no longer available.');}).catch(e=>message(e.message));
 try{const saved=JSON.parse(localStorage.getItem(KEY));if(saved){DraftTransfer.validateEditor(saved);plan=saved.plan;wi=saved.wi;si=saved.si;assignmentCatalog=saved.assignmentCatalog||{};dirty=true;renderEditor();$('saveState').textContent='Restored unsaved changes';}}catch(e){message('Could not restore editor draft: '+e.message);}
-async function ensureCatalog(){if(catalog.length)return;const [list,history]=await Promise.allSettled([api('/exercises'),api('/hevy/workouts?page=1&page_size=10')]);if(list.status==='fulfilled')catalog=list.value;if(history.status==='fulfilled')recentWorkouts=history.value.workouts;}
 DraftTransfer.install('microcycle-editor');
 </script></body></html>
