@@ -1945,3 +1945,20 @@ passed. The Docker preview used a separate localhost port and disposable data.
   with no RPE. Chart range changes left both badges fixed and a two-session
   exercise showed an explicit shortfall on each badge.
 - Physical-device and deployed-history checks remain pending.
+
+## Exercise detail and builder trends (2026-11-29, local, #212)
+
+- All 325 host Python tests, 544 Rackbook Python tests and 47 JavaScript
+  checks passed.
+- The trend API regression compares builder and detail summaries from the same
+  imported and exact local sets. It covers duplicate IDs, case-insensitive
+  lookup, and a movement without history.
+- Docker built and started the mocked preview on `127.0.0.1:8135` with
+  disposable databases. The API smoke check returned four sessions for the
+  seeded squat and zero for an untrained movement.
+- Mocked Edge at 390 and 1440 px verified the automatically selected e1RM
+  chart, metric and window controls, standalone selection restoration, and a
+  second exercise's chart. In the builder it verified both summaries below the
+  name, sparse history counts, and day switching.
+- The existing rep-range and builder replacement browser checks passed.
+- Physical-device and deployed-history checks remain pending.

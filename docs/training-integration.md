@@ -947,3 +947,15 @@ working weights without an RPE filter. e1RM uses the Movement Trends chart's
 estimator and verified imported session scope. Chart ranges are independent.
 The coach continues to use its separate e1RM assessment. No provider call or
 SQLite schema change is required.
+
+## Exercise detail and builder trends (2026-11-29, local, #212)
+
+The Exercises detail reuses the Movement Trend card and selects the movement
+by exercise ID. The two chart endpoints match IDs case-insensitively, as the
+detail route does. A late response cannot replace a newer chart selection.
+
+The builder requests only the visible day's exercise IDs from the read-only
+host endpoint `POST /api/exercises/trends`, in batches of up to 30. It reuses
+results while editing and applies the same trend calculations and labels as
+Exercises. New movements can show a working-load trend from local logs before
+they have imported history. The response does not become part of the plan draft.

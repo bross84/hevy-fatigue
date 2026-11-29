@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, aliased
 from sqlalchemy import func, text
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Annotated, Optional
 from datetime import date as date_type, timedelta, datetime
 from uuid import UUID
 import httpx
@@ -3078,6 +3078,25 @@ def _derive_pattern(pct_quad, pct_post, pct_push, pct_pull, is_cond):
     return best if vals[best] > 0 else None
 
 
+class ExerciseTrendRequest(BaseModel):
+    exercise_ids: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(min_length=1, max_length=30)
+
+
+@app.post("/api/exercises/trends")
+def get_exercise_trends(request: ExerciseTrendRequest, db: Session = Depends(get_db)):
+    """Read trend summaries for the exercises on one program-builder day."""
+    ids = dict.fromkeys(request.exercise_ids)
+    today = local_today()
+    loads = coaching.exercise_load_trends(db, ids, today=today)
+    return {
+        exercise_id: {
+            "load_trend": loads[exercise_id],
+            "e1rm_trend": exercise_metrics.e1rm_trend(db, exercise_id, today),
+        }
+        for exercise_id in ids
+    }
+
+
 @app.get("/api/exercises/metrics")
 def get_exercise_metrics(
     exercise_id: Optional[str] = None,
@@ -3976,7 +3995,7 @@ def movements_session_trend(
         .order_by(WorkoutSession.workout_date.asc(), WorkoutSession.hevy_workout_id.asc(), WorkoutLog.set_number.asc())
     )
     if exercise_id_stripped:
-        query = query.filter(WorkoutLog.exercise_id == exercise_id_stripped)
+        query = query.filter(WorkoutLog.exercise_id.collate("NOCASE") == exercise_id_stripped)
     else:
         query = query.filter(func.lower(display_title_expr) == exercise_stripped.lower())
     if range_start is not None:
@@ -4056,7 +4075,7 @@ def movements_volume_trend(
         .order_by(WorkoutSession.workout_date.asc(), WorkoutLog.set_number.asc())
     )
     if exercise_id_stripped:
-        query = query.filter(WorkoutLog.exercise_id == exercise_id_stripped)
+        query = query.filter(WorkoutLog.exercise_id.collate("NOCASE") == exercise_id_stripped)
     else:
         query = query.filter(func.lower(display_title_expr) == exercise_stripped.lower())
     if range_start is not None:

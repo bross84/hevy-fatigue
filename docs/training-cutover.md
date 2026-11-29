@@ -1018,3 +1018,13 @@ loads and e1RM against the verified session estimates in Movement Trends. Each
 badge compares the latest two values with the two before them. Check that a
 movement with fewer eligible sessions shows its count and that switching chart
 ranges leaves both badges fixed. There is no migration or backfill.
+
+## Exercise detail and builder trend release checks (2026-11-29, pending, #212)
+
+On the reviewed deployment, open two different exercises from the Exercises
+list. Verify that Movement Trend opens directly at e1RM and that the metric
+and window controls apply to the exercise on screen. In the program builder,
+compare a movement's Load and e1RM summaries with its Exercises detail, then
+switch to a day with a newly added movement and check the eligible-session
+counts. Include the phone layout. The previous image can read the same plans
+and drafts without a data migration.

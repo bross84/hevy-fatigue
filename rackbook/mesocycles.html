@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
   <script src="/training/static/training.js?v=2"></script>
+  <script src="/training/static/exercise-trends.js?v=1"></script>
   <script src="/training/static/exercise-create.js?v=3"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
   <script src="/training/static/draft-transfer.js?v=2"></script>
@@ -23,6 +24,7 @@ a {color:var(--accent)} h2 {font-size:19px;margin:0} h3 {font-size:16px;margin:0
 .session-tab[aria-current=true] {background:var(--accent-soft);color:var(--accent);border-color:var(--accent)} .editor-tools {margin-bottom:16px} .day-name-tools {align-items:flex-end} #cycleNumber,#weekNumber {width:100px} #programName {min-width:0} .editor-title .row>label {max-width:100%}
 .movement {padding:14px;background:var(--soft);border:1px solid var(--line);border-radius:12px;margin:12px 0} .movement .row {margin-bottom:10px}
 .movement .grow {overflow-wrap:anywhere} .movement-actions {display:flex;flex-wrap:wrap;gap:6px}
+.movement-trends {display:flex;flex-wrap:wrap;column-gap:12px;margin-top:2px;font-variant-numeric:tabular-nums}
 .set-scroll {overflow:auto}.plan-set {display:grid;grid-template-columns:30px minmax(100px,1.6fr) minmax(60px,1fr) minmax(74px,1.2fr) 44px 44px;gap:6px;align-items:center;min-width:370px;margin-bottom:6px}
 .plan-set input {min-width:0;width:100%;padding:6px;text-align:center}.plan-set input[type=checkbox] {min-height:24px;height:24px;accent-color:var(--accent)} .plan-head {font-size:12px;color:var(--muted);text-align:center}
 .plan-reps {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:2px;align-items:center;color:var(--muted)}
@@ -117,7 +119,44 @@ function rpeAssignmentField(ex){
  return label;
 }
 function rpeAssignmentsForPlan(){const ids=new Set(plan.weeks.flatMap(w=>w.sessions.flatMap(s=>s.exercises.map(ex=>ex.exercise_template_id))));return Object.fromEntries(Object.entries(plan.rpe_assignments||{}).filter(([id])=>ids.has(id)));}
+const movementTrendRequests = new Map();
+
+function loadMovementTrends(rows) {
+ const ids = [...new Set(rows.map(([id]) => id))].filter(id => !movementTrendRequests.has(id));
+ if (ids.length) {
+   // The trend endpoint is owned by the monitoring host.
+   const request = fetch('/api/exercises/trends', {
+     method: 'POST',
+     headers: {'Content-Type': 'application/json'},
+     body: JSON.stringify({exercise_ids: ids}),
+   }).then(response => {
+     if (!response.ok) throw new Error('Trends unavailable');
+     return response.json();
+   }).catch(error => {
+     for (const id of ids) movementTrendRequests.delete(id);
+     throw error;
+   });
+   for (const id of ids) movementTrendRequests.set(id, request.then(data => data[id]));
+ }
+ for (const [id, row] of rows) {
+   movementTrendRequests.get(id).then(data => {
+     if (!row.isConnected) return;
+     row.replaceChildren();
+     for (const [trend, metric] of [[data.load_trend, 'Load'], [data.e1rm_trend, 'e1RM']]) {
+       const summary = exerciseTrendSummary(trend, metric);
+       if (!summary) continue;
+       const label = el('span', null, summary.text);
+       label.title = summary.title;
+       row.append(label);
+     }
+   }).catch(() => {
+     if (row.isConnected) row.textContent = 'Trends unavailable';
+   });
+ }
+}
+
 function renderSession(focusReplacement=-1){const box=$('sessionEditor'),s=session();box.replaceChildren();if(!s){box.append(el('p','empty','No days yet. Add a day to start planning.'),button('Add first day',addDay));return;}const done=completed(s);let replacementFocus;
+ const trendRows = [];
  const titleRow=el('div','row editor-tools day-name-tools');titleRow.append(nameField('Day name',s.name,v=>s.name=v),button('Duplicate day',()=>{if(plan.weeks[wi].sessions.length>=14)return message('A week can have up to 14 workouts.');const copy=cloneSession(s);copy.name+=' copy';plan.weeks[wi].sessions.push(copy);si=plan.weeks[wi].sessions.length-1;remember();renderEditor();}));box.append(titleRow);
  const tools=el('div','row editor-tools');const remove=button('Remove day',removeDay,'danger');remove.disabled=done;if(done)remove.title='Completed days retain their history';tools.append(remove);box.append(tools);
  if(done)box.append(el('p','muted','Completed workout: duplicate it to make a new session. Its original prescription stays intact.'));
@@ -127,7 +166,11 @@ function renderSession(focusReplacement=-1){const box=$('sessionEditor'),s=sessi
  const replace=button('Replace',()=>openPicker(s,ex));replace.setAttribute('aria-label','Replace '+ex.title);
  if(ei===focusReplacement)replacementFocus=replace;
  actions.append(button('↑',()=>{if(ei){[s.exercises[ei-1],s.exercises[ei]]=[s.exercises[ei],s.exercises[ei-1]];remember();renderSession();}}),replace,button('Remove',()=>{if(confirm('Remove '+ex.title+' from this microcycle?')){s.exercises.splice(ei,1);remember();renderSession();}},'danger'));
- head.append(el('h3','grow',ex.title),actions);card.append(head,rpeAssignmentField(ex));
+ const heading = el('div','grow');
+ const trends = el('div','movement-trends muted','Loading trends…');
+ trendRows.push([ex.exercise_template_id, trends]);
+ heading.append(el('h3',null,ex.title), trends);
+ head.append(heading,actions);card.append(head,rpeAssignmentField(ex));
  const weightHead=()=>{const w=el('span');w.append(el('span','wide-only','Weight ('),unit,el('span','wide-only',')'));return w;};
  const scroll=el('div','set-scroll'),labels=el('div','plan-set plan-head');for(const text of ['Set','Reps','RPE',null,'TS',''])labels.append(text===null?weightHead():el('span',null,text));scroll.append(labels);
  ex.sets.forEach((set,i)=>{const row=el('div','plan-set');row.append(el('span','muted',String(i+1)),repFields(set,i),numeric(set.rpe,'Target RPE',{min:4,max:10,step:.5,placeholder:'—'},v=>set.rpe=v),numeric(set.weight_kg==null?null:Math.round(set.weight_kg*(unit==='lb'?2.20462262185:1)*100)/100,'Fixed weight in '+unit,{min:0,step:'any',placeholder:'Auto'},v=>set.weight_kg=v==null?null:v/(unit==='lb'?2.20462262185:1)));
@@ -137,6 +180,7 @@ function renderSession(focusReplacement=-1){const box=$('sessionEditor'),s=sessi
  if(plan.id&&!dirty&&!done&&s.exercises.length){const a=el('a',null,'Load this workout into the log');a.href=startUrl(plan,s);box.append(a);}
  // Completed prescriptions are immutable; naming fields must also respect this.
  titleRow.querySelector('input').disabled=done;titleRow.querySelector('input').readOnly=!!(plan.program_name||'').trim();
+ loadMovementTrends(trendRows);
  replacementFocus?.focus();
 }
 // On a phone the plan cards fill the screen and the editor opens below them, so take you to it.

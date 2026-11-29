@@ -453,9 +453,8 @@ def _merged_sessions(db, start, today, local, *, exercise_id=None):
     return sorted(sessions.values(), key=lambda r:(r['date'],r.get('start_time') or '',r['id']))
 
 
-def exercise_load_trend(db, exercise_id, *, today=None):
-    """Assess working loads from the merged logged and imported sessions."""
-    today = today or local_day.local_today()
+def exercise_load_trends(db, exercise_ids, *, today):
+    """Read the logging snapshot once for the requested working-load trends."""
     start = date.min
     local = dict(sets=[], reviews=[])
     try:
@@ -467,8 +466,17 @@ def exercise_load_trend(db, exercise_id, *, today=None):
     except (sqlite3.Error, OSError):
         # The coach can still assess the available imported evidence.
         pass
-    sessions = _merged_sessions(db, start, today, local, exercise_id=exercise_id)
-    return load_trend(sessions, exercise_id, today)
+    return {
+        exercise_id: load_trend(
+            _merged_sessions(db, start, today, local, exercise_id=exercise_id), exercise_id, today
+        )
+        for exercise_id in exercise_ids
+    }
+
+
+def exercise_load_trend(db, exercise_id, *, today=None):
+    """Assess working loads from the merged logged and imported sessions."""
+    return exercise_load_trends(db, [exercise_id], today=today or local_day.local_today())[exercise_id]
 
 
 def build_report(db, *, today=None, monitoring_context=None, context_limit=None, encode_report=None,
