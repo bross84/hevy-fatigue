@@ -1,6 +1,6 @@
 certifi==2026.11.20
 cryptography==50.0.2
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
 fastapi==0.165.0
 greenlet==3.5.6
 idna==3.20
