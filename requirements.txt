@@ -1,4 +1,4 @@
-certifi==2026.10.18
+certifi==2026.11.20
 cryptography==50.0.2
 charset-normalizer==3.5.2
 fastapi==0.165.0
