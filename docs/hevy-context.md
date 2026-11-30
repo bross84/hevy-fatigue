@@ -1817,3 +1817,39 @@ identity, Previous sets, TS records and its own LSe1RM calculations.
 The builder can override the weight basis and LSe1RM for a planned movement.
 Existing plans inherit Log preferences. The set controls sit above the rows
 and can copy the last prescription up to the 50-set movement limit.
+
+## Per-movement microcycle volume and top-set history in AI coach evidence (#210)
+
+The coach could not say whether a movement was stalling or how much of it had been done:
+the report held only whole-body set counts per rolling 7 days and lifetime totals, and the
+28-day e1RM comparison needs three recent and two earlier exposures, which a lift trained
+once a week reaches only after five or six weeks. `coaching_microcycles.py` adds a pure,
+read-only `microcycles` block to every exercise in `build_report` and a top-level
+`microcycle_summary`. It makes no Hevy request, database write or new table.
+
+Sessions are grouped by the planned microcycle they were completed under
+(`mesocycle_completions`, read once with the rest of the local evidence). Sessions logged
+outside any plan are grouped by Monday-start calendar week and marked `source:
+calendar_week`, so the coach is not told a calendar week is a microcycle. Each exercise
+keeps its latest six rows (one block), oldest first, as column-based arrays described in
+`microcycle_summary.description`: sessions, sets logged, `planned_sets` from the saved plan
+(skipped days excluded, warm-ups never counted, null when the plan or movement is not
+available), total reps, and the heaviest set with its reps, RPE and whether that RPE was
+entered rather than imported. The trend label is `exercise_metrics.load_trend`, the rule
+behind the Exercises tab (heaviest working load of the latest four sessions in 90 days),
+so the coach and the athlete read the same label; `same_load_streak` counts the latest rows
+at one top load. Weighted bodyweight lifts are included by their added load; no max is
+invented. `microcycle_summary` lists up to eight microcycles with planned, completed,
+skipped and pending sessions and working sets, so an early-closed week reads as incomplete.
+
+The daily interpretation now carries `microcycle_summary` and the latest four rows per
+movement seen within 28 days (the frozen daily evidence budget stays 36,000 characters).
+Under context pressure the history is cut to the latest three rows after the per-exposure
+progress points and the omission is recorded; load trends stay.
+
+`BRIEF` tells the coach to use these for the Volume bullet, to treat pending or skipped days
+as incomplete work, and to say the trend is unknown when there are fewer than three rows or
+`load_trend` is `insufficient_evidence` instead of calling a movement fine. Counts are sets,
+not hard-set or per-muscle volume; the report limitations say so. Daily, pattern, trial and
+stress models, exact RPE and the same-day cutoff are unchanged. Tests:
+`tests/test_coaching_microcycles.py`, `tests/test_daily_coaching.py`.

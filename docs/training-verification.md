@@ -1984,3 +1984,14 @@ passed. The Docker preview used a separate localhost port and disposable data.
   checks passed. The three host JavaScript checks and all 41 Rackbook JavaScript
   checks passed. Physical-device and real Hevy history checks remain pending.
 - The isolated Docker Python suites passed all 326 host and 544 Rackbook tests.
+
+## Coach microcycle volume and top-set history (#210)
+
+- Host suite passed all 356 tests and the Rackbook suite all 544 tests, including 29 new
+  `tests/test_coaching_microcycles.py` checks (grouping by plan and by calendar week,
+  planned versus logged sets, skipped and pending days, top-set ties, unloaded and weighted
+  lifts, trend agreement with the Exercises tab, context trimming) and one daily-evidence check.
+- The three host JavaScript checks and all 41 Rackbook JavaScript checks passed.
+- Backend evidence only: no served page, asset or schema changed. Docker build/startup and
+  mocked browser checks were not run for this change. A real weekly coaching call against
+  deployed data remains pending.

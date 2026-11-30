@@ -1043,3 +1043,11 @@ movement's own Previous sets, and manual starting weight when the source is
 unavailable. Clear the source in the builder and load a fresh draft to verify
 the movement uses its own references. An earlier image can read the same plan
 JSON, but saving a plan there drops the new optional settings.
+
+## Coach microcycle evidence (#210)
+
+Evidence-only change: no table, column, route or asset changed, and no logging data is read
+beyond the completions and plans the coach report already read. Existing frozen conversations
+are unchanged; new reports carry `microcycle_summary` and per-exercise `microcycles`. After
+cutover, open one new weekly or daily coach conversation and confirm its evidence has both.
+Rollback is reverting the code; nothing needs undoing in either database.
