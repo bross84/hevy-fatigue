@@ -10,6 +10,9 @@ import joint_baseline
 from rackbook.local_day import local_today
 
 
+DAILY_MICROCYCLES = 4
+
+
 class DailyReviewInput(BaseModel):
     date: date
 
@@ -67,7 +70,10 @@ def prepare(db, day, history):
     recent_exercises=[]
     for ex in report['exercises']:
         if ex['days_since_last'] > 28: continue
-        recent_exercises.append({k:v for k,v in ex.items() if k!='recent_exposures'})
+        block={k:v for k,v in ex.items() if k!='recent_exposures'}
+        # Four microcycles keep the daily context small; the full six stay in the weekly report.
+        block['microcycles']=dict(ex['microcycles'],rows=ex['microcycles']['rows'][-DAILY_MICROCYCLES:])
+        recent_exercises.append(block)
     evidence=dict(version=coaching.DAILY_RECOMMENDATION_VERSION, captured_at=coaching.now_iso(),
         window=report['window'],coverage=report['coverage'],references=report['references']+[
             dict(id='SAW2016',title='Saw et al.: Monitoring the athlete training response: subjective self-reported measures trump commonly used objective measures: a systematic review',
@@ -77,7 +83,7 @@ def prepare(db, day, history):
         daily_context=dict(label='Daily check-in · '+str(day),observation=observed,joint=joint_summary(db,day),
                            scores=daily, recent_daily_scores=history[-14:],
                            training_cutoff=str(day),training_cutoff_exclusive=True),
-        recent_sessions=report['recent_sessions'][-4:],exercises=recent_exercises,
+        recent_sessions=report['recent_sessions'][-4:],exercises=recent_exercises,microcycle_summary=report['microcycle_summary'],
         daily_checkins=report['daily_checkins'][-14:],
         motivation_checkins=report['motivation_checkins'][-6:],
         confirmed_session_checkins=report['confirmed_session_checkins'][-6:],
@@ -88,7 +94,7 @@ def prepare(db, day, history):
         limitations=report['limitations']+[
             'Daily context is a brief interpretation, not a six-month programming review. Training ends before the check-in date; no same-day performance is used.',
             'Historical range uses prior eligible smoothed scores, not a validated optimal zone. Being typical does not prove good recovery; low fatigue does not require extra training.',
-            'Recent detail: four sessions, exercises seen within 28 days (full-window exposure summaries), 14 prior daily check-ins, six motivation/confirmation records, three saved plans and up to two prior programming reviews with two completed turns each (2000 characters per message). Saved plans are current intent at capture, not historical execution. Prior AI advice is not proof of execution or benefit.',
+            'Recent detail: four sessions, exercises seen within 28 days (full-window exposure summaries, latest four microcycle rows each), 14 prior daily check-ins, six motivation/confirmation records, three saved plans and up to two prior programming reviews with two completed turns each (2000 characters per message). Saved plans are current intent at capture, not historical execution. Prior AI advice is not proof of execution or benefit.',
             'Missing observations remain unknown. A gap in stored training is not proof of poor recovery or of no unrecorded training.'
         ])
     # Bounded context with explicit omissions; always retain current ratings/range.

@@ -123,6 +123,16 @@ class DailyCoachingTests(TestCase):
         self.assertIsNone(self.client.get('/api/ai/daily-reviews/'+str(DAY)).json())
         self.assertEqual(self.client.get('/api/ai/conversations/'+view['id']).status_code,200)
 
+    def test_daily_evidence_carries_microcycle_history_for_movements_seen_in_28_days(self):
+        self.submit()
+        evidence=self.prepare()['evidence']
+        self.assertEqual(coaching.build_report(self.db,today=DAY-timedelta(days=1))['microcycle_summary'],evidence['microcycle_summary'])
+        pull=next(e for e in evidence['exercises'] if e['exercise_id']=='pull')
+        block=pull['microcycles']
+        self.assertEqual(daily_coaching.DAILY_MICROCYCLES,len(block['rows']))
+        self.assertEqual('flat',block['load_trend']['status'])
+        self.assertIn('latest four microcycle rows',' '.join(evidence['limitations']))
+
     def test_raw_scores_and_ranges_agree_across_chart_windows(self):
         self.submit()
         short=self.client.get('/api/readiness/combined-history?days=7').json()

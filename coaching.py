@@ -8,10 +8,11 @@ import sqlite3
 from statistics import median
 
 import coaching_equipment
+import coaching_microcycles
 import coaching_outcomes
 import coaching_progress
 import coaching_stress
-from exercise_metrics import load_trend
+from exercise_metrics import load_trend, trend_window_start
 from rackbook import plan_changes, plan_proposals
 from sqlalchemy import text
 from database import (WorkoutLog, WorkoutSession, DailyReadiness, ExerciseMapping,
@@ -187,6 +188,15 @@ the confounders in the report: rep_range_shift, entered_share, low_effort_exposu
 deload or time off, stress and check-in context. Then offer options to discuss, such as holding, a rep-range or
 set-count change, a variation, or a phase change, only when asked for alternatives. Default to one justified direction. A flat or declining status
 shows neither cause nor failure and is not a recommendation; never present it as proof that a block should end.
+Each exercise's microcycles block and microcycle_summary give sets done against sets planned and the heaviest set of
+each planned microcycle, oldest first (microcycle_summary.description names the columns). Use them for the Volume
+bullet: compare the same movement across microcycles with planned_sets beside sets, and treat a microcycle with
+pending_sessions or skipped_sessions as incomplete, not as lost work. microcycles.load_trend is the label the athlete
+sees on the Exercises tab. A lift trained once a week has few rows: with fewer than three rows, or a load_trend of
+insufficient_evidence, say the trend is unknown; never say a movement is fine or not stalling from missing evidence.
+A same_load_streak of three or more with a rising top_rpe or falling top_reps is the stall pattern worth naming;
+the same load at steady reps and RPE is not. A rep-range change, imported RPEs (rpe_entered) and weighted
+bodyweight loads limit the comparison. These counts are sets, not hard-set or per-muscle volume.
 proposal_outcomes is the history of week proposals the athlete saved as drafts, newest first: how far each
 plan got (stage, sessions_completed of sessions_planned, edited_since_save) and, once 28 days have passed since its
 first completed session, each proposed movement's progress status before the save and now, with proposed_reps and
@@ -455,7 +465,7 @@ def _merged_sessions(db, start, today, local, *, exercise_id=None):
 
 def exercise_load_trends(db, exercise_ids, *, today):
     """Read the logging snapshot once for the requested working-load trends."""
-    start = date.min
+    start = trend_window_start(today)
     local = dict(sets=[], reviews=[])
     try:
         with closing(sqlite3.connect(database_path().as_uri()+'?mode=ro', uri=True, timeout=2)) as conn:
@@ -558,13 +568,14 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
     pattern_stress_index=coaching_stress.pattern_rollup(
         scored_stress,exercises,coaching_stress.mapping_table(db.query(ExerciseMapping).all()),today)
     progress_summary=coaching_progress.attach(exercises,ordered,today)
+    microcycle_summary=coaching_microcycles.attach(exercises,ordered,local['completions'],local['plans'],today)
     proposal_outcomes=coaching_outcomes.review(local['proposals'],local['proposal_plans'],local['proposal_completions'],ordered,today)
     checkins=[dict(date=str(r.date),**{k:getattr(r,k) for k in RATINGS}) for r in
               db.query(DailyReadiness).filter(DailyReadiness.date.between(start,today)).order_by(DailyReadiness.date).all()]
     dates=[day_of(s['date']) for s in ordered]
     report=dict(version=VERSION,captured_at=now_iso(),window=dict(start=str(start),end=str(today),calendar_days=(today-start).days+1),
         monitoring_context=monitoring_context,stress_model=coaching_stress.DESCRIPTION,
-        pattern_stress_index=pattern_stress_index,progress_summary=progress_summary,proposal_outcomes=proposal_outcomes,known_movements=known_movements,
+        pattern_stress_index=pattern_stress_index,progress_summary=progress_summary,microcycle_summary=microcycle_summary,proposal_outcomes=proposal_outcomes,known_movements=known_movements,
         available_equipment=coaching_equipment.for_report(db),
         coverage=dict(sessions=len(ordered),training_dates=len(set(dates)),first_training_date=str(dates[0]) if dates else None,
             last_training_date=str(dates[-1]) if dates else None,training_span_days=(dates[-1]-dates[0]).days if dates else 0,
@@ -589,6 +600,7 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
             'Acceptance is intent only. An outcome belongs to its frozen decision, not necessarily the latest decision.',
             *coaching_stress.LIMITATIONS,
             *coaching_progress.LIMITATIONS,
+            *coaching_microcycles.LIMITATIONS,
             *coaching_outcomes.LIMITATIONS,
             f'known_movements lists up to {KNOWN_MOVEMENTS} movements from this window and saved plans (most recent first); proposals may use only these ids.',
             coaching_equipment.LIMITATION,
@@ -627,6 +639,9 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
     if report_size()>context_limit:
         for ex in report['exercises']: (ex.get('progress') or {}).pop('recent_points',None)
         report['limitations'].append('Per-exposure progress points omitted for context size; progress summaries retained.')
+    if report_size()>context_limit:
+        for ex in report['exercises']: ex['microcycles']['rows']=ex['microcycles']['rows'][-3:]
+        report['limitations'].append('Per-movement microcycle history trimmed to the latest three microcycles for context size; load trends retained.')
     if report_size()>context_limit:
         raise ContextBudgetError('Training context exceeds the review limit; no incomplete assessment was sent.')
     return encode_report(report)

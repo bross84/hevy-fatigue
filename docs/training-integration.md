@@ -940,10 +940,11 @@ weight entry.
 ## Exercise Metrics session trends (2026-11-29, local; #190)
 
 `GET /api/exercises/metrics?exercise_id=…` returns `load_trend` and `e1rm_trend`, each with status,
-percentage change when available, `sessions_per_group` and `eligible_sessions`
-(capped at four). Both compare the latest two eligible sessions with the two
-before them across all available history. Load reads merged local and imported
-working weights without an RPE filter. e1RM uses the Movement Trends chart's
+percentage change when available, `sessions_per_group`, `eligible_sessions`
+(capped at four) and `lookback_days`. Both compare the latest two eligible
+sessions with the two before them within 90 elapsed local days, inclusive.
+Load reads merged local and imported working weights without an RPE filter.
+e1RM uses the Movement Trends chart's
 estimator and verified imported session scope. Chart ranges are independent.
 The coach continues to use its separate e1RM assessment. No provider call or
 SQLite schema change is required.
@@ -959,3 +960,19 @@ host endpoint `POST /api/exercises/trends`, in batches of up to 30. It reuses
 results while editing and applies the same trend calculations and labels as
 Exercises. New movements can show a working-load trend from local logs before
 they have imported history. The response does not become part of the plan draft.
+
+## Program Builder weight settings and set entry (#217)
+
+The plan JSON carries optional `weight_basis`, `ls_e1rm` and `e1rm_source`
+fields per movement. The source stores the selected exercise ID and its label.
+The fields survive editor and workout draft transfers and are captured in the
+original session prescription. Absent fields are omitted from saved JSON and
+frozen workout identities. There is no SQLite migration.
+
+With an alternate source, Log reads the trained movement's own Previous sets
+and separately reads the selected movement's historical estimate. The estimate
+obeys the existing recency cutoff and a missing estimate leaves starting load
+manual. A TS completed during this workout still anchors its e1RM, and the
+LSe1RM switch still controls use of checked sets from the trained movement.
+The TM percentage belongs to the trained movement. Plan overrides are local
+to the workout and leave the movement's saved Log defaults in place.

@@ -44,7 +44,18 @@ class PlannedSet(RepTarget):
         return value
 
 
-class PlannedMovement(BaseModel):
+class E1rmSource(BaseModel):
+    exercise_template_id: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=200)
+
+
+class PlannedWeightSettings(BaseModel):
+    weight_basis: Literal['e1rm', 'tm', 'manual'] | None = Field(default=None, exclude_if=lambda value: value is None)
+    ls_e1rm: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+    e1rm_source: E1rmSource | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class PlannedMovement(PlannedWeightSettings):
     exercise_template_id: str = Field(min_length=1, max_length=200)
     title: str = Field(min_length=1, max_length=200)
     notes: str = Field(default='', max_length=2000)
@@ -54,6 +65,8 @@ class PlannedMovement(BaseModel):
     def one_ts(self):
         if sum(s.ts for s in self.sets) > 1:
             raise ValueError('Only one TS per movement')
+        if self.e1rm_source and self.e1rm_source.exercise_template_id == self.exercise_template_id:
+            raise ValueError('Select the movement default to use its own e1RM')
         return self
 
 

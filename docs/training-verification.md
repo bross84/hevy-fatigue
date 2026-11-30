@@ -1962,3 +1962,36 @@ passed. The Docker preview used a separate localhost port and disposable data.
   name, sparse history counts, and day switching.
 - The existing rep-range and builder replacement browser checks passed.
 - Physical-device and deployed-history checks remain pending.
+
+## Exercise trend 90-day cutoff (2026-11-29, local)
+
+- Passed 326 host tests, 544 Rackbook tests and 47 JavaScript checks. The API
+  includes the 90-day boundary, excludes the 91-day session and returns zero
+  qualifying sessions for a movement last trained 139 weeks earlier.
+- Docker built and started the disposable preview. Edge at 320, 390 and
+  1280 px checked both badges on stale and current movements, the four old
+  points in the All chart data and the shared builder label.
+- Physical-device and deployed-history checks remain pending.
+
+## Program Builder weight settings and set entry (#217)
+
+- Docker built and started a disposable mocked preview at 127.0.0.1:8135.
+- Mocked Edge at 390 and 1280 px verified seven additional copies, a single
+  preserved TS, stable set control position, explicit source selection and
+  clearing, persistence in the builder and Log, TM and LSe1RM overrides, and
+  manual entry when the selected source has no usable estimate.
+- The existing builder replacement, day preview and reference-recency browser
+  checks passed. The three host JavaScript checks and all 41 Rackbook JavaScript
+  checks passed. Physical-device and real Hevy history checks remain pending.
+- The isolated Docker Python suites passed all 326 host and 544 Rackbook tests.
+
+## Coach microcycle volume and top-set history (#210)
+
+- Host suite passed all 356 tests and the Rackbook suite all 544 tests, including 29 new
+  `tests/test_coaching_microcycles.py` checks (grouping by plan and by calendar week,
+  planned versus logged sets, skipped and pending days, top-set ties, unloaded and weighted
+  lifts, trend agreement with the Exercises tab, context trimming) and one daily-evidence check.
+- The three host JavaScript checks and all 41 Rackbook JavaScript checks passed.
+- Backend evidence only: no served page, asset or schema changed. Docker build/startup and
+  mocked browser checks were not run for this change. A real weekly coaching call against
+  deployed data remains pending.

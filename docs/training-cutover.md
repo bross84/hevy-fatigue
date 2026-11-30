@@ -1019,6 +1019,10 @@ badge compares the latest two values with the two before them. Check that a
 movement with fewer eligible sessions shows its count and that switching chart
 ranges leaves both badges fixed. There is no migration or backfill.
 
+Check an exercise with four historical sessions and none in the last 90 days.
+Exercises and the builder should show a zero-session shortfall while the All
+chart still shows the old workouts. A session exactly 90 days old qualifies.
+
 ## Exercise detail and builder trend release checks (2026-11-29, pending, #212)
 
 On the reviewed deployment, open two different exercises from the Exercises
@@ -1028,3 +1032,22 @@ compare a movement's Load and e1RM summaries with its Exercises detail, then
 switch to a day with a newly added movement and check the eligible-session
 counts. Include the phone layout. The previous image can read the same plans
 and drafts without a data migration.
+
+## Program Builder weight settings and set entry release checks (#217)
+
+On the phone, add seven copies of one set using Additional sets, then add one
+set at a time with + Set. Verify the controls stay above the rows and a copied
+TS remains unchecked. Save and reopen a movement with an explicitly selected
+e1RM source, TM and LSe1RM off. In Log, verify the source and date, the trained
+movement's own Previous sets, and manual starting weight when the source is
+unavailable. Clear the source in the builder and load a fresh draft to verify
+the movement uses its own references. An earlier image can read the same plan
+JSON, but saving a plan there drops the new optional settings.
+
+## Coach microcycle evidence (#210)
+
+Evidence-only change: no table, column, route or asset changed, and no logging data is read
+beyond the completions and plans the coach report already read. Existing frozen conversations
+are unchanged; new reports carry `microcycle_summary` and per-exercise `microcycles`. After
+cutover, open one new weekly or daily coach conversation and confirm its evidence has both.
+Rollback is reverting the code; nothing needs undoing in either database.

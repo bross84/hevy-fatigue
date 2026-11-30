@@ -318,9 +318,9 @@ class ReportIntegrationTests(TestCase):
         from main import get_exercise_metrics, movements_session_trend
 
         for identity, days_ago, kg, rpe in (
-            ('old', 82, 15, None), ('earlier', 49, 25, 6),
+            ('at-cutoff', 90, 15, None), ('earlier', 49, 25, 6),
             ('recent', 31, 22, None), ('latest', 2, 26, 5),
-            ('older-than-four', 100, 50, None), ('future', -1, 50, None),
+            ('past-cutoff', 91, 50, None), ('future', -1, 50, None),
             ('no-load', 7, 0, None),
         ):
             self.imported(identity, days_ago, kg, rpe)
@@ -338,13 +338,32 @@ class ReportIntegrationTests(TestCase):
             self.assertEqual('progressing', e1rm['status'])
             self.assertAlmostEqual((sum(estimates[2:]) / sum(estimates[:2]) - 1) * 100, e1rm['change_pct'])
 
-            self.db.query(WorkoutLog).filter(WorkoutLog.workout_id.in_(('recent', 'older-than-four'))).delete()
+            self.db.query(WorkoutLog).filter_by(workout_id='recent').delete()
             self.db.commit()
             sparse = get_exercise_metrics(exercise_id='SQ', db=self.db)
             for metric in ('load_trend', 'e1rm_trend'):
                 self.assertEqual(3, sparse[metric]['eligible_sessions'])
                 self.assertEqual('insufficient_evidence', sparse[metric]['status'])
                 self.assertIsNone(sparse[metric]['change_pct'])
+                self.assertEqual(90, sparse[metric]['lookback_days'])
+
+    def test_stale_exercise_has_no_current_trend_but_keeps_chart_history(self):
+        from main import ExerciseTrendRequest, get_exercise_metrics, get_exercise_trends
+
+        for offset, days_ago in enumerate((973, 987, 1001, 1015)):
+            self.imported(f'stale-{offset}', days_ago, 40 - offset * 5, None)
+        self.db.commit()
+
+        with patch('main.local_today', return_value=DAY):
+            detail = get_exercise_metrics(exercise_id='SQ', db=self.db)
+            builder = get_exercise_trends(ExerciseTrendRequest(exercise_ids=['sq']), db=self.db)['sq']
+
+        self.assertEqual(4, len(detail['charts']['max_weight_over_time']))
+        for metric in ('load_trend', 'e1rm_trend'):
+            self.assertEqual(detail[metric], builder[metric])
+            self.assertEqual(0, detail[metric]['eligible_sessions'])
+            self.assertEqual('insufficient_evidence', detail[metric]['status'])
+            self.assertIsNone(detail[metric]['change_pct'])
 
     def test_brief_frames_progress_as_context_not_a_recommendation(self):
         brief = ' '.join(coaching.BRIEF.split())
