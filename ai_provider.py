@@ -112,8 +112,11 @@ def check(settings, api_key):
             headers={'Authorization': 'Bearer ' + api_key, 'Content-Type': 'application/json'},
             json=dict(model=settings['model'], max_tokens=16,
                       messages=[dict(role='user', content='Reply with the single word ok.')]))
-    except httpx.HTTPError as exc:
-        return False, 'Could not reach %s: %s' % (settings['label'], exc)
+    except httpx.TimeoutException:
+        return False, '%s did not answer in time. Try again.' % settings['label']
+    except httpx.HTTPError:
+        # The exception text can include internal details, so only a fixed message is returned.
+        return False, 'Could not reach %s. Check the address and the connection.' % settings['label']
     if response.status_code >= 400:
         return False, '%s error: %s' % (settings['label'], error_message(response))
     return True, '%s accepted %s.' % (settings['label'], settings['model'])

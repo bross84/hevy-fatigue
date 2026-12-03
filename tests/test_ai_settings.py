@@ -127,7 +127,10 @@ class AISettingsTests(TestCase):
         with patch.object(ai_provider.httpx, 'post', return_value=bad):
             result = self.client.post('/api/settings/ai/test').json()
         self.assertEqual(result, dict(ok=False, detail='Groq error: Invalid API key'))
-        with patch.object(ai_provider.httpx, 'post', side_effect=httpx.ConnectError('refused')):
+        with patch.object(ai_provider.httpx, 'post', side_effect=httpx.ConnectError('refused 10.0.0.5')):
             result = self.client.post('/api/settings/ai/test').json()
-        self.assertFalse(result['ok'])
+        self.assertEqual(result, dict(ok=False, detail='Could not reach Groq. Check the address and the connection.'))
+        with patch.object(ai_provider.httpx, 'post', side_effect=httpx.ReadTimeout('slow 10.0.0.5')):
+            result = self.client.post('/api/settings/ai/test').json()
+        self.assertEqual(result, dict(ok=False, detail='Groq did not answer in time. Try again.'))
         self.assertNotIn(KEY, str(result))
