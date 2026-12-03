@@ -63,6 +63,8 @@ def prepare(db, day, history):
     # Daily readiness keeps the existing same-day training cutoff. Current ratings
     # are supplied explicitly; completed training context ends the previous day.
     report = coaching.build_report(db,today=day-timedelta(days=1))
+    # The next planned session is read now and frozen with the rest of the daily evidence.
+    upcoming = coaching.next_session(coaching.live_planning(review_id))
     # Raw monitoring stays in the dashboard API. The AI does not see fixed-rule advice.
     history = [{key: value for key, value in row.items() if not key.startswith('recommendation')}
                for row in history]
@@ -81,7 +83,7 @@ def prepare(db, day, history):
                  principle='Repeated subjective monitoring can track athlete well-being; individual baselines help interpret changes.',
                  limitation='Does not validate this app score, the 84-day window, percentile range or individual programming decisions.')],
         daily_context=dict(label='Daily check-in · '+str(day),observation=observed,joint=joint_summary(db,day),
-                           scores=daily, recent_daily_scores=history[-14:],
+                           next_session=upcoming, scores=daily, recent_daily_scores=history[-14:],
                            training_cutoff=str(day),training_cutoff_exclusive=True),
         recent_sessions=report['recent_sessions'][-4:],exercises=recent_exercises,microcycle_summary=report['microcycle_summary'],
         daily_checkins=report['daily_checkins'][-14:],

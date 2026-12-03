@@ -56,7 +56,12 @@ spacing, performance or repeated check-ins. Never recommend more work based
 only on low fatigue, low volume, or days off. Use "increase" only when repeated
 training response supports a modest increase. Use "reduce" when the available
 evidence supports reducing today's demand. Use "insufficient_evidence" when
-a useful call cannot be made. Keep the advice high level and provisional.
+a useful call cannot be made. Keep the advice provisional.
+When daily_context.next_session has status "planned", ground the call in that session. Name the movements the
+check-in or recent stress bears on, and say whether to go ahead, ease them, or wait a day (for example, high
+posterior soreness against box squats or other heavy hip-hinge work). Judge from the movements and the
+check-in, not from a lift-type label. Use "reduce" when the call is to ease off or wait. Never state weights.
+When its status is "not_planned" or "unavailable", do not guess what the next session contains.
 This response format replaces the longer review format for the first answer.
 """
 
@@ -433,6 +438,24 @@ def live_planning(conversation_id):
     result['notes'] = (f'current_plans: up to {LIVE_PLANS} unfinished, undeleted plans, active first; day numbers are 1-based. '
                        'exercise_library: [id, title] pairs from the local exercise library, not proof the equipment is available.')
     return result
+
+
+def next_session(live):
+    """The next unfinished day of the active plan, for the daily recommendation.
+
+    Built from live_planning, so it is read only and carries no weights. It is captured with the
+    daily evidence and stays frozen with it, like the rest of that record."""
+    if live.get('status') != 'available':
+        return dict(status='unavailable', note='Plans could not be read, so the next session is unknown. Do not guess its movements.')
+    for plan in live.get('current_plans', []):
+        if not plan.get('active'):
+            continue
+        for day in plan['days']:
+            if day['status'] == 'pending':
+                return dict(status='planned', plan=plan.get('name'), day=day['day'], name=day.get('name'),
+                            exercises=[dict(title=e.get('title'), sets=e['sets']) for e in day['exercises']],
+                            note='The next unfinished day of the active plan. Whether it is trained tomorrow or later is not known.')
+    return dict(status='not_planned', note='The active plan has no unfinished day, or no plan is active. Do not guess the next session.')
 
 
 def _merged_sessions(db, start, today, local, *, exercise_id=None):
