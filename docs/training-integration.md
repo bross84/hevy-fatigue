@@ -485,7 +485,9 @@ UUIDv5(plan ID + kind) deduplicates captures and concurrent requests. The normal
 server-owned /messages endpoint sends the initial assessment with sequence zero;
 existing turns, including uncertain/failed ones, are never automatically resent.
 A missing key or interrupted response is visible without changing workout inputs.
-GET /api/settings/ai adds default_model for the logger's fallback selection.
+GET /api/settings/ai adds default_model for the logger's fallback selection. Since
+2026-12-01 default_model is the model saved on the server in host Settings (and the
+logger no longer reads the browser's ai_preferred_model); see docs/hevy-context.md.
 
 Plan days can be skipped: POST/DELETE /training/api/mesocycles/{plan_id}/sessions/{session_id}/skip
 (optional note, 200 characters) record or restore a skip in mesocycle_completions (new outcome and note

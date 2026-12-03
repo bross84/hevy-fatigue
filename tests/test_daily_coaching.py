@@ -178,7 +178,7 @@ class DailyCoachingTests(TestCase):
         path = '/api/ai/conversations/' + view['id']
         finish_callbacks = []
 
-        def provider(model, api_key, messages, on_finish):
+        def provider(model, api_key, messages, on_finish, endpoint=None):
             finish_callbacks.append(on_finish)
             if len(finish_callbacks) == 2:
                 on_finish(json.dumps(dict(action='reduce', reason='Repeated overshoots support backing off.')), 'complete')
@@ -243,7 +243,7 @@ class DailyCoachingTests(TestCase):
         self.assertEqual(self.client.get(path + legacy_id).json()['turns'][0]['response'],
                          'Existing long review.')
 
-        def provider(model, api_key, messages, on_finish):
+        def provider(model, api_key, messages, on_finish, endpoint=None):
             on_finish('## Long report instead of a recommendation', 'complete')
             return {'mock': 'done'}
 
@@ -294,9 +294,9 @@ class DailyCoachingTests(TestCase):
         self.submit()
         view = self.prepare()
         too_long = json.dumps(dict(action='continue', reason='x' * (coaching.DAILY_REASON_MAX_CHARS + 1)))
-        self.assertEqual(200, self.send(view, 0, provider=lambda m, k, msgs, on_finish: on_finish(too_long, 'complete')).status_code)
+        self.assertEqual(200, self.send(view, 0, provider=lambda m, k, msgs, on_finish, endpoint=None: on_finish(too_long, 'complete')).status_code)
         valid = json.dumps(dict(action='continue', reason='Recent effort is steady.'))
-        self.assertEqual(200, self.send(view, 1, provider=lambda m, k, msgs, on_finish: on_finish(valid, 'complete')).status_code)
+        self.assertEqual(200, self.send(view, 1, provider=lambda m, k, msgs, on_finish, endpoint=None: on_finish(valid, 'complete')).status_code)
         failed, complete = self.turns(view)
         self.assertEqual('failed', failed['status'])
         self.assertEqual(f'The reason was {coaching.DAILY_REASON_MAX_CHARS + 1} characters; the limit is {coaching.DAILY_REASON_MAX_CHARS}.',
@@ -336,7 +336,7 @@ class DailyCoachingTests(TestCase):
         self.submit()
         view = self.prepare()
 
-        def provider(model, key, messages, on_finish):
+        def provider(model, key, messages, on_finish, endpoint=None):
             raise HTTPException(status_code=502, detail='OpenRouter error: Insufficient credits')
         response = self.send(view, 0, provider=provider)
         self.assertEqual(502, response.status_code)

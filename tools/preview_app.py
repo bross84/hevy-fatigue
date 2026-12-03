@@ -45,6 +45,8 @@ atexit.register(lambda: main.SessionLocal.kw['bind'].dispose())
 @app.on_event('startup')
 def seed():
     import training_integration
+    with main.SessionLocal() as db:
+        main._set_setting_value(db,'ai_chat_model','mock/preview-model'); db.commit()
     training_integration.request_monitoring_refresh=lambda workout_id:'pending'
     with get_db() as db:
         db.execute("INSERT INTO hevy_exercise_cache(id,title,primary_muscle) VALUES ('sq','Squat (Barbell)','quadriceps')")

@@ -29,8 +29,9 @@ const AICoach = (() => {
       turn.id!==retryPendingTurnId))return view;
     const settings=await json('/api/settings/ai');
     if(!settings.configured)throw Error('Configure AI in Settings. Your check-in and workout logging remain available.');
-    const model=localStorage.getItem('ai_preferred_model') || settings.default_model;
-    if(!model)throw Error('Select a model in AI Coach first.');
+    // The model is saved on the server in Settings; the server also enforces it.
+    const model=settings.model || settings.default_model;
+    if(!model)throw Error('Choose a model in Settings first.');
     onStatus('AI Coach is reviewing your check-in and training context…');
     const response=await fetch('/api/ai/conversations/'+encodeURIComponent(view.id)+'/messages',{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:crypto.randomUUID(),message,model,expected_sequence:expectedSequence,

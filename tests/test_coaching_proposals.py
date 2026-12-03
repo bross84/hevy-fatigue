@@ -214,3 +214,11 @@ class LivePlanningTests(TestCase):
         self.assertNotIn('LIVE PLANNING STATE', coaching.messages(view, 'Swap my rows')[0]['content'])
         daily = dict(evidence=dict(version=coaching.DAILY_RECOMMENDATION_VERSION), turns=[])
         self.assertNotIn('LIVE PLANNING STATE', coaching.messages(daily, 'Today', live=live)[0]['content'])
+
+    def test_conversation_style_is_added_to_chat_but_not_to_the_daily_recommendation(self):
+        view = dict(evidence=dict(version='training-review-v1'), turns=[])
+        system = coaching.messages(view, 'Should I add a set?')[0]['content']
+        self.assertIn('HOW TO TALK WITH THE ATHLETE', system)
+        self.assertLess(system.index('HOW TO TALK WITH THE ATHLETE'), system.index('FROZEN TRAINING REPORT'))
+        daily = dict(evidence=dict(version=coaching.DAILY_RECOMMENDATION_VERSION), turns=[])
+        self.assertNotIn('HOW TO TALK WITH THE ATHLETE', coaching.messages(daily, 'Today')[0]['content'])
