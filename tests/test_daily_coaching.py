@@ -133,6 +133,32 @@ class DailyCoachingTests(TestCase):
         self.assertEqual('flat',block['load_trend']['status'])
         self.assertIn('latest four microcycle rows',' '.join(evidence['limitations']))
 
+    def add_plan(self,sessions,active=1):
+        document=dict(name='Block A',weeks=[dict(name='Week 1',sessions=sessions)])
+        with logger.get_db() as conn:
+            conn.execute('INSERT INTO mesocycles (id, document, active, archived, revision) VALUES (?, ?, ?, 0, 1)',
+                         ('plan-a',json.dumps(document),active))
+
+    def test_daily_evidence_names_the_next_planned_session_without_weights(self):
+        self.add_plan([
+            dict(id='d1',name='Day 1',exercises=[dict(exercise_template_id='bench',title='Bench Press',sets=[dict(reps=5,rpe=8,weight_kg=100,type='normal')])]),
+            dict(id='d2',name='Day 2',exercises=[dict(exercise_template_id='sbbs',title='Safety Bar Box Squat',sets=[dict(reps=5,rpe=8,weight_kg=140,type='normal')])])])
+        with logger.get_db() as conn:
+            conn.execute("INSERT INTO mesocycle_completions (mesocycle_id, session_id, hevy_workout_id, workout_start, outcome) "
+                         "VALUES ('plan-a','d1','w1','2026-01-01T10:00:00Z','completed')")
+        self.submit()
+        upcoming=self.prepare()['evidence']['daily_context']['next_session']
+        self.assertEqual(('planned','Day 2',2),(upcoming['status'],upcoming['name'],upcoming['day']))
+        self.assertEqual(['Safety Bar Box Squat'],[e['title'] for e in upcoming['exercises']])
+        self.assertNotIn('140',json.dumps(upcoming))
+        self.assertIn('daily_context.next_session',coaching.DAILY_RECOMMENDATION_INSTRUCTIONS)
+
+    def test_daily_evidence_says_so_when_there_is_no_planned_session(self):
+        self.submit()
+        upcoming=self.prepare()['evidence']['daily_context']['next_session']
+        self.assertEqual('not_planned',upcoming['status'])
+        self.assertNotIn('exercises',upcoming)
+
     def test_raw_scores_and_ranges_agree_across_chart_windows(self):
         self.submit()
         short=self.client.get('/api/readiness/combined-history?days=7').json()
