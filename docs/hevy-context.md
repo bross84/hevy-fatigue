@@ -418,6 +418,50 @@ and provider rates affect actual charges. No API call or automatic model switch
 is triggered by changing the selector. Keys, databases, review evidence, fatigue
 models, training prescriptions and logger weight controls remain unchanged.
 
+## AI provider and model settings, conversational chat (local, 2026-12-01)
+
+Supersedes the per-browser model selector above. The provider, optional address and
+model are saved on the server in host app_settings (ai_chat_provider,
+ai_chat_base_url, ai_chat_model; the older ai_provider/ai_model rows left by earlier
+versions, e.g. openai/gpt-4o-mini, are deliberately ignored) and edited in the host Settings card "AI Settings" (provider, API key, model,
+Save, Save and test, Remove key). ai_provider.py owns the provider list (OpenRouter
+default, OpenAI, Anthropic, Gemini, Mistral, Groq, DeepSeek, xAI, Together, and "Other
+address" for any OpenAI-compatible server), address validation and the test request.
+All use the OpenAI-style chat completions format; provider addresses were written from
+public documentation and are confirmed by Save and test. One encrypted ai_api_key is
+kept (credentials.py behavior unchanged): switching provider means pasting that
+provider's key, and a blank key on save keeps the saved one. Ollama/LM Studio
+presets are omitted because "this machine" is the container; use "Other address" with
+a reachable URL. GET /api/settings/ai returns provider, base_url, model, default_model
+(same as model) and the provider list, never the key; PUT saves any subset; DELETE
+/api/settings/ai/key removes only the key; POST /api/settings/ai/test sends one tiny
+billable request.
+
+There is no default model: it is blank until one is saved, and the coach asks for one
+("Choose a model in Settings first") instead of sending. Picking a different provider
+clears the model field (the server also clears a saved model when the provider changes
+and no new model is sent), because model IDs are provider-specific. The suggestion
+list, which uses OpenRouter's names, shows only for OpenRouter. The saved model wins on
+/messages and /api/ai/chat; the request's model is only used before one is saved, and
+turns record the model actually used. The old
+ai_preferred_model localStorage value is no longer read (choose the model once in
+Settings). AI_MODEL_OPTIONS stays as price/suggestion data for the model field; no model
+benchmarks or routing changes. _stream_openrouter keeps its name and takes an
+optional endpoint (label and URL). A provider with no address stops before any turn
+is recorded.
+
+AI Coach tab: a compact bar (saved-review selector, Review my training, options
+button) leaves most of a phone screen to the conversation. The model note, reload,
+equipment, evidence date and context preview sit behind the options button, which
+opens only on tap. The chat input has autocorrect, spellcheck and sentence
+capitalization on.
+
+Chat prompt: coaching.CHAT_STYLE is added to the brief for every reply except the
+daily recommendation JSON. It makes conversation answer-first plain prose with an
+opinion, no headings, no field names and at most one question; reviews and weekly
+calls still follow the format their request states. Safety rules are unchanged. Not
+yet tried against a live model; read-only lookup tools for the coach are a later step.
+
 ## Compact logger workspace (local, 2026-11-06)
 
 The approved logger design is implemented in `rackbook/log.html` with view-only

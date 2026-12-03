@@ -31,7 +31,7 @@ NEXT_WEEK = dict(version='plan-proposal-v1', title='Same again, swap in RDLs',
                            dict(name='Hinge day', exercises=[dict(exercise_template_id='rdl', sets=[dict(reps=8, rpe=7)] * 3)])])
 
 
-def stream(model, api_key, messages, on_finish=None):
+def stream(model, api_key, messages, on_finish=None, endpoint=None):
     asked = messages[-1]['content'].lower()
     if asked.startswith('this is our weekly coaching call'):
         content = ('Good week: both days done at target.\n```plan-proposal-v1\n' + json.dumps(NEXT_WEEK) +
@@ -42,7 +42,7 @@ def stream(model, api_key, messages, on_finish=None):
         content = ('Here is what I would change.\n```plan-change-v1\n' + json.dumps(_change(live)) +
                    '\n```\nAccept it if it looks right.')
     else:
-        return ordinary(model, api_key, messages, on_finish)
+        return ordinary(model, api_key, messages, on_finish, endpoint)
 
     def events():
         yield 'data: ' + json.dumps(dict(choices=[dict(delta=dict(content=content))])) + '\n\n'

@@ -16,6 +16,7 @@ import os
 import threading
 
 from pattern_recovery import build_pattern_history
+import ai_provider
 import coaching
 import coaching_equipment
 import coaching_stream
@@ -66,7 +67,6 @@ def get_db():
         db.close()
 
 # --- Pydantic Models ---
-AI_DEFAULT_MODEL = 'openai/gpt-6.1-terra'
 
 
 class ReadinessInput(BaseModel):
@@ -95,7 +95,11 @@ class SettingsInput(BaseModel):
 
 
 class AISettingsInput(BaseModel):
-    api_key: str
+    # A field left out is kept as saved; a blank api_key keeps the saved key.
+    api_key: Optional[str] = None
+    provider: Optional[str] = None
+    base_url: Optional[str] = Field(None, max_length=500)
+    model: Optional[str] = Field(None, max_length=500)
 
 
 class AIChatMessage(BaseModel):
@@ -106,7 +110,7 @@ class AIChatMessage(BaseModel):
 class AIChatRequest(BaseModel):
     message: str
     history: list[AIChatMessage] = []
-    model: str = AI_DEFAULT_MODEL
+    model: str = ''
 
 
 class CoachingCreate(BaseModel):
@@ -600,11 +604,22 @@ def _openai_compatible_messages(system_prompt: str, history: list[AIChatMessage]
     return out
 
 
-def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish=None) -> StreamingResponse:
+def _ai_endpoint(db: Session) -> dict:
+    """The saved provider, address and model for AI requests (never the key)."""
+    endpoint = ai_provider.load(lambda key: _get_setting_value(db, key))
+    if not endpoint["url"]:
+        raise HTTPException(status_code=422, detail="Enter the address for your AI provider in Settings.")
+    return endpoint
+
+
+def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish=None, endpoint: dict | None = None) -> StreamingResponse:
+    # The name is historical: any provider in ai_provider.PROVIDERS is reached the same way.
+    endpoint = endpoint or dict(label="OpenRouter", url=ai_provider.PROVIDERS["openrouter"][1])
+    label = endpoint["label"]
     client = httpx.Client(timeout=httpx.Timeout(90.0, connect=20.0))
     request = client.build_request(
         "POST",
-        "https://openrouter.ai/api/v1/chat/completions",
+        endpoint["url"],
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
@@ -619,14 +634,14 @@ def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish
         response = client.send(request, stream=True)
     except httpx.HTTPError as exc:
         client.close()
-        raise HTTPException(status_code=502, detail=f"OpenRouter request failed: {exc}") from exc
+        raise HTTPException(status_code=502, detail=f"{label} request failed: {exc}") from exc
 
     if response.status_code >= 400:
         response.read()
         detail = _extract_provider_error_message(response)
         response.close()
         client.close()
-        raise HTTPException(status_code=502, detail=f"OpenRouter error: {detail}")
+        raise HTTPException(status_code=502, detail=f"{label} error: {detail}")
 
     def _close():
         response.close()
@@ -1019,32 +1034,57 @@ def save_settings(data: SettingsInput, db: Session = Depends(get_db)):
     return {"message": "API key saved.", "api_key_preview": preview}
 
 
+def _ai_settings_view(db: Session) -> dict:
+    api_key = _get_ai_api_key(db)
+    saved = ai_provider.load(lambda key: _get_setting_value(db, key))
+    return {
+        "configured": bool(api_key),
+        "api_key_preview": "···" + api_key[-4:] if api_key else None,
+        "provider": saved["provider"],
+        "base_url": saved["base_url"],
+        "model": saved["model"],
+        # The logger and older pages read default_model as the model to send.
+        "default_model": saved["model"],
+        "providers": ai_provider.providers(),
+    }
+
+
 @app.get("/api/settings/ai")
 def get_ai_settings(db: Session = Depends(get_db)):
-    api_key = _get_ai_api_key(db)
-    configured = bool(api_key)
-    api_key_preview = "···" + api_key[-4:] if api_key else None
-    return {
-        "configured": configured,
-        "api_key_preview": api_key_preview,
-        "default_model": AI_DEFAULT_MODEL,
-    }
+    return _ai_settings_view(db)
 
 
 @app.put("/api/settings/ai")
 def save_ai_settings(data: AISettingsInput, db: Session = Depends(get_db)):
-    api_key = data.api_key.strip()
-
-    if not api_key:
-        raise HTTPException(status_code=422, detail="api_key cannot be empty.")
-
-    _set_setting_value(db, "ai_api_key", _encrypt(api_key))
+    api_key = (data.api_key or "").strip()
+    try:
+        ai_provider.save(
+            lambda key: _get_setting_value(db, key), lambda key, value: _set_setting_value(db, key, value),
+            provider=data.provider, base_url=data.base_url, model=data.model)
+    except ai_provider.SettingError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if api_key:
+        _set_setting_value(db, "ai_api_key", _encrypt(api_key))
     db.commit()
+    return _ai_settings_view(db)
 
-    return {
-        "configured": True,
-        "api_key_preview": "···" + api_key[-4:],
-    }
+
+@app.delete("/api/settings/ai/key")
+def remove_ai_key(db: Session = Depends(get_db)):
+    db.query(AppSetting).filter(AppSetting.key == "ai_api_key").delete()
+    db.commit()
+    return _ai_settings_view(db)
+
+
+@app.post("/api/settings/ai/test")
+def test_ai_settings(db: Session = Depends(get_db)):
+    """Send one tiny request with the saved provider, model and key."""
+    api_key = _get_ai_api_key(db)
+    if not api_key:
+        return {"ok": False, "detail": "Save an API key first."}
+    ok, detail = ai_provider.check(ai_provider.load(lambda key: _get_setting_value(db, key)), api_key)
+    return {"ok": ok, "detail": detail}
 
 @app.get("/api/settings/test")
 def test_api_key(db: Session = Depends(get_db)):
@@ -2286,12 +2326,15 @@ def ai_chat_proxy(data: AIChatRequest, db: Session = Depends(get_db)):
     if not message:
         raise HTTPException(status_code=422, detail="message cannot be empty.")
 
-    model = (data.model or "").strip() or AI_DEFAULT_MODEL
+    endpoint = _ai_endpoint(db)
+    model = endpoint["saved_model"] or (data.model or "").strip()
+    if not model:
+        raise HTTPException(status_code=422, detail="Choose a model in Settings first.")
 
     system_prompt = _build_ai_system_prompt(db)
     history = data.history or []
     messages = _openai_compatible_messages(system_prompt, history, message)
-    return _stream_openrouter(model, api_key, messages)
+    return _stream_openrouter(model, api_key, messages, endpoint=endpoint)
 
 
 @app.get('/api/ai/equipment')
@@ -2407,8 +2450,11 @@ def coaching_read(conversation_id: UUID, db: Session = Depends(get_db)):
 def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = Depends(get_db)):
     api_key = _get_ai_api_key(db)
     if not api_key: raise HTTPException(422,'AI settings are not configured.')
-    message, model = data.message.strip(), data.model.strip()
-    if not message or not model: raise HTTPException(422,'Message and model must not be blank.')
+    endpoint = _ai_endpoint(db)
+    # The model saved in Settings wins; the request's model is only used before one is saved.
+    message, model = data.message.strip(), endpoint['saved_model'] or data.model.strip()
+    if not message: raise HTTPException(422,'Message must not be blank.')
+    if not model: raise HTTPException(422,'Choose a model in Settings first.')
     try:
         view = coaching.conversation(db,str(conversation_id))
         messages = coaching.messages(view,message,live=coaching.live_planning(str(conversation_id)))
@@ -2424,7 +2470,7 @@ def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = De
     def finish(content, status, reason=None):
         coaching.finish_turn(SessionLocal,str(data.id),view,content,status,reason)
     try:
-        return _stream_openrouter(model,api_key,messages,on_finish=finish)
+        return _stream_openrouter(model,api_key,messages,on_finish=finish,endpoint=endpoint)
     except Exception as exc:
         # An HTTP error before streaming (bad key, unknown model, no credit) carries the provider's own message.
         finish('', 'failed', coaching_stream.clip(getattr(exc,'detail',None) or 'The request to the AI provider failed.'))

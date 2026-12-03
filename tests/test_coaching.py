@@ -14,6 +14,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import ai_provider
 import coaching
 import main
 from database import Base, DailyReadiness, WorkoutLog, WorkoutSession, CoachingConversation, CoachingTurn
@@ -198,6 +199,30 @@ class CoachingTests(TestCase):
         self.assertEqual(req['messages'][2]['content'],'Keep the current plan.')
         self.assertEqual(len(self.client.get('/api/ai/conversations/'+identity).json()['turns']),2)
         self.assertEqual(self.client.get('/api/ai/conversations').json()[0]['id'],identity)
+
+    def test_saved_provider_and_model_decide_where_and_what_the_coach_sends(self):
+        identity,_=self.create()
+        provider,remote=self.provider(['data: [DONE]\n\n'])
+        with patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
+            self.send(identity)
+        self.assertEqual(remote.build_request.call_args.args[1],'https://openrouter.ai/api/v1/chat/completions')
+        self.assertEqual(remote.build_request.call_args.kwargs['json']['model'],'test/model')
+        identity,_=self.create()
+        main._set_setting_value(self.db,ai_provider.PROVIDER_KEY,'groq');main._set_setting_value(self.db,ai_provider.MODEL_KEY,'saved/model');self.db.commit()
+        provider,remote=self.provider(['data: [DONE]\n\n'])
+        with patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
+            self.assertEqual(self.send(identity).status_code,200)
+        self.assertEqual(remote.build_request.call_args.args[1],'https://api.groq.com/openai/v1/chat/completions')
+        self.assertEqual(remote.build_request.call_args.kwargs['json']['model'],'saved/model')
+        self.assertEqual(self.client.get('/api/ai/conversations/'+identity).json()['turns'][0]['model'],'saved/model')
+
+    def test_a_provider_with_no_address_stops_before_any_turn_is_recorded(self):
+        identity,_=self.create()
+        main._set_setting_value(self.db,ai_provider.PROVIDER_KEY,'other');self.db.commit()
+        with patch.object(main,'_get_ai_api_key',return_value='mock-only'),patch.object(main,'_stream_openrouter') as remote:
+            self.assertEqual(self.send(identity).status_code,422)
+            remote.assert_not_called()
+        self.assertEqual(self.client.get('/api/ai/conversations/'+identity).json()['turns'],[])
 
     def test_idempotent_snapshot_and_prior_review_excerpts(self):
         identity,view=self.create()

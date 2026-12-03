@@ -5,7 +5,7 @@ const ctx=vm.createContext({TextDecoder,localStorage:{getItem:()=> 'test/value-m
   fetch:async(url,options)=>{
     calls.push({url,body:options?.body?JSON.parse(options.body):null});
     if(url==='/api/ai/week-reviews')return {ok:true,json:async()=>view()};
-    if(url==='/api/settings/ai')return {ok:true,json:async()=>({configured,default_model:'test/default'})};
+    if(url==='/api/settings/ai')return {ok:true,json:async()=>({configured,model:'test/value-model',default_model:'test/value-model'})};
     if(url.endsWith('/messages')){
       turns=[{status:interrupted?'pending':'complete',response:interrupted?null:'Keep the plan.'}];
       const chunks=interrupted?['data: {"choices":[]}\n\n']:['data: {"choices":[]}\n\ndata: [DO','NE]\n\n'];let index=0;
