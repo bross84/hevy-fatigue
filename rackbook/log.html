@@ -1819,8 +1819,7 @@
   const PLATES_KG = [25, 20, 15, 10, 5, 2.5, 1.25, 0.5, 0.25];   // 0.5 and 0.25 for small jumps such as weighted pull-ups
   const PLATES_LB = [45, 35, 25, 10, 5, 2.5];
   const BAR_LB = 45;
-  // "No bar" is for loads where only the plates count (weighted pull-ups, Henny Strap movements): the plates for the
-  // whole weight in one stack, not split per side.
+  // "No bar" is a bar that weighs nothing (weighted pull-ups, Henny Strap movements): the plates are still shown per side.
   const BARS = [[0, "No bar (plates only)"], [20, "20 kg Barbell"], [30, "30 kg SSB"], [20, "20 kg Buffalo Bar"], [15, "15 kg Neutral Grip Bar"], [10, "10 kg Arch Nem. Bar"]];
   const PLATE_CLASSES = ["p25", "p20", "p15", "p10", "p5", "p2", "p1", "p05", "p025"];
   const plateClass = (p, weightUnit = unit) => PLATE_CLASSES[(weightUnit === "lb" ? PLATES_LB : PLATES_KG).indexOf(p)] || "p1";   // colours by size, biggest first
@@ -1828,7 +1827,7 @@
     const total = kg;
     const noBar = ex.ref.barKg === 0;
     const bar = noBar ? 0 : ex.ref.barKg;
-    const sides = noBar ? 1 : 2;
+    const sides = 2;
     const chains = ex.ref.chainKg;
     let rem = (total - bar - chains) / sides;
     if (rem < -1e-6) return { below: true, counts: [], short: 0, noBar };
@@ -1876,11 +1875,11 @@
       if (k) read.append("  ·  ");
       read.append(el("b", null, n + "×"), " " + trim(p) + " kg");
     });
-    if (plan.noBar && plan.counts.length) read.append("  ·  total, no bar");
+    if (plan.noBar && plan.counts.length) read.append("  ·  per side, no bar");
     if (plan.short) read.append(el("div", "short", "(" + trim(Math.round(plan.short * 100) / 100) + " kg short of " + trim(kg) + " kg)"));
     box.append(read);
   }
-  // The plates drawn on the bar, largest nearest the middle; with no bar, one stack for the whole load.
+  // The plates drawn on both sides of the bar, largest nearest the middle (with no bar, the middle line is a bar of zero weight).
   function drawPlates(plan, unit, cls) {
     const list = [];
     plan.counts.forEach(([p, n]) => { for (let k = 0; k < n; k++) list.push(p); });
@@ -1888,7 +1887,6 @@
     barEl.setAttribute("aria-hidden", "true");
     const right = el("span", "side");
     list.forEach((p) => right.append(el("i", "pl " + plateClass(p, unit))));
-    if (plan.noBar) { barEl.append(right); return barEl; }
     const left = el("span", "side");
     [...list].reverse().forEach((p) => left.append(el("i", "pl " + plateClass(p, unit))));
     barEl.append(left, el("span", "shaft"), right);
@@ -1910,7 +1908,7 @@
     const chains = ex.ref.chainKg ? " + " + trim(ex.ref.chainKg) + " kg chains" : "";
     const bar = plan.noBar ? "No bar" + chains : trim(ex.ref.barKg) + " kg bar" + chains;
     const plates = plan.below ? "Under the bar" : plan.counts.length
-      ? plan.counts.map(([p, n]) => n + "×" + trim(p)).join(" + ") + (plan.noBar ? " total" : " per side") : plan.noBar ? "No plates" : "Bar only";
+      ? plan.counts.map(([p, n]) => n + "×" + trim(p)).join(" + ") + " per side" : plan.noBar ? "No plates" : "Bar only";
     // The other unit beside the weight, so pounds are always in sight while lifting in kilograms (and the reverse).
     return { set: setName(ex, i) + " · " + trim(kg) + " kg · " + Math.round(lbOfKg(kg)) + " lb" + (ex.loadPin != null ? " · Pinned" : ""), plates, bar, plan, unit: "kg",
       short: plan.short ? trim(Math.round(plan.short * 100) / 100) + " kg short" : "" };

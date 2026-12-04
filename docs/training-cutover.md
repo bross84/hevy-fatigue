@@ -716,7 +716,7 @@ row opens Info, Targets, Note and Plates as sheets; Targets changes the rest in
 15-second steps; ticking the last set moves to the next exercise; a superset
 alternates without rest until both have done the round; the countdown sits in
 the header's top-right; the plate strip shows pounds, is absent on dumbbell
-exercises, a smith machine exercise shows it, and "No bar" shows the total stack; typing reps shows the RPE row
+exercises, a smith machine exercise shows it, and "No bar" shows the plates per side; typing reps shows the RPE row
 without moving the keys; Finish shows one line per exercise and See more.
 
 On a physical phone, start a normal workout and verify that the next working

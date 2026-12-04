@@ -1140,8 +1140,8 @@ use the same code paths as before.
   list; tapping opens the Plates sheet. Titles naming dumbbells, kettlebells, cables, machines, bands,
   assisted or bodyweight get no strip or Plates button, except smith machine movements, which are
   loaded with plates like a barbell: they get the strip and Plates button despite "machine" in the title
-  and start on the 20 kg bar. A **No bar (plates only)** bar (`bar_kg` 0) loads
-  the whole weight in one stack ("total") for weighted pull-ups and strap movements.
+  and start on the 20 kg bar. The **No bar (plates only)** choice
+  (`bar_kg` 0) is a bar that weighs nothing; the plates are shown per side like any other bar.
 - **Check-in** folds to one line ("Check-in ✓ · Neutral · Squat none…") once confirmed; tapping reopens it.
 - **Finish sheet** (the save confirmation): time, sets and stress, one line per exercise with its best set,
   **See more** (e1RM against the last session from `exercise-state`, stress against the movement's usual

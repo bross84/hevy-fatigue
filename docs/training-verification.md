@@ -2011,3 +2011,7 @@ passed. The Docker preview used a separate localhost port and disposable data.
   allowed the full regression to pass with its navigation assertion intact.
 - Docker built and started with temporary databases, no network and mocked Hevy.
   The next-day stress response returned a score and the workout write guard held.
+
+## Plate loader release evidence (2026-12-04, local, #223 and #215)
+
+- Smith machine movements now show the plate strip and Plates button on the 20 kg bar, and No bar shows the plates per side. Unit and JavaScript checks cover both; physical-device and deployed-data checks are pending.
