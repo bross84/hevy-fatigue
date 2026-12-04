@@ -2015,3 +2015,41 @@ passed. The Docker preview used a separate localhost port and disposable data.
 ## Plate loader release evidence (2026-12-04, local, #223 and #215)
 
 - Smith machine movements now show the plate strip and Plates button on the 20 kg bar, and No bar shows the plates per side. Unit and JavaScript checks cover both; physical-device and deployed-data checks are pending.
+
+## Exercise creation reply handling (2026-12-04, local, #214)
+
+- Owner report: a new exercise was created in Hevy, but the app showed "Creation is uncertain".
+  Hevy's public schema documents `{"id": 123}`, which the client already read, so the live
+  reply differs. It has not been observed, because the real account was not used.
+- The client now reads the ID nested under `exercise_template`, `exercise_templates` or
+  `exercise`, and a bare number/8-hex/UUID reply. Words such as "Created", empty or boolean
+  IDs, ambiguous lists and HTML are refused. An accepted reply with no readable ID logs only
+  its shape, and the service runs the read-only full-match lookup at once. It never reposts.
+- The host suite passed 375 tests and the Rackbook suite 549, including 4 new checks: every
+  reply shape, refused guesses and a log that holds no reply values, immediate completion on one
+  full match, and staying uncertain on no match, a partial match, two matches or a catalog failure.
+  The 3 host JavaScript checks and all 41 Rackbook JavaScript checks passed.
+- Backend only: no served page, asset or schema changed, so Docker build/startup and mocked
+  browser checks were not run. Pending: owner creates an exercise on the deployed build, and the
+  log line shows the real reply shape if it still reports uncertain.
+
+## Delete saved coaching reviews (2026-12-04, local, #227)
+
+- A trash button beside the Coach tab's saved-review selector opens a "Delete this review?"
+  step (Keep it / Delete review, Escape closes). Confirming soft-deletes the review: it
+  leaves the selector and the coach's prior-review excerpts, while the record, its turns
+  and linked plan changes stay. The owner approved the mockup before building.
+- The host suite passed 378 tests (3 new: list/excerpt removal with the record kept and
+  idempotent repeat, 404/422 handling; a recent pending reply blocks while a stuck one does
+  not; startup adds hidden_at to an existing table without touching rows). The Rackbook
+  suite passed 549. All 48 JavaScript checks passed, including the new
+  `tests/test_review_delete_ui.cjs` (placement, hidden confirm, Keep it/Escape send
+  nothing, busy and empty guards, refusal kept, confirmed delete clears and reloads).
+- Mocked browser check (tools.preview_app, temporary databases, port 18199): three practice
+  reviews; deleting the shown one left two, showed the next and "Review deleted.", with no
+  page overflow at 375px. That check found the selector squeezed to 61px at 375px, cutting off
+  the date. With the owner's approval of a phone mockup, at 640px and below the selector now takes
+  its own row (311px at 375px) above the trash, Review my training and gear buttons (all 44px).
+  At 1024px the bar stays on one row. `tests/test_review_delete_ui.cjs` checks the phone rule;
+  all 48 JavaScript checks passed again after it.
+  Docker build/startup was not run. Physical-device and deployed-data checks are pending.

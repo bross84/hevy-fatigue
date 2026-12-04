@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from . import local_exercises
 from .database import get_db
-from .hevy_client import WorkoutNotSent
+from .hevy_client import CreatedWithoutId, WorkoutNotSent
 
 ExerciseType = Literal['weight_reps', 'reps_only', 'bodyweight_reps', 'bodyweight_assisted_reps', 'duration', 'weight_duration', 'distance_duration', 'short_distance_weight']
 Equipment = Literal['none', 'barbell', 'dumbbell', 'kettlebell', 'machine', 'plate', 'resistance_band', 'suspension', 'other']
@@ -135,6 +135,13 @@ def create(data, client):
         rejected = isinstance(exc, WorkoutNotSent) or isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (400,401,403,404,422,429)
         with get_db() as conn:
             conn.execute('UPDATE exercise_creations SET state=? WHERE id=?', ('rejected' if rejected else 'uncertain', identity))
+        if isinstance(exc, CreatedWithoutId):
+            # Hevy accepted it, so look for it now with the same read-only full match the
+            # status check uses; anything short of one exact new match stays uncertain.
+            try:
+                return reconcile(identity, client)
+            except Exception:
+                return status(identity)
         return status(identity)
     # Persist remote identity before any required local effects.
     with get_db() as conn:

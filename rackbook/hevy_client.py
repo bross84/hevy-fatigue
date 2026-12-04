@@ -1,4 +1,6 @@
+import logging
 import os
+import re
 
 import httpx
 from .database import get_db
@@ -10,6 +12,50 @@ from credentials import get_api_key, save_api_key
 
 class WorkoutNotSent(ValueError):
     """A local preflight check prevented any remote workout request."""
+
+
+class CreatedWithoutId(ValueError):
+    """Hevy accepted an exercise creation (2xx) but its reply held no readable ID."""
+
+
+logger = logging.getLogger(__name__)
+# A bare reply is trusted only when it looks like a Hevy ID, never a word such as "Created".
+_BARE_ID = re.compile(r'^(?:\d{1,20}|[0-9A-Fa-f]{8}|[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})$')
+
+
+def _usable_id(value):
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _created_exercise_id(response) -> str:
+    """Read the new template ID. The public schema documents {"id": 123}, but the live
+    reply has differed, so the nested and bare forms Hevy uses elsewhere are accepted."""
+    try:
+        data = response.json()
+    except ValueError:
+        data = (response.text or '').strip().strip('"')
+    if isinstance(data, dict):
+        found = _usable_id(data.get('id'))
+        for key in ('exercise_template', 'exercise_templates', 'exercise'):
+            nested = data.get(key)
+            if found is None and isinstance(nested, list) and len(nested) == 1:
+                nested = nested[0]
+            if found is None and isinstance(nested, dict):
+                found = _usable_id(nested.get('id'))
+        if found is not None:
+            return found
+        shape = 'object with keys ' + ','.join(sorted(map(str, data)))
+    else:
+        found = _usable_id(data)
+        if found is not None and _BARE_ID.match(found):
+            return found
+        shape = type(data).__name__
+    # Shape only: never the reply's values or any credential.
+    logger.warning('Hevy accepted an exercise creation but the reply had no readable ID (%s).', shape)
+    raise CreatedWithoutId('Hevy did not return an exercise ID; check the catalog before retrying.')
 
 
 class HevyClient:
@@ -48,10 +94,7 @@ class HevyClient:
         with httpx.Client(timeout=30) as client:
             response = client.post(f"{_BASE_URL}/exercise_templates", headers=self._headers(), json={"exercise": exercise})
             response.raise_for_status()
-            identity = response.json().get("id")
-            if not isinstance(identity, (str, int)) or isinstance(identity, bool) or not str(identity):
-                raise ValueError('Hevy did not return an exercise ID; check the catalog before retrying.')
-            return str(identity)
+            return _created_exercise_id(response)
 
     def sync_exercise_cache(self) -> int:
         """Fetch all exercise templates from Hevy into hevy_exercise_cache and the local catalog."""

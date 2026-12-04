@@ -394,6 +394,14 @@ Failed/interrupted/pending output is visible and never automatically resent. A n
 review refreshes evidence and can reference bounded prior review excerpts; old
 conversations retain their original context. Reloading never calls OpenRouter.
 
+Deleting a saved review (#227) is a soft delete: the trash button beside the selector
+asks to confirm, then `DELETE /api/ai/conversations/{id}` sets
+coaching_conversations.hidden_at (added by init_db). Hidden reviews leave the selector
+and the coach's prior-review excerpts. The row and turns stay, so fixed daily/weekly
+identities are not re-generated (and billed) and plan proposals/changes keep their source
+chat and undo. A reply started in the last five minutes blocks deletion; an older stuck
+pending reply does not. Opening a hidden review by its link still shows it.
+
 The AI tab has Review my training, a saved-review selector, reload and context
 preview. Ordinary follow-ups use the recorded conversation instead of browser-only
 history. A compact abstract-level reference pack is embedded in the coaching brief;
@@ -1643,6 +1651,10 @@ No data, saving, credential, monitoring, trial or Hevy-write behaviour changed.
   `sending` journal row, before Hevy is contacted. Hevy's ID is stored on the local record only
   after Hevy confirms it (or a full-match reconciliation finds it). A rejected or uncertain attempt
   keeps the local record with no Hevy link.
+- **Accepted without an ID (#214).** The live create reply has not always matched Hevy's
+  documented `{"id": 123}`. The client reads the ID from the nested and bare forms too; when
+  Hevy accepts the request but no ID is readable, the app runs the read-only full-match lookup
+  straight away instead of waiting for **Check creation status**, and logs only the reply's shape.
 - After a rejection, **Edit and try again** now keeps the same creation ID, so the app's copy is
   updated and resent on the athlete's tap instead of leaving a second copy. Sending/uncertain
   attempts are still never resent automatically.

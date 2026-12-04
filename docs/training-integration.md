@@ -670,7 +670,14 @@ Additive interfaces:
 
 Hevy's current public schema was read at https://developers.hevy.com/openapi.json
 on 2026-11-20: POST /v1/exercise_templates wraps fields in `exercise` and returns
-`id` (the documented numeric ID is normalized to text). No new credentials, SDK,
+`id` (the documented numeric ID is normalized to text). The live reply has differed
+(#214: the exercise was created in Hevy but the app reported "uncertain"), so the
+client also reads `id` nested under `exercise_template`, `exercise_templates` (one
+entry) or `exercise`, and a bare reply only when it is a number, 8-hex or UUID ID. A
+2xx reply with no readable ID logs its shape (keys/type only) and raises
+CreatedWithoutId; the service then immediately runs the same read-only full-match
+reconciliation, completing on exactly one new matching custom template and otherwise
+staying uncertain. It never reposts. No new credentials, SDK,
 framework or host database tables are introduced. Existing workout save and trial
 contracts remain unchanged. Catalog creation supports Hevy's template types; it
 does not add new duration/distance entry controls to the existing weight/reps logger.

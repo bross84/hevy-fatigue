@@ -2312,6 +2312,19 @@ body.ai-open main {
 #tab-ai .ai-chat-bar .btn { flex: 0 0 auto; min-height: 44px; white-space: nowrap; margin: 0; width: auto; }
 #tab-ai .ai-chat-options-toggle { min-width: 44px; padding: 0 10px; font-size: 20px; line-height: 1; }
 #tab-ai .ai-chat-options-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+/* Phones: the saved-review picker gets its own row so its date stays readable (#227). */
+@media (max-width: 640px) {
+  #tab-ai .ai-chat-bar { flex-wrap: wrap; }
+  #tab-ai .ai-chat-bar select { flex: 1 0 100%; }
+  #tab-ai .ai-chat-bar #ai-training-review { flex: 1 1 auto; }
+}
+#tab-ai .ai-review-delete { display: inline-flex; align-items: center; justify-content: center; }
+#tab-ai .ai-review-delete:disabled { opacity: .45; cursor: not-allowed; }
+#tab-ai .ai-review-delete-confirm { flex: 0 0 auto; margin-bottom: 8px; padding: 12px 14px; border: 1px solid var(--danger); border-radius: 8px; background: var(--card); }
+#tab-ai .ai-review-delete-confirm[hidden] { display: none; }
+#tab-ai .ai-review-delete-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+#tab-ai .ai-review-delete-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; }
+#tab-ai .ai-review-delete-actions .btn { min-height: 44px; }
 #tab-ai .ai-chat-options { flex: 0 1 auto; max-height: 55vh; overflow-y: auto; margin-bottom: 8px; }
 #tab-ai .ai-chat-options[hidden] { display: none; }
 #tab-ai .ai-settings-label,
@@ -3170,8 +3183,17 @@ body.ai-open main {
   <div class="card settings-card ai-chat-card">
     <div class="ai-chat-bar">
       <select id="ai-conversation-select" aria-label="Saved training reviews" onchange="selectTrainingReview(this.value)"><option value="">No saved review selected</option></select>
+      <button class="btn ai-chat-options-toggle ai-review-delete" id="ai-review-delete" type="button" aria-label="Delete this review" aria-expanded="false" aria-controls="ai-review-delete-confirm" onclick="askDeleteTrainingReview()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg></button>
       <button class="btn btn-primary" id="ai-training-review" type="button" onclick="startTrainingReview()">Review my training</button>
       <button class="btn ai-chat-options-toggle" id="ai-chat-options-toggle" type="button" aria-label="Coach options" aria-expanded="false" aria-controls="ai-chat-options" onclick="toggleAIOptions()">&#9881;&#xFE0E;</button>
+    </div>
+    <div class="ai-review-delete-confirm" id="ai-review-delete-confirm" role="group" aria-labelledby="ai-review-delete-title" hidden>
+      <div class="ai-review-delete-title" id="ai-review-delete-title">Delete this review?</div>
+      <div class="ai-chat-helper">It leaves your list and the coach stops using it. Plan changes from this chat stay, and you can still undo them.</div>
+      <div class="ai-review-delete-actions">
+        <button class="btn btn-secondary" id="ai-review-delete-cancel" type="button" onclick="cancelDeleteTrainingReview()">Keep it</button>
+        <button class="btn btn-secondary btn-danger" id="ai-review-delete-ok" type="button" onclick="confirmDeleteTrainingReview()">Delete review</button>
+      </div>
     </div>
     <div class="ai-chat-options" id="ai-chat-options" hidden>
     <div class="ai-chat-helper" id="ai-model-note" style="margin-bottom:8px;"></div>
@@ -4504,6 +4526,62 @@ async function selectTrainingReview(id) {
   finally { aiReviewLoading = false; _setAIChatStreaming(false); }
 }
 
+// Deleting a saved review (#227) hides it from this list and the coach's memory of past reviews.
+function _showDeleteReviewConfirm(open) {
+  const panel = document.getElementById('ai-review-delete-confirm');
+  const trigger = document.getElementById('ai-review-delete');
+  if (!panel || !trigger) return;
+  panel.hidden = !open;
+  trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function askDeleteTrainingReview() {
+  const select = document.getElementById('ai-conversation-select');
+  if (aiChatStreaming || aiReviewLoading || !select?.value) return;
+  _showDeleteReviewConfirm(true);
+  document.getElementById('ai-review-delete-cancel')?.focus();
+}
+
+function cancelDeleteTrainingReview() {
+  _showDeleteReviewConfirm(false);
+  document.getElementById('ai-review-delete')?.focus();
+}
+
+async function confirmDeleteTrainingReview() {
+  const select = document.getElementById('ai-conversation-select');
+  const id = select?.value;
+  if (!id || aiChatStreaming || aiReviewLoading) return;
+  const ok = document.getElementById('ai-review-delete-ok');
+  if (ok) ok.disabled = true;
+  try {
+    await coachingJSON('/api/ai/conversations/'+encodeURIComponent(id), {method:'DELETE'});
+  } catch (e) {
+    _setAIChatStatus(e.message, true);
+    return;
+  } finally {
+    if (ok) ok.disabled = false;
+  }
+  _showDeleteReviewConfirm(false);
+  const params = new URLSearchParams(location.search);
+  if (params.get('coaching_conversation') === id) {
+    params.delete('coaching_conversation');
+    const query = params.toString();
+    history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
+  }
+  aiConversation = null;
+  aiChatHistory = [];
+  _renderAIChatPlaceholder();
+  document.getElementById('ai-evidence-date').textContent = 'Training context is shared with your selected AI provider when you send a message.';
+  await loadCoachingConversations();
+  _setAIChatStatus('Review deleted.');
+  document.getElementById('ai-conversation-select')?.focus();
+}
+
+document.addEventListener('keydown', event => {
+  const panel = document.getElementById('ai-review-delete-confirm');
+  if (event.key === 'Escape' && panel && !panel.hidden) cancelDeleteTrainingReview();
+});
+
 async function loadCoachingConversations() {
   if (aiChatStreaming || aiReviewLoading) return;
   aiReviewLoading = true; _setAIChatStreaming(false);
@@ -4610,6 +4688,9 @@ function _setAIChatStreaming(active) {
   if (reviewBtn) reviewBtn.disabled = !aiChatConfigured || aiChatStreaming || aiReviewLoading;
   if (clearBtn) clearBtn.disabled = aiChatStreaming;
   for (const id of ['ai-conversation-select','ai-review-reload']) { const el=document.getElementById(id); if(el) el.disabled=aiChatStreaming || aiReviewLoading; }
+  const deleteBtn = document.getElementById('ai-review-delete');
+  if (deleteBtn) deleteBtn.disabled = aiChatStreaming || aiReviewLoading || !document.getElementById('ai-conversation-select')?.value;
+  if (aiChatStreaming || aiReviewLoading) _showDeleteReviewConfirm(false);
 }
 
 function canRetryDailyInterpretation(view) {

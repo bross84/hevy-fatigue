@@ -2354,7 +2354,7 @@ def coach_equipment_put(data: CoachEquipmentInput, db: Session = Depends(get_db)
 
 @app.get('/api/ai/conversations')
 def coaching_list(db: Session = Depends(get_db)):
-    rows = db.query(CoachingConversation).order_by(CoachingConversation.created_at.desc()).limit(50).all()
+    rows = coaching.visible_conversations(db)
     def label(evidence):
         return (evidence.get('week_context') or evidence.get('daily_context') or evidence.get('joint_context') or {}).get('label')
     return [dict(id=r.id,created_at=r.created_at,label=label(coaching.parsed(r.evidence,{}))) for r in rows]
@@ -2444,6 +2444,16 @@ def coaching_read(conversation_id: UUID, db: Session = Depends(get_db)):
         return coaching.conversation(db,str(conversation_id))
     except LookupError as exc:
         raise HTTPException(404,str(exc)) from exc
+
+
+@app.delete('/api/ai/conversations/{conversation_id}')
+def coaching_hide(conversation_id: UUID, db: Session = Depends(get_db)):
+    try:
+        return coaching.hide_conversation(db, str(conversation_id))
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @app.post('/api/ai/conversations/{conversation_id}/messages')
