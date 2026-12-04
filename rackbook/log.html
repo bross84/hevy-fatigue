@@ -2156,7 +2156,9 @@
   }
   // Dumbbell, cable and machine movements have no plates to load, so they get no plate strip or Plates button.
   const NO_PLATES = /\b(dumbbells?|kettlebells?|cable|machine|bands?|assisted|bodyweight)\b/i;
-  const usesPlates = (ex) => ex.ref?.barKg === 0 || !NO_PLATES.test(ex.title || "");
+  // A smith machine is loaded with plates like a barbell, so it keeps them.
+  const SMITH = /\bsmith\b/i;
+  const usesPlates = (ex) => ex.ref?.barKg === 0 || SMITH.test(ex.title || "") || !NO_PLATES.test(ex.title || "");
   // What the plan asked for on a set: the planned weight (the automatic suggestion while there is one), the planned
   // reps and the RPE target. Shown beside the boxes, so changing a box never hides the target.
   function targetText(ex, s) {

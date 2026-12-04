@@ -77,6 +77,9 @@ assert.equal(usesPlates('Single Leg Press (Henny Strap)'), true, 'Strap movement
 assert.equal(usesPlates('Bulgarian Split Squat (Dumbbell)'), false, 'Dumbbells: no plate strip');
 assert.equal(usesPlates('Lat Pulldown (Cable)'), false);
 assert.equal(usesPlates('Leg Extension (Machine)'), false);
+assert.equal(usesPlates('Squat (Smith Machine)'), true, 'Smith machine movements load plates');
+assert.equal(usesPlates('Bench Press (Smith Machine)'), true);
+assert.equal(usesPlates('Smith Machine Hip Thrust'), true);
 console.log('Target column and plate-free movement checks passed.');
 
 // ── Strip cards: initials ─────────────────────────────────────────────────────
