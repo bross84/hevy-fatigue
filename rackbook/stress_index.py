@@ -16,6 +16,8 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from statistics import median
 
+from .local_day import local_day, local_today
+
 MODEL_VERSION = "rackbook-stress-v2"
 BASELINE_DAYS = 56
 REFERENCE_DAYS = 84
@@ -214,8 +216,21 @@ def build_summary(entries: list[dict], current_sets: list[dict], *, now: datetim
     preview, preview_scores = score_session_sets(
         preview_sets if preview_sets is not None else current_sets, reference)
     result.update(preview=preview, preview_set_scores=preview_scores,
-                  preview_status=stress_status(preview, result["window"]["median"]))
+                  preview_status=stress_status(preview, result["window"]["median"]),
+                  next_day_load=_next_day_load(sessions, current, now, current_at))
     return result
+
+
+def _next_day_load(sessions, current, now, current_at):
+    # Tomorrow starts after today's local date closes. The seven completed days
+    # in that window include today and the six preceding local dates.
+    today = local_today(now)
+    first_day = today - timedelta(days=6)
+    draft_start = current_at if current["sets"] else None
+    prior = sum(score["total"] for at, score in sessions
+                if at != draft_start and first_day <= local_day(at) <= today)
+    checked = current["total"] if current_at <= now and first_day <= local_day(current_at) <= today else 0.0
+    return {"prior_stress": prior, "workout_stress": checked}
 
 
 def stress_status(score: dict, typical: float | None) -> str:
@@ -269,7 +284,9 @@ def build_dashboard(entries: list[dict], *, now: datetime, days: int = 56) -> di
     scored = _score_chronologically(groups)[0]
     # Warm-up-only workouts are not movement exposures; invalid working sets remain visible.
     scored = [(key, sets, score) for key, sets, score in scored if score["sets"] or score["skipped_sets"]]
-    current = _summary_from_sessions([(key[1], score) for key, _, score in scored], empty_score(), now, now)
+    sessions = [(key[1], score) for key, _, score in scored]
+    current = _summary_from_sessions(sessions, empty_score(), now, now)
+    current["next_day_load"] = _next_day_load(sessions, current["session"], now, now)
     cutoff = now - timedelta(days=days) if days else None
     rows = []
     prior = []

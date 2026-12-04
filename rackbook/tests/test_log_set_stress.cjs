@@ -58,7 +58,7 @@ console.log('Stress preview payloads, duplicate-movement row alignment, totals, 
 function element(tag, cls, text) {
   return {tag, cls, textContent:text, children:[], dataset:{}, attrs:{},
     append(...children){this.children.push(...children);},
-    replaceChildren(){this.children=[];}, setAttribute(k,v){this.attrs[k]=v;},
+    replaceChildren(...children){this.children=children;}, setAttribute(k,v){this.attrs[k]=v;},
     querySelector(selector){return this.children.find(child => '.'+child.cls === selector);}};
 }
 const metric = {total:1,sets:1,estimated_sets:0,skipped_sets:0,peripheral:0,central:0};
@@ -81,3 +81,38 @@ assert.equal(box.attrs['aria-busy'],'false');
 assert.equal(box.children.length,rendered.length,'Checking the final set must not remove the preview line');
 assert.ok(box.children.some(child=>child.textContent?.endsWith('2/2 sets checked')));
 console.log('Stress summary remains in place during refresh and final-set completion.');
+
+const finishElements = new Map();
+const finishElement = id => {
+  if (!finishElements.has(id)) finishElements.set(id, element('div'));
+  return finishElements.get(id);
+};
+const finished = (total, prior, median) => ({ result: {
+  session:{...metric,total}, preview:{...metric,total:10*total},
+  window:{median}, next_day_load:{prior_stress:prior,workout_stress:total},
+}});
+const finishStates = new Map([['sq',finished(3,5,2)], ['rdl',finished(1,1,1)]]);
+const finishContext = vm.createContext({
+  $:finishElement, el:element, stressStates:finishStates, num:Number,
+  unitFor:()=> 'kg', primaryText:()=>'100', bestSetToday:()=>null,
+  draft:{startedAt:new Date().toISOString(),exercises:[
+    {title:'Squat',template_id:'sq',ref:{},sets:[checked,planned]},
+    {title:'Squat duplicate',template_id:'sq',ref:{},sets:[checked]},
+    {title:'RDL',template_id:'rdl',ref:{},sets:[checked]},
+    {title:'Unticked movement',template_id:'bench',ref:{},sets:[planned]},
+  ]},
+});
+vm.runInContext(html.slice(html.indexOf('  function finishNextDay('),html.indexOf('  $("saveMore").addEventListener')),finishContext);
+finishContext.paintFinishSummary();
+const [currentCompare,tomorrow] = finishElement('saveMoreBox').children;
+assert.equal(currentCompare.children[1].textContent,'4.00','Finish compares checked stress and counts a duplicate movement once');
+assert.match(tomorrow.children[1].textContent,/about 40%/);
+assert.match(tomorrow.children[1].textContent,/Squat added the most/);
+finishStates.get('rdl').pending = true;
+finishContext.paintFinishSummary();
+assert.match(finishElement('saveMoreBox').children[1].children[1].textContent,/Updating/);
+finishStates.get('rdl').pending = false;
+finishStates.get('rdl').error = 'offline';
+finishContext.paintFinishSummary();
+assert.match(finishElement('saveMoreBox').children[1].children[1].textContent,/needs stress data for all checked/);
+console.log('Finish uses checked stress and reports next-day load, contributors and incomplete data.');

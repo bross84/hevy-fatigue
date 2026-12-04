@@ -217,7 +217,7 @@ with sync_playwright() as p:
     stored=next(r for r in desk.request.get(URL+'/training/exercise-refs').json() if r['exercise_template_id']=='sq')
     assert stored['auto_weights'] is False and stored['ls'] is True,stored
     # Computer width: every page keeps the shared menu open down the left side, like Log and the dashboard.
-    for path,current in (('/training/recent','Recent'),('/training/microcycles','Plans'),('/training/progress','Progress'),
+    for path,current in (('/training/recent','Recent'),('/training/microcycles','Microcycles'),('/training/progress','Progress'),
                          ('/training/stress','Stress'),('/training/rpe-charts','RPE Charts'),('/training/trial',None),
                          ('/static/docs.html','Docs'),('/static/diagnostic.html',None)):
         desk.goto(URL+path)
@@ -253,6 +253,11 @@ with sync_playwright() as p:
     expect(page.locator('#saveSummary')).to_contain_text('2/2')
     page.locator('#saveMore').tap()
     expect(page.locator('#saveMoreBox .finish-trow:not(.finish-thead)')).to_have_count(1)
+    expect(page.get_by_role('heading',name='Going into tomorrow')).to_be_visible()
+    expect(page.locator('#saveMoreBox .finish-next-day')).to_contain_text('seven-day window')
+    page.screenshot(path=str(out/'finish-tomorrow-phone.png'),full_page=True)
+    review_requests=[]
+    page.on('request',lambda request: review_requests.append(request.url) if '/training/session-reviews/' in request.url else None)
     with page.expect_response(lambda r:'/training/hevy/workouts' in r.url and r.request.method=='POST') as saved:
         page.locator('#confirmSave').tap()
     saved_result=saved.value.json()
@@ -261,8 +266,10 @@ with sync_playwright() as p:
     assert saved.value.request.post_data_json['soreness']=={'squat':{'level':2,'pain':False},'deadlift':{'level':None,'pain':True}}
     assert saved_result['state']=='complete',saved_result
     expect(page.locator('#done')).to_be_visible()
-    expect(page.locator('#sessionReview')).to_contain_text('Session review')
-    expect(page.locator('#sessionReview')).to_contain_text('2 originally planned')
+    expect(page.locator('#done')).to_contain_text('Workout saved.')
+    expect(page.locator('#done').get_by_role('button',name='Log another workout')).to_be_visible()
+    expect(page.locator('#sessionReview')).to_have_count(0)
+    assert not review_requests, review_requests
     review=page.request.get(URL+'/training/session-reviews/'+saved_result['id']).json()
     assert review['available'],review
     stored_soreness=page.request.get(URL+'/training/workout-soreness/'+saved_result['id']).json()
@@ -270,8 +277,6 @@ with sync_playwright() as p:
     assert review['prescription']==original_prescription
     assert review['motivation']['level']==3 and review['motivation']['reason'] is None
     assert review['motivation']['timing']=='before_working_sets'
-    expect(page.locator('#sessionReview')).to_contain_text('Reluctant')
-    expect(page.locator('#sessionReview')).to_contain_text('Same movements since August')
     # Creating evidence alone does not call a provider and must expose the saved context.
     from uuid import uuid4
     training_review=page.request.post(URL+'/api/ai/conversations',data={'id':str(uuid4())})
@@ -282,18 +287,15 @@ with sync_playwright() as p:
     assert follow['decision']['id']==modification['id']
     assert follow['intended']['working_sets']==1 and follow['actual']['working_sets']==2,follow
     assert follow['matched_intended_sets'] is False
-    expect(page.locator('#sessionReview')).to_contain_text('Saved set count differs from recorded intent')
     evidence=review['review']['movements'][0]['sets']
     # A blank actual RPE is saved as unrated; RPErx is never copied in.
     assert evidence[0]['rpe_source']=='entered' and evidence[1]['rpe_source']=='unrated' and evidence[1]['actual_rpe'] is None,evidence
-    expect(page.locator('#sessionReview')).to_be_hidden()
-    page.screenshot(path=str(out/'session-review-phone.png'),full_page=True)
+    page.screenshot(path=str(out/'save-confirmation-phone.png'),full_page=True)
     assert page.evaluate("localStorage.getItem('training.logDraft')")==None
     history_page=context.new_page()
     history_page.goto(URL+'/training/recent')
     expect(history_page.locator('#list')).to_contain_text('RPErx 8 · RPEact 7')
-    history_page.get_by_role('button',name='Session review',exact=True).first.click()
-    expect(history_page.locator('#list')).to_contain_text('2 originally planned')
+    expect(history_page.get_by_role('button',name='Session review',exact=True)).to_have_count(0)
     history=page.request.get(URL+'/training/hevy/workouts').json()['workouts'][0]['exercises'][0]['sets'][0]
     assert history['target_rpe']==8 and history['rpe']==7,history
     history_page.close()

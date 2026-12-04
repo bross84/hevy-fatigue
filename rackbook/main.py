@@ -511,6 +511,11 @@ class StressWindow(BaseModel):
     days: int
 
 
+class NextDayLoad(BaseModel):
+    prior_stress: float
+    workout_stress: float
+
+
 class MovementStress(BaseModel):
     model_version: str
     session: StressScore
@@ -522,6 +527,7 @@ class MovementStress(BaseModel):
     status: Literal["no_sets", "no_baseline", "below_usual", "usual", "elevated", "much_higher"]
     rolling_7: StressScore
     rolling_28: StressScore
+    next_day_load: NextDayLoad | None = None
     days_since_last: int | None
     as_of: str
 

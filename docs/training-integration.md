@@ -916,3 +916,16 @@ Log's Preview day holds swaps in memory for each pending day on the start screen
 exercise picker and blocks loading a staged swap if the plan revision changed or the day was
 finished after the preview. On load, session capture records the saved prescription before the
 swap is applied to the normal Log draft. The plan link is retained for completion on workout save.
+
+## Finish comparison and next-day load (2026-11-29, local, #208)
+
+The read-only movement stress preview provides `next_day_load` as saved and
+checked-draft stress for the seven local dates leading into tomorrow. Saved
+history at the draft's exact start time is excluded when the draft has scored sets.
+Finish uses checked sets,
+counts each movement template once, and shows the workout's share of the total
+for those movements. It identifies unavailable stress and missing usual baselines.
+The calculation uses Rackbook's existing stress scores without changing the host
+readiness, pattern or trial models. Session capture and the read-only review
+endpoint remain available for saved evidence. Log and Recent no longer render
+the separate review.

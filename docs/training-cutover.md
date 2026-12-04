@@ -992,3 +992,14 @@ prescriptions and unsubmitted builder drafts use the existing format.
 On Log, use **Preview day** to swap a movement before **Load selected workout**. Check that Undo
 restores the original, the loaded draft shows the replacement with automatic weights, and reopening
 the saved microcycle still shows the original prescription. Use the disposable preview for the test.
+
+## Finish comparison and next-day load release checks (2026-11-29, #208)
+
+After an authorized update, reload Log and Recent. In a disposable workout on a
+phone, open **Finish workout → See more** and check that stress uses the checked
+sets. Verify **Going into tomorrow** distinguishes prior history and no history.
+Save, confirm **Workout saved**, and check Recent presents the saved sets without
+a separate review button. Use disposable data to test save and recovery.
+
+No migration is required. Rollback to the prior image restores the prior Finish
+display and Recent review.

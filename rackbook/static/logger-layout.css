@@ -203,7 +203,7 @@
    An exercise strip on top, the exercise on screen below it, one row of buttons, and sheets for everything else.
    Phone and tablet share the layout; a tablet only gets more room. */
 .workout-log .logger-help, .workout-log #trialDaily, .workout-log #exercises .trial-panel,
-.workout-log #trialResults, .workout-log #sessionReview, .workout-log .warmup-add,
+.workout-log #trialResults, .workout-log .warmup-add,
 .workout-log .exhead > .chip, .workout-log .exhead > .more,
 .workout-log .exhead > .hint, .workout-log .collapse-toggle, .workout-log .numbers > summary { display:none !important; }
 .workout-log #exercises > .card { display:block; }
@@ -378,6 +378,9 @@ body.panel-open { overflow:hidden; }
 #saveConfirmation .finish-session { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:10px 12px; border-radius:12px; background:var(--chip,#8882); }
 #saveConfirmation .finish-session > span:first-child { flex-basis:100%; font-size:12px; opacity:.75; }
 #saveConfirmation .finish-session > b:nth-child(2) { font-size:22px; }
+#saveConfirmation .finish-next-day { margin-top:10px; padding:0 2px 8px; border-bottom:1px solid var(--line); }
+#saveConfirmation .finish-next-day h3 { margin:0 0 4px; font-size:15px; }
+#saveConfirmation .finish-next-day p { margin:0; font-size:14px; }
 #saveConfirmation .finish-table { margin-top:8px; }
 #saveConfirmation .finish-trow { display:grid; grid-template-columns:minmax(0,1fr) 70px 70px; gap:8px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line,#8884); font-variant-numeric:tabular-nums; }
 #saveConfirmation .finish-trow > b { text-align:right; }

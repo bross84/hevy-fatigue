@@ -1888,3 +1888,19 @@ picker, search, swap and Undo, independently selecting days, and loading the rep
 with the original session evidence and saved plan intact. The mesocycle JS check verifies
 that a stale preview leaves the draft untouched. The existing stabilization check also
 passed. The Docker preview used a separate localhost port and disposable data.
+
+## Finish comparison and next-day load release evidence (2026-11-29, local, #208)
+
+- 323 host tests, 543 Rackbook tests, and all 47 JavaScript checks passed.
+  Tests cover the local-date cutoff, duplicate draft history, checked versus
+  unticked sets, the share of existing load, and missing stress data.
+- The mocked 390px phone browser opened Finish's next-day estimate and saved
+  the workout. It verified the save confirmation and Recent had no Session
+  review UI, and that the saved coaching evidence remained available. The Finish
+  screenshot was inspected and the mocked save-recovery check passed.
+  Physical-device and deployed-data checks are pending.
+- The existing browser test initially stopped at its pre-existing **Plans**
+  selector. Updating that selector to the current **Microcycles** label
+  allowed the full regression to pass with its navigation assertion intact.
+- Docker built and started with temporary databases, no network and mocked Hevy.
+  The next-day stress response returned a score and the workout write guard held.

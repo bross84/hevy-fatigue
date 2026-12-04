@@ -22,6 +22,7 @@ const draft = {title:'Test <workout>', startedAt:'2026-10-21T10:00:00Z', exercis
 const context = vm.createContext({trainingUrl:path=>path.startsWith("/training/")?path:"/training"+path,document:{createElement:element,body:{append(e){elements.set('dialog',e);}},querySelector(){return null;}},
   DraftTransfer:{install(){}},localStorage:{setItem(){}},trainingUUID:()=> '12345678-1234-4123-8123-123456789abc',
   $:get,draft,unit:'kg',sorenessPatterns:null,saving:false,
+  queueStress(){},
   api(){posts++;return new Promise((resolve,reject)=>{resolvePost=resolve;rejectPost=reject;});},
   clearDraft(){cleared++;},show(x){shown=x;},say(x){errorMessage=x;},window:{scrollTo(){}}});
 vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../static/save-recovery.js'),'utf8')+';WorkoutSave.panel=()=>{};WorkoutSave.monitoring=()=>{};',context);

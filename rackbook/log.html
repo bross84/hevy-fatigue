@@ -6,7 +6,7 @@
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
   <script src="/training/static/save-recovery.js?v=3"></script>
   <script src="/training/static/draft-transfer.js?v=1"></script>
-  <script src="/training/static/session-review.js?v=1"></script>
+  <script src="/training/static/session-review.js?v=3"></script>
   <script src="/training/static/joint-hold.js?v=1"></script>
   <script src="/training/static/session-advice.js?v=2"></script>
   <script src="/training/static/session-motivation.js?v=4"></script>
@@ -351,7 +351,7 @@
     .workout-log.typing main { padding-bottom: 60vh; }
     .workout-log.keypad-open main { padding-bottom: calc(var(--keypad-height, 250px) + 32px); }
   </style>
-  <link rel="stylesheet" href="/training/static/logger-layout.css?v=18" />
+  <link rel="stylesheet" href="/training/static/logger-layout.css?v=20" />
 </head>
 <body class="workout-log">
 <button id="loggerNavScrim" type="button" aria-label="Close navigation" hidden></button>
@@ -412,7 +412,6 @@
   <section id="done" hidden>
     <div class="msg ok">Workout saved.</div>
     <div id="trialResults"></div>
-    <section id="sessionReview" class="card" aria-live="polite"></section>
     <button id="again" class="wide" type="button" style="margin-bottom:8px">Log another workout</button>
     <p style="text-align:center"><a href="/training/recent">See it in Recent workouts</a></p>
   </section>
@@ -739,6 +738,7 @@
         state.error = err.message;
       }
       state.pending = false; state.updated = Date.now(); paintStress(templateId);
+      if ($("saveConfirmation")?.open) paintFinishSummary();
     }, 250);
   }
 
@@ -2749,6 +2749,7 @@
     $("saveExcludedCount").textContent = excluded.length + " unticked working sets will be excluded.";
     $("saveExcludedSets").replaceChildren(...excluded.map(text => { const li = document.createElement("li"); li.textContent = text; return li; }));
     pendingSaveEntry = entry;
+    for (const id of new Set(entry.exercises.map(ex => ex.exercise_template_id))) queueStress(id);
     paintSessionRpe();
     if (typeof paintFinishSummary === "function") paintFinishSummary();
     saveDialog.showModal();
@@ -2778,7 +2779,6 @@
       $("done").querySelector(".msg").textContent = saved.plan_warning || "Workout saved.";
       showTrialResults(saved.trial_results, entry.exercises);
       WorkoutSave.monitoring(saved);
-      SessionReviewUI.saved(saved);
     } catch (err) {
       if (draft !== workoutBeingSaved) return;
       say(err.message + " Your frozen workout is retained. Check save status before continuing.", { sticky: true });
@@ -2795,7 +2795,6 @@
     clearDraft(); show('done');
     $('done').querySelector('.msg').textContent='Workout saved.';
     WorkoutSave.monitoring(saved);
-    SessionReviewUI.saved(saved);
   }
   DraftTransfer.install('workout-draft');
 
@@ -2803,13 +2802,42 @@
   // Starts by itself when you tick a working set (warm-ups don't), counts down in the bar, and buzzes (where the phone supports it) at zero — no sound, so music keeps playing.
   // The end time is kept in localStorage, so a reload doesn't lose it. The screen is kept awake where the browser
   // allows it (HTTPS only), because a sleeping page can't buzz.
+  function finishNextDay(loads, pending, incomplete) {
+    const block = el("section", "finish-next-day");
+    block.append(el("h3", null, "Going into tomorrow"));
+    let line;
+    if (pending) line = "Updating your recent training load…";
+    else if (incomplete || loads.some(item => !item.nextDay)) line = "A full estimate needs stress data for all checked working sets.";
+    else {
+      const added = loads.reduce((sum, item) => sum + item.nextDay.workout_stress, 0);
+      const prior = loads.reduce((sum, item) => sum + item.nextDay.prior_stress, 0);
+      if (added === 0) line = "No checked working sets add load to tomorrow’s seven-day window.";
+      else {
+        const share = Math.round(added / (added + prior) * 100);
+        line = prior ? `This workout makes up about ${share}% of your seven-day load going into tomorrow for these movements.`
+          : "This workout is the only load found in the seven-day window for these movements.";
+        const ranked = loads.filter(item => item.nextDay.workout_stress > 0)
+          .sort((a, b) => b.nextDay.workout_stress - a.nextDay.workout_stress);
+        const biggest = ranked[0];
+        if (ranked.length > 1) {
+          const second = ranked[1];
+          const contributors = biggest.nextDay.workout_stress > added / 2 ? biggest.title : `${biggest.title} and ${second.title}`;
+          line += ` ${contributors} added the most.`;
+        }
+      }
+    }
+    block.append(el("p", null, line));
+    return block;
+  }
+
   // The Finish sheet: time, sets and stress, one short line per exercise, and on request a comparison with last time
   // (e1RM against the last session, stress against your usual session). Reads the workout; changes nothing.
   function paintFinishSummary() {
     if (!draft) return;
     const mins = Math.max(0, Math.round((Date.now() - new Date(draft.startedAt)) / 60000));
     let sets = 0, done = 0, stressNow = 0, stressUsual = 0, haveStress = false;
-    const seen = new Set(), rows = [], compare = [];
+    const seen = new Set(), loads = [], rows = [], compare = [];
+    let stressPending = false, stressIncomplete = false, baselineIncomplete = false;
     const pct = (now, before) => {
       if (!(before > 0) || !(now > 0)) return { text: "—", cls: "" };
       const p = Math.round((now - before) / before * 1000) / 10;
@@ -2825,11 +2853,17 @@
         best: best ? (primaryText(best, ex) || "–") + " " + u + " × " + best.reps + ((best.arpe ?? best.rpe) ? " @" + (best.arpe ?? best.rpe) : "") : "Not done" });
       const st = stressStates.get(ex.template_id), d = st && !st.pending && !st.error ? st.result : null;
       let stNow = null, stUsual = null;
-      if (d && !seen.has(ex.template_id)) {
+      if (ticked.length && !seen.has(ex.template_id)) {
         seen.add(ex.template_id);
-        stNow = (d.preview || d.session).total; stUsual = d.window && d.window.median;
-        if (stNow != null) { stressNow += stNow; haveStress = true; }
-        if (stUsual != null) stressUsual += stUsual;
+        stressPending ||= !st || st.pending;
+        if (d?.session.sets) {
+          stNow = d.session.total; stUsual = d.window.median;
+          stressNow += stNow; haveStress = true;
+          loads.push({title: ex.title, nextDay: d.next_day_load});
+          if (stUsual != null) stressUsual += stUsual;
+          else baselineIncomplete = true;
+        }
+        stressIncomplete ||= !d?.session.sets || d.session.skipped_sets > 0;
       }
       const today = bestSetToday(ex), last = ex.ref.state && ex.ref.state.found ? ex.ref.state.e1rm_lb : null;
       const toUnit = (lb) => u === "lb" ? Math.round(lb) : Math.round(lb / LB_PER_KG * 2) / 2;
@@ -2845,10 +2879,12 @@
       line.append(el("i"), el("span", "finish-name", r.title), el("span", "finish-best", r.best), el("b", null, r.count));
       return line;
     }));
-    const box = $("saveMoreBox"), total = pct(stressNow, stressUsual);
+    const box = $("saveMoreBox"), completeComparison = !stressIncomplete && !baselineIncomplete;
+    const total = pct(stressNow, completeComparison ? stressUsual : null);
     const head = el("div", "finish-session");
     head.append(el("span", null, "Session stress vs your usual"), el("b", null, haveStress ? stressNow.toFixed(2) : "—"),
-      el("span", "muted", stressUsual ? "usual " + stressUsual.toFixed(2) : "building history"), el("b", total.cls, total.text));
+      el("span", "muted", stressPending ? "updating" : stressIncomplete ? "partial stress data"
+        : completeComparison && stressUsual ? "usual " + stressUsual.toFixed(2) : "building history"), el("b", total.cls, total.text));
     const table = el("div", "finish-table");
     const th = el("div", "finish-trow finish-thead"); th.append(el("span", null, "Movement"), el("span", null, "e1RM"), el("span", null, "Stress")); table.append(th);
     for (const c of compare) {
@@ -2857,7 +2893,8 @@
       tr.append(name, el("b", c.done ? c.e1.cls : "", c.done ? c.e1.text : "—"), el("b", c.done ? c.st.cls : "", c.done ? c.st.text : "—"));
       table.append(tr);
     }
-    box.replaceChildren(head, table, el("p", "muted", "▲ up / ▼ down: e1RM against your last session, stress against your usual session for each movement."));
+    box.replaceChildren(head, finishNextDay(loads, stressPending, stressIncomplete), table,
+      el("p", "muted", "e1RM compares with your last session. Stress compares checked sets with your usual session for each movement."));
   }
   $("saveMore").addEventListener("click", () => {
     const open = $("saveMoreBox").hidden;

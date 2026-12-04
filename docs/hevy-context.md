@@ -1771,3 +1771,15 @@ Those defaults match an AI Coach swap with no explicit replacement sets or notes
 The builder keeps the choice in its recoverable draft until **Save microcycle**.
 Trained and skipped days stay locked, including when a day is finished elsewhere
 after the draft was opened. Other pending days in a started microcycle remain editable.
+
+## Finish comparison and next-day load (2026-11-29, local, #208)
+
+**Finish workout → See more** compares checked-set stress with usual training
+and e1RM with the previous session. **Going into tomorrow** shows what share of
+the rolling seven-day load for those movements comes from this workout and names
+the largest contributors. This estimates training load. Readiness for tomorrow
+uses the dashboard's next-day check-in and monitoring data.
+
+Log ends at the save confirmation and Recent shows the saved sets. The standalone
+Session review was removed from both screens. Captured prescriptions and recorded
+set evidence are still available to coaching and the read-only review API.
