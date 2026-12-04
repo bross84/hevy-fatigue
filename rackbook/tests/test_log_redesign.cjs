@@ -49,16 +49,17 @@ y.sets[2].done = true;
 assert.deepEqual({...afterSet(y)}, {next: 'z', skipRest: false}, 'Pair finished: on to the next exercise');
 console.log('Exercise advance and superset hand-off checks passed.');
 
-// ── Plates: no bar loads the whole weight in one stack ───────────────────────
+// ── Plates: no bar loads per side ───────────────────────
 const ctx = vm.createContext({LB_PER_KG: 2.20462262185, lbOfKg: kg => kg * 2.20462262185, unitFor: () => 'kg', unit: 'kg', el() {}});
 vm.runInContext(html.slice(html.indexOf('  const PLATES_KG ='), html.indexOf('  function setName(')), ctx);
 const plan = (kg, barKg, chainKg = 0) => vm.runInContext('platePlan', ctx)(kg, {ref: {barKg, chainKg}});
 assert.deepEqual(JSON.parse(JSON.stringify(plan(57.5, 20).counts)), [[15, 1], [2.5, 1], [1.25, 1]], 'A barbell splits per side');
 const noBar = plan(30, 0);
 assert.equal(noBar.noBar, true);
-assert.deepEqual(JSON.parse(JSON.stringify(noBar.counts)), [[25, 1], [5, 1]], 'No bar: plates for the whole 30 kg');
+assert.deepEqual(JSON.parse(JSON.stringify(noBar.counts)), [[15, 1]], 'No bar: 15 kg per side for 30 kg');
 assert.ok(Math.abs(plan(0.1, 0).short - 0.1) < 1e-9, 'What cannot be loaded is reported, not split per side');
-assert.deepEqual(JSON.parse(JSON.stringify(plan(1.75, 0).counts)), [[1.25, 1], [0.5, 1]], 'Small plates load a weighted pull-up');
+assert.deepEqual(JSON.parse(JSON.stringify(plan(1.75, 0).counts)), [[0.5, 1], [0.25, 1]], 'Small plates load a weighted pull-up, per side');
+assert.ok(Math.abs(plan(1.75, 0).short - 0.25) < 1e-9, 'The unloadable remainder is the total weight');
 assert.deepEqual(JSON.parse(JSON.stringify(plan(21.5, 20).counts)), [[0.5, 1], [0.25, 1]], 'A barbell can take 0.5 and 0.25 kg plates');
 assert.equal(plan(20, 20).counts.length, 0, 'An empty bar still works');
 console.log('No-bar plate plan checks passed.');
@@ -77,6 +78,9 @@ assert.equal(usesPlates('Single Leg Press (Henny Strap)'), true, 'Strap movement
 assert.equal(usesPlates('Bulgarian Split Squat (Dumbbell)'), false, 'Dumbbells: no plate strip');
 assert.equal(usesPlates('Lat Pulldown (Cable)'), false);
 assert.equal(usesPlates('Leg Extension (Machine)'), false);
+assert.equal(usesPlates('Squat (Smith Machine)'), true, 'Smith machine movements load plates');
+assert.equal(usesPlates('Bench Press (Smith Machine)'), true);
+assert.equal(usesPlates('Smith Machine Hip Thrust'), true);
 console.log('Target column and plate-free movement checks passed.');
 
 // ── Strip cards: initials ─────────────────────────────────────────────────────

@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <script src="/training/static/session-review.js?v=2"></script>
   <script src="/training/static/training.js?v=2"></script>
   <script src="/training/static/draft-transfer.js?v=1"></script>
   <link rel="icon" type="image/png" sizes="192x192" href="/training/static/icon-192.png" />
@@ -165,7 +164,6 @@
       box.append(list);
       card.append(box);
     }
-    SessionReviewUI.button(w.id, card);
     if (w.soreness_editable) {
       const edit = el("button", null, "Edit soreness"); edit.type = "button";
       const editor = el("div", "soreness-editor"); editor.hidden = true;

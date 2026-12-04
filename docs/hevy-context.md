@@ -1138,8 +1138,10 @@ use the same code paths as before.
   or to start the default. The bottom rest block is hidden; its buttons remain as the timer's controls.
 - **Plate strip** follows the exercise on screen and shows `Set · kg · lb`, the plates drawn and the plate
   list; tapping opens the Plates sheet. Titles naming dumbbells, kettlebells, cables, machines, bands,
-  assisted or bodyweight get no strip or Plates button. A **No bar (plates only)** bar (`bar_kg` 0) loads
-  the whole weight in one stack ("total") for weighted pull-ups and strap movements.
+  assisted or bodyweight get no strip or Plates button, except smith machine movements, which are
+  loaded with plates like a barbell: they get the strip and Plates button despite "machine" in the title
+  and start on the 20 kg bar. The **No bar (plates only)** choice
+  (`bar_kg` 0) is a bar that weighs nothing; the plates are shown per side like any other bar.
 - **Check-in** folds to one line ("Check-in ✓ · Neutral · Squat none…") once confirmed; tapping reopens it.
 - **Finish sheet** (the save confirmation): time, sets and stress, one line per exercise with its best set,
   **See more** (e1RM against the last session from `exercise-state`, stress against the movement's usual
@@ -1913,3 +1915,15 @@ as incomplete work, and to say the trend is unknown when there are fewer than th
 not hard-set or per-muscle volume; the report limitations say so. Daily, pattern, trial and
 stress models, exact RPE and the same-day cutoff are unchanged. Tests:
 `tests/test_coaching_microcycles.py`, `tests/test_daily_coaching.py`.
+
+## Finish comparison and next-day load (2026-11-29, local, #208)
+
+**Finish workout → See more** compares checked-set stress with usual training
+and e1RM with the previous session. **Going into tomorrow** shows what share of
+the rolling seven-day load for those movements comes from this workout and names
+the largest contributors. This estimates training load. Readiness for tomorrow
+uses the dashboard's next-day check-in and monitoring data.
+
+Log ends at the save confirmation and Recent shows the saved sets. The standalone
+Session review was removed from both screens. Captured prescriptions and recorded
+set evidence are still available to coaching and the read-only review API.

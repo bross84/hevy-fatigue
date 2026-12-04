@@ -11,6 +11,7 @@ for(const weightUnit of ['kg','lb']) {
   assert.deepEqual(JSON.parse(JSON.stringify(line.plan.counts)),[[25,1],[15,1]]);
   ex.ref.barKg=0;ex.sets[0].kg='25';
   const noBar=ctx.plateLine(ex,0);assert.match(noBar.set,/25 kg · 55 lb/);assert.equal(noBar.short,'');
+  assert.deepEqual(JSON.parse(JSON.stringify(noBar.plan.counts)),[[10,1],[2.5,1]]);assert.match(noBar.plates,/per side$/);
   ex.ref.barKg=30;ex.ref.chainKg=10;ex.sets[0].kg='100';
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.plateLine(ex,0).plan.counts)),[[25,1],[5,1]]);
   assert.ok(ctx.platePlan(100.1,ex).short>0,'A genuinely unloadable kg target reports a remainder');

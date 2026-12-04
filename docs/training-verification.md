@@ -1995,3 +1995,23 @@ passed. The Docker preview used a separate localhost port and disposable data.
 - Backend evidence only: no served page, asset or schema changed. Docker build/startup and
   mocked browser checks were not run for this change. A real weekly coaching call against
   deployed data remains pending.
+
+## Finish comparison and next-day load release evidence (2026-11-29, local, #208)
+
+- 323 host tests, 543 Rackbook tests, and all 47 JavaScript checks passed.
+  Tests cover the local-date cutoff, duplicate draft history, checked versus
+  unticked sets, the share of existing load, and missing stress data.
+- The mocked 390px phone browser opened Finish's next-day estimate and saved
+  the workout. It verified the save confirmation and Recent had no Session
+  review UI, and that the saved coaching evidence remained available. The Finish
+  screenshot was inspected and the mocked save-recovery check passed.
+  Physical-device and deployed-data checks are pending.
+- The existing browser test initially stopped at its pre-existing **Plans**
+  selector. Updating that selector to the current **Microcycles** label
+  allowed the full regression to pass with its navigation assertion intact.
+- Docker built and started with temporary databases, no network and mocked Hevy.
+  The next-day stress response returned a score and the workout write guard held.
+
+## Plate loader release evidence (2026-12-04, local, #223 and #215)
+
+- Smith machine movements now show the plate strip and Plates button on the 20 kg bar, and No bar shows the plates per side. Unit and JavaScript checks cover both; physical-device and deployed-data checks are pending.

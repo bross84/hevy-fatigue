@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from copy import deepcopy
 import unittest
+from unittest.mock import patch
 
 from rackbook import stress_index as stress
 
@@ -37,8 +38,23 @@ class TestSessionStress(unittest.TestCase):
         self.assertEqual(2, len(result['preview_set_scores']))
         self.assertEqual(result['session'], result['rolling_7'])
         self.assertEqual(result['session'], result['rolling_28'])
+        self.assertEqual(result['session']['total'], result['next_day_load']['workout_stress'])
         self.assertEqual('no_baseline', result['preview_status'])
         self.assertEqual(checked + [planned[1]], planned)
+
+    def test_next_day_load_counts_seven_local_days_and_does_not_recount_the_draft(self):
+        now = datetime(2026, 10, 18, 3, 45, tzinfo=timezone.utc)  # Oct 17 in Eastern
+        started = now - timedelta(minutes=20)
+        first = datetime(2026, 10, 11, 4, tzinfo=timezone.utc)
+        entries = [{**S(), 'workout_id': id_, 'workout_start_time': at.isoformat()} for id_, at in (
+            ('too-old', first - timedelta(minutes=1)), ('at-cutoff', first),
+            ('earlier-today', now - timedelta(hours=4)), ('current-copy', started),
+        )]
+        with patch.dict('os.environ', {'TZ': 'America/New_York'}):
+            result = stress.build_summary(entries, [S()], now=now, session_start=started)
+        next_day = result['next_day_load']
+        self.assertAlmostEqual(stress.session_score([S()])['total'] * 2, next_day['prior_stress'])
+        self.assertEqual(result['session']['total'], next_day['workout_stress'])
 
     def test_preview_band_colors_use_preview_total_and_existing_thresholds(self):
         for value, expected in [(0.79, 'below_usual'), (.8, 'usual'), (1.2, 'usual'), (1.21, 'elevated'), (1.51, 'much_higher')]:
