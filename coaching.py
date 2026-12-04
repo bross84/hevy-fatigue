@@ -35,6 +35,7 @@ class ContextBudgetError(ValueError):
 
 MAX_TURNS = 40
 DAILY_PENDING_RETRY_AGE = timedelta(minutes=5)
+HIDE_PENDING_GRACE = timedelta(minutes=5)
 DAILY_RECOMMENDATION_VERSION = 'daily-recommendation-v2'
 DAILY_ACTIONS = {
     'continue': 'Continue as planned',
@@ -668,7 +669,7 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
     if local.get('plan_count',0)>len(local['plans']):
         report['limitations'].append(f"Showing {len(local['plans'])} of {local['plan_count']} saved plans, active first.")
     prior=[]
-    for review in db.query(CoachingConversation).filter(~CoachingConversation.evidence.like('%"daily_context":%')).order_by(CoachingConversation.created_at.desc()).limit(3).all():
+    for review in db.query(CoachingConversation).filter(~CoachingConversation.evidence.like('%"daily_context":%'), CoachingConversation.hidden_at.is_(None)).order_by(CoachingConversation.created_at.desc()).limit(3).all():
         turns=db.query(CoachingTurn).filter_by(conversation_id=review.id,status='complete').order_by(CoachingTurn.sequence.desc()).limit(4).all()
         prior.append(dict(id=review.id,evidence_date=review.created_at,turns=[dict(message=t.message[:4000],response=(t.response or '')[:4000]) for t in reversed(turns)]))
     report['prior_review_excerpts']=prior
@@ -778,6 +779,37 @@ def daily_pending_retry_id(view):
     if started.tzinfo and datetime.now(timezone.utc) - started >= DAILY_PENDING_RETRY_AGE:
         return pending['id']
     return None
+
+
+def visible_conversations(db, limit=50):
+    """Saved reviews for the picker, newest first, without ones the athlete deleted."""
+    return (db.query(CoachingConversation).filter(CoachingConversation.hidden_at.is_(None))
+            .order_by(CoachingConversation.created_at.desc()).limit(limit).all())
+
+
+def hide_conversation(db, conversation_id):
+    """Delete a review from the athlete's view and the coach's prior-review memory (#227).
+
+    The row and its turns are kept: daily/weekly reviews use fixed identities, so removing
+    the row would let the same day be re-generated, and plan changes keep their source chat.
+    Idempotent; a review with a reply still being written cannot be deleted.
+    """
+    row = db.get(CoachingConversation, conversation_id)
+    if row is None:
+        raise LookupError('Review conversation not found.')
+    if row.hidden_at is None:
+        now = datetime.now(timezone.utc)
+        for turn in db.query(CoachingTurn).filter_by(conversation_id=conversation_id, status='pending'):
+            try:
+                started = datetime.fromisoformat(turn.created_at)
+            except (TypeError, ValueError):
+                continue
+            # A reply stuck by a restart must not block deletion forever.
+            if started.tzinfo and now - started < HIDE_PENDING_GRACE:
+                raise ValueError('The coach is still replying in this review. Try again when it finishes.')
+        row.hidden_at = now.isoformat()
+        db.commit()
+    return dict(id=row.id, hidden_at=row.hidden_at)
 
 
 def save_conversation(db, conversation_id, evidence):

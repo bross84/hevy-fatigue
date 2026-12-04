@@ -234,6 +234,59 @@ class CoachingTests(TestCase):
         report=coaching.build_report(self.db,today=DAY)
         self.assertEqual(report['prior_review_excerpts'][0]['turns'][0]['message'],'Goal: strength')
 
+    def test_deleted_review_leaves_list_and_coach_memory_but_keeps_record(self):
+        kept,_=self.create()
+        gone,_=self.create()
+        for identity,message in ((kept,'Goal: strength'),(gone,'Wrong goal: marathon')):
+            self.db.add(CoachingTurn(id=str(uuid4()),conversation_id=identity,sequence=1,message=message,response='Noted',status='complete',model='test/model',created_at=coaching.now_iso()))
+        self.db.commit()
+        result=self.client.delete('/api/ai/conversations/'+gone)
+        self.assertEqual(result.status_code,200,result.text)
+        hidden_at=result.json()['hidden_at']
+        self.assertTrue(hidden_at)
+        self.assertEqual([row['id'] for row in self.client.get('/api/ai/conversations').json()],[kept])
+        prior=coaching.build_report(self.db,today=DAY)['prior_review_excerpts']
+        self.assertEqual([p['id'] for p in prior],[kept])
+        self.assertNotIn('marathon',json.dumps(prior))
+        # The record and its turns stay, so fixed review identities are not re-generated.
+        self.assertEqual(self.client.get('/api/ai/conversations/'+gone).json()['turns'][0]['message'],'Wrong goal: marathon')
+        self.assertEqual(self.db.query(CoachingTurn).filter_by(conversation_id=gone).count(),1)
+        self.assertEqual(self.client.delete('/api/ai/conversations/'+gone).json()['hidden_at'],hidden_at)
+        self.assertEqual(self.client.delete('/api/ai/conversations/'+str(uuid4())).status_code,404)
+        self.assertEqual(self.client.delete('/api/ai/conversations/not-a-uuid').status_code,422)
+
+    def test_reply_in_progress_blocks_delete_but_a_stuck_one_does_not(self):
+        identity,_=self.create()
+        turn=CoachingTurn(id=str(uuid4()),conversation_id=identity,sequence=1,message='Review',response=None,status='pending',model='test/model',created_at=coaching.now_iso())
+        self.db.add(turn);self.db.commit()
+        result=self.client.delete('/api/ai/conversations/'+identity)
+        self.assertEqual(result.status_code,409)
+        self.assertIn('still replying',result.json()['detail'])
+        self.assertEqual(len(self.client.get('/api/ai/conversations').json()),1)
+        turn.created_at=(coaching.datetime.now(coaching.timezone.utc)-timedelta(minutes=6)).isoformat();self.db.commit()
+        self.assertEqual(self.client.delete('/api/ai/conversations/'+identity).status_code,200)
+        self.assertEqual(self.client.get('/api/ai/conversations').json(),[])
+
+    def test_startup_adds_the_hidden_marker_to_existing_reviews(self):
+        import database
+        from sqlalchemy import text
+        folder=tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        engine=create_engine('sqlite:///'+str(Path(folder.name)/'host.db'),connect_args={'check_same_thread':False})
+        try:
+            with engine.begin() as conn:
+                conn.execute(text('CREATE TABLE coaching_conversations (id VARCHAR PRIMARY KEY, created_at VARCHAR, evidence VARCHAR)'))
+                conn.execute(text("INSERT INTO coaching_conversations VALUES ('old','2026-11-01T00:00:00+00:00','{}')"))
+            with patch.object(database,'engine',engine):
+                database.init_db()
+                database.init_db()
+            with engine.connect() as conn:
+                self.assertIn('hidden_at',{row[1] for row in conn.execute(text('PRAGMA table_info(coaching_conversations)'))})
+                self.assertEqual(conn.execute(text("SELECT hidden_at FROM coaching_conversations WHERE id='old'")).fetchone()[0],None)
+        finally:
+            # Windows cannot remove an open database file.
+            engine.dispose()
+
     def test_failed_and_interrupted_responses_are_durable_and_not_reposted(self):
         identity,_=self.create()
         provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Partial"}}]}\n\n'])

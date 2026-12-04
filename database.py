@@ -96,6 +96,9 @@ class CoachingConversation(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     created_at: Mapped[str] = mapped_column(String)
     evidence: Mapped[str] = mapped_column(String)
+    # Set when the athlete deletes the review (#227). The row stays so fixed daily/weekly
+    # identities are not re-generated and plan changes keep their source chat.
+    hidden_at: Mapped[Optional[str]] = mapped_column(String, nullable=True)
 
 
 class CoachingTurn(Base):
@@ -223,6 +226,11 @@ def init_db():
         turn_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(coaching_turns)")).fetchall()}
         if "failure" not in turn_columns:
             conn.execute(text("ALTER TABLE coaching_turns ADD COLUMN failure VARCHAR"))
+            conn.commit()
+
+        conversation_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(coaching_conversations)")).fetchall()}
+        if "hidden_at" not in conversation_columns:
+            conn.execute(text("ALTER TABLE coaching_conversations ADD COLUMN hidden_at VARCHAR"))
             conn.commit()
 
         # Ensure workout_logs has a hard unique index on natural set identity.

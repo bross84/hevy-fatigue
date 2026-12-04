@@ -394,6 +394,14 @@ Failed/interrupted/pending output is visible and never automatically resent. A n
 review refreshes evidence and can reference bounded prior review excerpts; old
 conversations retain their original context. Reloading never calls OpenRouter.
 
+Deleting a saved review (#227) is a soft delete: the trash button beside the selector
+asks to confirm, then `DELETE /api/ai/conversations/{id}` sets
+coaching_conversations.hidden_at (added by init_db). Hidden reviews leave the selector
+and the coach's prior-review excerpts. The row and turns stay, so fixed daily/weekly
+identities are not re-generated (and billed) and plan proposals/changes keep their source
+chat and undo. A reply started in the last five minutes blocks deletion; an older stuck
+pending reply does not. Opening a hidden review by its link still shows it.
+
 The AI tab has Review my training, a saved-review selector, reload and context
 preview. Ordinary follow-ups use the recorded conversation instead of browser-only
 history. A compact abstract-level reference pack is embedded in the coaching brief;
