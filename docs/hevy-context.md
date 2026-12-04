@@ -1643,6 +1643,10 @@ No data, saving, credential, monitoring, trial or Hevy-write behaviour changed.
   `sending` journal row, before Hevy is contacted. Hevy's ID is stored on the local record only
   after Hevy confirms it (or a full-match reconciliation finds it). A rejected or uncertain attempt
   keeps the local record with no Hevy link.
+- **Accepted without an ID (#214).** The live create reply has not always matched Hevy's
+  documented `{"id": 123}`. The client reads the ID from the nested and bare forms too; when
+  Hevy accepts the request but no ID is readable, the app runs the read-only full-match lookup
+  straight away instead of waiting for **Check creation status**, and logs only the reply's shape.
 - After a rejection, **Edit and try again** now keeps the same creation ID, so the app's copy is
   updated and resent on the athlete's tap instead of leaving a second copy. Sending/uncertain
   attempts are still never resent automatically.

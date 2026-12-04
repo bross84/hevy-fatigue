@@ -107,6 +107,61 @@ class CreationTests(unittest.TestCase):
             self.assertEqual(HevyClient('test').create_exercise_template(body),'123')
             self.assertEqual(client.return_value.__enter__.return_value.post.call_args.kwargs['json'],{'exercise':body})
 
+    def _client_reply(self, json_value=None, text='', json_error=False):
+        response=Mock();response.text=text
+        if json_error:response.json.side_effect=ValueError('not json')
+        else:response.json.return_value=json_value
+        with patch('rackbook.hevy_client.httpx.Client') as client:
+            client.return_value.__enter__.return_value.post.return_value=response
+            return HevyClient('test').create_exercise_template({'title':'x'})
+
+    def test_client_reads_every_known_reply_shape(self):
+        uuid='0f8e2a8c-1d2b-4c3d-9e4f-5a6b7c8d9e0f'
+        cases=[({'id':123},'123'),({'id':uuid},uuid),({'exercise_template':{'id':uuid}},uuid),
+               ({'exercise_template':[{'id':uuid}]},uuid),({'exercise_templates':[{'id':'D04AC939'}]},'D04AC939'),
+               ({'exercise':{'id':7}},'7'),(123,'123'),(uuid,uuid)]
+        for reply,expected in cases:
+            with self.subTest(reply=reply):self.assertEqual(self._client_reply(reply),expected)
+        self.assertEqual(self._client_reply(text=f'"{uuid}"\n',json_error=True),uuid)
+
+    def test_client_never_guesses_an_id(self):
+        from rackbook.hevy_client import CreatedWithoutId
+        for reply in ({},{'id':True},{'id':''},{'exercise_template':[{'id':'a'},{'id':'b'}]},'Created',None,[]):
+            with self.subTest(reply=reply):
+                with self.assertLogs('rackbook.hevy_client','WARNING'):
+                    with self.assertRaises(CreatedWithoutId):self._client_reply(reply)
+        with self.assertLogs('rackbook.hevy_client','WARNING') as logs:
+            with self.assertRaises(CreatedWithoutId):self._client_reply({'secret_field':'value-123'})
+        self.assertNotIn('value-123',''.join(logs.output))
+        with self.assertLogs('rackbook.hevy_client','WARNING'):
+            with self.assertRaises(CreatedWithoutId):self._client_reply(text='<html>OK</html>',json_error=True)
+
+    def test_accepted_without_id_is_found_at_once_without_reposting(self):
+        from rackbook.hevy_client import CreatedWithoutId
+        match={'id':'remote','title':self.data.title,'type':'weight_reps','equipment':'barbell','primary_muscle_group':'chest','secondary_muscle_groups':['triceps'],'is_custom':True}
+        self.client.list_exercise_templates.side_effect=[[],[match]]
+        self.client.create_exercise_template.side_effect=CreatedWithoutId('no id')
+        result=service.create(self.data,self.client)
+        self.assertEqual((result['state'],result['exercise_id']),('complete','remote'))
+        self.client.create_exercise_template.assert_called_once()
+        with get_db() as db:
+            self.assertEqual(db.execute('SELECT title FROM hevy_exercise_cache WHERE id=?',('remote',)).fetchone()[0],self.data.title)
+
+    def test_accepted_without_id_stays_uncertain_without_one_full_match(self):
+        from rackbook.hevy_client import CreatedWithoutId
+        match={'id':'remote','title':self.data.title,'type':'weight_reps','equipment':'barbell','primary_muscle_group':'chest','secondary_muscle_groups':['triceps'],'is_custom':True}
+        self.client.create_exercise_template.side_effect=CreatedWithoutId('no id')
+        for listing in ([],[{**match,'secondary_muscle_groups':[]}],[match,{**match,'id':'remote2'}]):
+            with self.subTest(listing=listing):
+                self.data=self.data.model_copy(update={'request_id':uuid4(),'title':f'Bench {len(listing)}{listing and listing[0]["secondary_muscle_groups"]}'})
+                listing=[{**e,'title':self.data.title} for e in listing]
+                self.client.list_exercise_templates.side_effect=[[],listing]
+                self.assertEqual(service.create(self.data,self.client)['state'],'uncertain')
+        self.client.list_exercise_templates.side_effect=[[],RuntimeError('catalog down')]
+        self.data=self.data.model_copy(update={'request_id':uuid4(),'title':'Catalog Down Bench'})
+        self.assertEqual(service.create(self.data,self.client)['state'],'uncertain')
+        self.assertEqual(self.client.create_exercise_template.call_count,4)
+
     def test_routes_validate_block_and_create_with_mock_client(self):
         from fastapi.testclient import TestClient
         from rackbook import main
