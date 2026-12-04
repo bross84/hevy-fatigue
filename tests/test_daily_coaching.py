@@ -329,11 +329,23 @@ class DailyCoachingTests(TestCase):
                          failed['failure'])
         self.assertEqual(('complete', None), (complete['status'], complete['failure']))
 
+    def test_headings_are_plain_calls_and_an_old_reduce_reply_keeps_its_heading(self):
+        for action, heading in (('rest_day', 'Rest day or active recovery'), ('continue', 'Continue as planned')):
+            parsed = coaching.daily_recommendation(json.dumps(dict(action=action, reason='Soreness is high.')))
+            self.assertEqual((action, heading), (parsed['action'], parsed['label']))
+        old = coaching.daily_recommendation(json.dumps(dict(action='reduce', reason='Back off.')))
+        self.assertEqual('Ease off today', old['label'])
+        instructions = coaching.DAILY_RECOMMENDATION_INSTRUCTIONS
+        self.assertIn('"rest_day"', instructions)
+        self.assertNotIn('active_recovery', instructions)
+        self.assertIn('Never answer "ease off"', instructions)
+        self.assertNotIn('"continue", "reduce"', instructions)
+
     def test_every_daily_format_problem_is_named(self):
         cases = {
             'Sure! {"action":"continue","reason":"ok"}': 'not a single JSON object',
             '{"action":"continue"}': 'exactly the keys',
-            '{"action":"push harder","reason":"ok"}': 'The action must be one of: continue, reduce, increase, insufficient_evidence.',
+            '{"action":"push harder","reason":"ok"}': 'The action must be one of: continue, rest_day, increase, insufficient_evidence.',
             '{"action":"continue","reason":7}': 'must be text',
             '{"action":"continue","reason":"  "}': 'was empty',
             '{"action":"continue","reason":"a\\nb"}': 'single line',
