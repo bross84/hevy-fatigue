@@ -458,6 +458,40 @@ main { max-width: 1200px; margin: 0 auto; padding: 74px 24px 20px; }
   flex-shrink: 0;
 }
 
+/* Desktop: floating centered box instead of the bottom sheet. */
+@media (min-width: 768px) {
+  .checkin-modal-scrim { align-items: center; }
+  .checkin-modal {
+    max-width: 480px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px 22px 22px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .35);
+  }
+  .checkin-modal-handle { display: none; }
+  /* Wide two-column box so the whole check-in fits without scrolling. */
+  .checkin-modal { max-width: 860px; padding-bottom: 20px; }
+  .checkin-modal-header { margin-bottom: 8px; }
+  .checkin-modal { position: relative; }
+  /* Date sits in the title row so both columns start on the same line. */
+  .checkin-cols .form-row:has(#ci-date) {
+    position: absolute; top: 20px; right: 78px; margin: 0; width: 210px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .checkin-cols .form-row:has(#ci-date) .form-label { margin: 0; }
+  .checkin-cols .form-row:has(#ci-date) input { min-height: 44px; }
+  .checkin-cols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+  .checkin-col > .section-sep:first-child { display: none; }
+  .checkin-col .section-sep { margin: 8px 0; }
+  .checkin-col .checkin-scale-field, .checkin-col .form-row { margin-bottom: 8px; }
+  .checkin-scale-buttons button { min-height: 40px; }
+  #ci-submit { margin-top: 4px; }
+}
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .checkin-modal-scrim[open] .checkin-modal { animation: checkin-pop-in .18s ease-out; }
+  @keyframes checkin-pop-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+}
+
 @media (max-width: 767px) {
   .dashboard-wrap {
     grid-template-columns: 1fr;
@@ -690,6 +724,18 @@ main { max-width: 1200px; margin: 0 auto; padding: 74px 24px 20px; }
   border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
   box-shadow: 0 1px 3px var(--btn-shadow);
 }
+/* Green-to-red cue under each rating (0 best, 4 worst). */
+.checkin-scale-buttons button { position: relative; margin-bottom: 8px; }
+.checkin-scale-buttons button::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -8px;
+  height: 4px; border-radius: 2px; background: var(--ci-cue, transparent);
+  pointer-events: none;
+}
+.checkin-scale-buttons button[data-value="0"] { --ci-cue: #2e9e5b; }
+.checkin-scale-buttons button[data-value="1"] { --ci-cue: #8cc63f; }
+.checkin-scale-buttons button[data-value="2"] { --ci-cue: #f2c22e; }
+.checkin-scale-buttons button[data-value="3"] { --ci-cue: #f08a24; }
+.checkin-scale-buttons button[data-value="4"] { --ci-cue: #d93f3a; }
 
 /* ── Forms ───────────────────────────── */
 .form-row { margin-bottom: 13px; }
@@ -3446,7 +3492,7 @@ body.ai-open main {
       <input type="range" min="0" max="4" value="0" id="le-t" oninput="syncNum('le-t','lv-t')">
     </div>
     <div class="form-row">
-      <div class="form-label">Fatigue (0 Fresh → 4 Extremely Fatigued)<input type="number" class="val-input" id="lv-r" min="0" max="4" value="0" oninput="syncRange('lv-r','le-r')"></div>
+      <div class="form-label">Fatigue/Stress (0 Fresh → 4 Extremely Fatigued)<input type="number" class="val-input" id="lv-r" min="0" max="4" value="0" oninput="syncRange('lv-r','le-r')"></div>
       <input type="range" min="0" max="4" value="0" id="le-r" oninput="syncNum('le-r','lv-r')">
     </div>
 
@@ -3825,10 +3871,14 @@ function renderCheckinFormIntoModal() {
     <div id="checkin-readonly" style="display:none;"></div>
     <form id="checkin-form">
       <div id="checkin-status"></div>
+      <div class="checkin-cols">
+      <div class="checkin-col">
       <div class="form-row">
         <div class="form-label">Date</div>
         <input type="date" id="ci-date">
       </div>
+
+      <div class="section-label">Overall</div>
 
       <div class="checkin-scale-field">
         <div class="checkin-scale-title">Tiredness</div>
@@ -3847,7 +3897,7 @@ function renderCheckinFormIntoModal() {
       </div>
 
       <div class="checkin-scale-field">
-        <div class="checkin-scale-title">Fatigue</div>
+        <div class="checkin-scale-title">Fatigue/Stress</div>
         <div class="checkin-scale-row">
           <span class="checkin-scale-endpoint" data-short="F">Fresh</span>
           <div class="checkin-scale-buttons" data-ci-field="ci-r">
@@ -3862,6 +3912,43 @@ function renderCheckinFormIntoModal() {
         <input type="hidden" id="ci-r" value="0">
       </div>
 
+      <hr class="section-sep">
+      <div class="section-label">Joint Health</div>
+
+      <div class="checkin-scale-field">
+        <div class="checkin-scale-title">Upper Joint</div>
+        <div class="checkin-scale-row">
+          <span class="checkin-scale-endpoint" data-short="G">Good</span>
+          <div class="checkin-scale-buttons" data-ci-field="ci-ju">
+            <button type="button" class="active" data-ci-field="ci-ju" data-value="0">0</button>
+            <button type="button" data-ci-field="ci-ju" data-value="1">1</button>
+            <button type="button" data-ci-field="ci-ju" data-value="2">2</button>
+            <button type="button" data-ci-field="ci-ju" data-value="3">3</button>
+            <button type="button" data-ci-field="ci-ju" data-value="4">4</button>
+          </div>
+          <span class="checkin-scale-endpoint" data-short="P">Pain</span>
+        </div>
+        <input type="hidden" id="ci-ju" value="0">
+      </div>
+
+      <div class="checkin-scale-field">
+        <div class="checkin-scale-title">Lower Joint</div>
+        <div class="checkin-scale-row">
+          <span class="checkin-scale-endpoint" data-short="G">Good</span>
+          <div class="checkin-scale-buttons" data-ci-field="ci-jl">
+            <button type="button" class="active" data-ci-field="ci-jl" data-value="0">0</button>
+            <button type="button" data-ci-field="ci-jl" data-value="1">1</button>
+            <button type="button" data-ci-field="ci-jl" data-value="2">2</button>
+            <button type="button" data-ci-field="ci-jl" data-value="3">3</button>
+            <button type="button" data-ci-field="ci-jl" data-value="4">4</button>
+          </div>
+          <span class="checkin-scale-endpoint" data-short="P">Pain</span>
+        </div>
+        <input type="hidden" id="ci-jl" value="0">
+      </div>
+
+      </div>
+      <div class="checkin-col">
       <hr class="section-sep">
       <div class="section-label">Soreness</div>
 
@@ -3929,39 +4016,7 @@ function renderCheckinFormIntoModal() {
         <input type="hidden" id="ci-spl" value="0">
       </div>
 
-      <hr class="section-sep">
-      <div class="section-label">Joint Health</div>
-
-      <div class="checkin-scale-field">
-        <div class="checkin-scale-title">Upper Joint</div>
-        <div class="checkin-scale-row">
-          <span class="checkin-scale-endpoint" data-short="G">Good</span>
-          <div class="checkin-scale-buttons" data-ci-field="ci-ju">
-            <button type="button" class="active" data-ci-field="ci-ju" data-value="0">0</button>
-            <button type="button" data-ci-field="ci-ju" data-value="1">1</button>
-            <button type="button" data-ci-field="ci-ju" data-value="2">2</button>
-            <button type="button" data-ci-field="ci-ju" data-value="3">3</button>
-            <button type="button" data-ci-field="ci-ju" data-value="4">4</button>
-          </div>
-          <span class="checkin-scale-endpoint" data-short="P">Pain</span>
-        </div>
-        <input type="hidden" id="ci-ju" value="0">
       </div>
-
-      <div class="checkin-scale-field">
-        <div class="checkin-scale-title">Lower Joint</div>
-        <div class="checkin-scale-row">
-          <span class="checkin-scale-endpoint" data-short="G">Good</span>
-          <div class="checkin-scale-buttons" data-ci-field="ci-jl">
-            <button type="button" class="active" data-ci-field="ci-jl" data-value="0">0</button>
-            <button type="button" data-ci-field="ci-jl" data-value="1">1</button>
-            <button type="button" data-ci-field="ci-jl" data-value="2">2</button>
-            <button type="button" data-ci-field="ci-jl" data-value="3">3</button>
-            <button type="button" data-ci-field="ci-jl" data-value="4">4</button>
-          </div>
-          <span class="checkin-scale-endpoint" data-short="P">Pain</span>
-        </div>
-        <input type="hidden" id="ci-jl" value="0">
       </div>
 
       <button type="submit" class="btn btn-primary" id="ci-submit">Submit Check-in</button>
