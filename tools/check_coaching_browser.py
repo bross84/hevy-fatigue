@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -32,23 +33,40 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
                 page=context.new_page();errors=[];calls=[]
                 page.on('pageerror',lambda e:errors.append(str(e)))
                 page.on('request',lambda r:calls.append(r.url) if '/messages' in r.url else None)
+                # Each viewport starts with no model: a blank model clears the saved one.
+                assert page.request.put(URL+'/api/settings/ai',data=dict(provider='openrouter',model='')).ok
                 with page.expect_response(lambda r:r.url.endswith('/api/ai/conversations') and r.request.method=='GET'):
                     page.goto(URL+'/#ai')
-                expect(page.locator('#ai-training-review')).to_be_enabled()
-                expect(page.locator('#ai-model-select')).to_have_value('openai/gpt-6.1-terra')
-                expect(page.locator('#ai-model-price')).to_contain_text('input $1 / output $5')
-                # Removed presets and custom choices must survive without silent migration.
-                preserved='openai/gpt-4o-mini' if width==390 else 'my-provider/custom-model'
-                page.evaluate('(id)=>localStorage.setItem("ai_preferred_model",id)',preserved)
-                with page.expect_response(lambda r:r.url.endswith('/api/ai/conversations') and r.request.method=='GET'):
-                    page.reload()
-                expect(page.locator('#ai-training-review')).to_be_enabled()
-                expect(page.locator('#ai-model-select')).to_have_value('custom')
-                expect(page.locator('#ai-model-custom')).to_have_value(preserved)
-                expect(page.locator('#ai-model-price')).to_contain_text('preserved')
-                page.locator('#ai-model-select').select_option('qwen/qwen3.8-flash')
+                # No model is chosen by default, so the coach cannot be used until Settings has one.
+                expect(page.locator('#ai-model-note')).to_contain_text('No model chosen yet')
+                expect(page.locator('#ai-training-review')).to_be_disabled()
+                expect(page.locator('#ai-chat-options')).to_be_hidden()
+                if width==390:
+                    # The compact layout leaves most of a phone screen to the conversation.
+                    assert page.locator('#ai-chat-messages').bounding_box()['height']>height*0.4
+                page.locator('#ai-chat-options-toggle').click()
+                expect(page.locator('#ai-chat-options')).to_be_visible()
+                page.locator('#ai-model-note a').click()
+                expect(page.locator('#tab-settings')).to_have_class(re.compile('active'))
+                expect(page.locator('#ai-model-input')).to_have_value('')
+                expect(page.locator('#ai-model-input')).to_have_attribute('list','ai-model-suggestions')
+                page.locator('#ai-model-input').fill('typed-for-openrouter')
+                page.locator('#ai-provider-select').select_option('other')
+                expect(page.locator('#ai-address-field')).to_be_visible()
+                expect(page.locator('#ai-model-input')).to_have_value('')
+                assert page.locator('#ai-model-input').get_attribute('list') is None
+                page.locator('#ai-model-input').fill('typed-for-other')
+                page.locator('#ai-provider-select').select_option('openrouter')
+                expect(page.locator('#ai-address-field')).to_be_hidden()
+                expect(page.locator('#ai-model-input')).to_have_value('')
+                page.locator('#ai-model-input').fill('qwen/qwen3.8-flash')
                 expect(page.locator('#ai-model-price')).to_contain_text('input $0.15 / output $0.47')
-                assert page.evaluate('localStorage.getItem("ai_preferred_model")')=='qwen/qwen3.8-flash'
+                page.locator('#btn-save-ai').click()
+                expect(page.locator('#ai-settings-result')).to_contain_text('AI settings saved')
+                saved=page.request.get(URL+'/api/settings/ai').json()
+                assert saved['model']=='qwen/qwen3.8-flash' and saved['provider']=='openrouter',saved
+                page.evaluate("activateTab('ai')")
+                expect(page.locator('#ai-model-note')).to_contain_text('qwen/qwen3.8-flash via OpenRouter')
                 page.locator('#ai-training-review').click()
                 try:
                     expect(page.locator('#ai-chat-messages')).to_contain_text('Recorded sessions: 12.')
@@ -75,11 +93,12 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
                 recorded=page.request.get(URL+'/api/ai/conversations/'+identity).json()
                 assert recorded['evidence']==evidence and len(recorded['turns'])==2
                 assert all(t['model']=='qwen/qwen3.8-flash' for t in recorded['turns'])
-                expect(page.locator('#ai-model-select')).to_have_value('qwen/qwen3.8-flash')
+                expect(page.locator('#ai-model-note')).to_contain_text('qwen/qwen3.8-flash')
                 page.locator('#ai-chat-input').fill('Please interrupt this response.')
                 page.locator('#ai-chat-send').click()
                 expect(page.locator('#ai-chat-status')).to_contain_text('Nothing was automatically retried.')
                 count=len(calls)
+                page.locator('#ai-chat-options-toggle').click()
                 page.locator('#ai-review-reload').click()
                 expect(page.locator('#ai-chat-messages')).to_contain_text('Recorded response status: interrupted')
                 assert len(calls)==count

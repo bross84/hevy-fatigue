@@ -9,18 +9,26 @@ from pydantic import BaseModel, Field, model_validator
 from .database import get_db
 from .session_advice import OutcomeView
 from .motivation import MotivationRecord
+from .mesocycles import PlannedWeightSettings
 
 
 class PrescribedSet(BaseModel):
     id: str = Field(min_length=1, max_length=200)
     reps: int | None = Field(default=None, ge=0, le=1000)
+    reps_max: int | None = Field(default=None, ge=2, le=100, exclude_if=lambda value: value is None)
     rpe: float | None = Field(default=None, ge=0, le=10)
     weight_kg: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     type: Literal['warmup', 'normal', 'failure', 'dropset'] = 'normal'
     ts: bool = False
 
+    @model_validator(mode='after')
+    def ordered_reps(self):
+        if self.reps_max is not None and (self.reps is None or not 1 <= self.reps < self.reps_max):
+            raise ValueError('Maximum reps must be higher than minimum reps')
+        return self
 
-class PrescribedExercise(BaseModel):
+
+class PrescribedExercise(PlannedWeightSettings):
     id: str = Field(min_length=1, max_length=200)
     exercise_template_id: str = Field(min_length=1, max_length=200)
     title: str = Field(max_length=200)
@@ -68,6 +76,7 @@ class SetReview(BaseModel):
     role: str
     set_type: str
     planned_reps: int | None
+    planned_reps_max: int | None = Field(default=None, exclude_if=lambda value: value is None)
     planned_weight_kg: float | None
     actual_reps: int | None
     planned_rpe: float | None
@@ -90,6 +99,8 @@ class MovementReview(BaseModel):
     omitted_sets: int | None
     added_sets: int | None
     planned_reps: int | None
+    planned_reps_max: int | None = Field(default=None, exclude_if=lambda value: value is None)
+    hit_rep_range_top: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     completed_reps: int | None
     opening_e1rm_kg: float | None
     last_e1rm_kg: float | None
@@ -130,12 +141,20 @@ def build(payload):
         info = actual or original
         planned = {s['id']: s for s in (original or {}).get('sets', []) if s['type'] != 'warmup'}
         working = [s for s in (actual or {}).get('sets', []) if s['type'] != 'warmup']
-        matched, details = set(), []
+        matched, details, range_hits = set(), [], set()
         for s in working:
             evidence = s.get('review') or {}
             target = planned.get(evidence.get('set_id'))
             if target:
                 matched.add(target['id'])
+                if (target.get('reps_max') is not None and (s.get('reps') or 0) >= target['reps_max']
+                        and evidence.get('rpe_source') == 'entered' and s.get('rpe') is not None
+                        and target.get('rpe') is not None and s.get('target_rpe') is not None
+                        and s['rpe'] <= min(target['rpe'], s['target_rpe'])
+                        and s['type'] == target['type'] and bool(s.get('ts')) == bool(target.get('ts'))
+                        and (s.get('weight_kg') or 0) > 0
+                        and s['weight_kg'] >= (target.get('weight_kg') or 0)):
+                    range_hits.add(target['id'])
             # Only explicitly entered effort supplies performance evidence. A
             # copied target is still shown as recorded, never treated as measured.
             pct = evidence.get('actual_percentage')
@@ -150,6 +169,8 @@ def build(payload):
                 weight_kg=s.get('weight_kg'), suggested_weight_kg=evidence.get('suggested_weight_kg'),
                 rpe_source=evidence.get('rpe_source', 'unknown'), e1rm_kg=e1rm,
                 manual_weight=evidence.get('manual_weight'), ls_enabled=evidence.get('ls_enabled')))
+            if target and target.get('reps_max') is not None:
+                details[-1]['planned_reps_max'] = target['reps_max']
         timed = sorted(zip(working, details), key=lambda pair:
             datetime.fromisoformat(pair[0]['review']['completed_at'].replace('Z', '+00:00')).timestamp()
             if (pair[0].get('review') or {}).get('completed_at') else float('inf'))
@@ -177,6 +198,10 @@ def build(payload):
             opening_e1rm_kg=first, last_e1rm_kg=last,
             change_pct=(last / first - 1) * 100 if comparable else None,
             notes=notes, sets=details)
+        if any(s.get('reps_max') is not None for s in planned.values()):
+            if item['planned_reps'] is not None:
+                item['planned_reps_max'] = sum(s.get('reps_max') or s['reps'] for s in planned.values())
+            item['hit_rep_range_top'] = len(working) == len(planned) and range_hits == planned.keys()
         movements.append(item)
     return dict(version='session-description-v1', title=payload['title'],
         prescription_source=(prescription or {}).get('source', 'unavailable'), movements=movements,

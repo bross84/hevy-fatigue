@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Hevy Fatigue</title>
 <script src="/training/static/vendor/chart-4.4.0.umd.js"></script>
+<script src="/training/static/exercise-trends.js?v=2"></script>
 <script src="/training/static/vendor/marked-9.1.6.min.js"></script>
 <script src="/training/static/training.js?v=2"></script>
 <script src="/training/static/ai-coach.js?v=3"></script>
@@ -1304,6 +1305,17 @@ tbody tr:hover td { background: var(--row-hover); }
 }
 .exm-detail-title { font-size: 17px; font-weight: 700; color: var(--text); }
 .exm-detail-last  { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.exm-trends { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.exm-trend-tag {
+  padding: 4px 9px;
+  border: 1px solid var(--border-mid);
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 .exm-detail-sesscount { font-size: 12px; color: var(--muted); margin-bottom: 16px; }
 .exm-stats-row {
   display: grid;
@@ -1928,6 +1940,7 @@ tbody tr:hover td { background: var(--row-hover); }
   gap: 6px;
   min-width: 0;
 }
+.ai-settings-field[hidden], #btn-remove-ai-key[hidden] { display: none; }
 .ai-settings-label {
   font-size: 13px;
   font-weight: 600;
@@ -2231,25 +2244,35 @@ body.ai-open main {
 }
 #tab-ai .ai-typing-indicator span:nth-child(2) { animation-delay: 0.15s; }
 #tab-ai .ai-typing-indicator span:nth-child(3) { animation-delay: 0.3s; }
-#tab-ai .ai-settings-label,
-#tab-ai .ai-settings-field,
-#tab-ai #ai-model-field,
-#tab-ai #ai-model-field select,
-#tab-ai #ai-model-field input {
-  font-size: 13px;
-  color: var(--text);
-  font-family: inherit;
+#tab-ai .ai-chat-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex: 0 0 auto;
 }
-#tab-ai #ai-model-field select,
-#tab-ai #ai-model-field input {
-  width: auto;
-  min-width: 160px;
-  font-size: 13px;
+#tab-ai .ai-chat-bar select {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+  font-family: inherit;
   padding: 4px 8px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--text);
+}
+#tab-ai .ai-chat-bar .btn { flex: 0 0 auto; min-height: 44px; white-space: nowrap; margin: 0; width: auto; }
+#tab-ai .ai-chat-options-toggle { min-width: 44px; padding: 0 10px; font-size: 20px; line-height: 1; }
+#tab-ai .ai-chat-options-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+#tab-ai .ai-chat-options { flex: 0 1 auto; max-height: 55vh; overflow-y: auto; margin-bottom: 8px; }
+#tab-ai .ai-chat-options[hidden] { display: none; }
+#tab-ai .ai-settings-label,
+#tab-ai .ai-settings-field {
+  font-size: 13px;
+  color: var(--text);
+  font-family: inherit;
 }
 #tab-ai .ai-equipment {
   margin-bottom: 12px;
@@ -2315,6 +2338,7 @@ body.ai-open main {
 }
 
 /* ── Movement Trend card ── */
+#mvt-search-wrap[hidden] { display: none; }
 .mvt-search-wrap {
   position: relative;
   display: grid;
@@ -2989,6 +3013,7 @@ body.ai-open main {
     </div>
   </div>
 
+  <div id="movement-trend-home">
   <div class="card" id="movement-trend-card">
     <div class="card-title">Movement Trend</div>
 
@@ -3019,11 +3044,12 @@ body.ai-open main {
       </div>
     </div>
 
-    <div id="mvt-placeholder" class="mvt-placeholder">Search for a movement to see its trend</div>
+    <div id="mvt-placeholder" class="mvt-placeholder" role="status">Search for a movement to see its trend</div>
     <div class="loading-wrap" id="mvt-loading" style="display:none;"><span class="spinner"></span></div>
     <div class="trend-chart-wrap" id="mvt-chart-wrap" style="display:none;">
       <canvas id="mvt-chart"></canvas>
     </div>
+  </div>
   </div>
   <div class="exm-header">
     <input type="text" id="exm-search" placeholder="Search exercises by name…" autocomplete="off">
@@ -3096,16 +3122,14 @@ body.ai-open main {
 <!-- ══════════════ LOG TAB ══════════════ -->
 <section id="tab-ai" class="tab-content">
   <div class="card settings-card ai-chat-card">
-    <div class="card-title">AI Chat</div>
-    <div class="ai-settings-field" style="margin-bottom:12px;">
-      <label class="ai-settings-label" for="ai-model-select">Model</label>
-      <div id="ai-model-field"></div>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+    <div class="ai-chat-bar">
+      <select id="ai-conversation-select" aria-label="Saved training reviews" onchange="selectTrainingReview(this.value)"><option value="">No saved review selected</option></select>
       <button class="btn btn-primary" id="ai-training-review" type="button" onclick="startTrainingReview()">Review my training</button>
-      <select id="ai-conversation-select" aria-label="Saved training reviews" onchange="selectTrainingReview(this.value)" style="min-width:0;max-width:100%;"><option value="">No saved review selected</option></select>
-      <button class="btn" id="ai-review-reload" type="button" onclick="loadCoachingConversations()">Reload saved review</button>
+      <button class="btn ai-chat-options-toggle" id="ai-chat-options-toggle" type="button" aria-label="Coach options" aria-expanded="false" aria-controls="ai-chat-options" onclick="toggleAIOptions()">&#9881;&#xFE0E;</button>
     </div>
+    <div class="ai-chat-options" id="ai-chat-options" hidden>
+    <div class="ai-chat-helper" id="ai-model-note" style="margin-bottom:8px;"></div>
+    <button class="btn" id="ai-review-reload" type="button" onclick="loadCoachingConversations()" style="margin-bottom:12px;">Reload saved review</button>
     <details class="ai-equipment" id="ai-equipment">
       <summary id="ai-equipment-summary">Available equipment</summary>
       <div class="ai-chat-helper" style="margin:8px 0;">The coach only proposes movements you can do with what you check here. Not set means the coach asks instead of assuming.</div>
@@ -3117,13 +3141,14 @@ body.ai-open main {
         <span class="ai-chat-helper" id="ai-equipment-status" aria-live="polite"></span>
       </div>
     </details>
-    <div class="ai-chat-helper" id="ai-evidence-date" style="margin-bottom:8px;">Training context is shared with your selected OpenRouter model when you send a message.</div>
+    <div class="ai-chat-helper" id="ai-evidence-date" style="margin-bottom:8px;">Training context is shared with your selected AI provider when you send a message.</div>
     <div class="ai-chat-top">
       <div class="ai-chat-helper">Review six months of training, then discuss programming. Changes are proposals only.</div>
       <button class="ai-chat-context-toggle" id="ai-chat-context-toggle" type="button" onclick="toggleAIContextPreview()">show context</button>
     </div>
     <pre class="ai-chat-context-preview" id="ai-chat-context-preview">Loading readiness context...</pre>
-    <div class="ai-chat-unconfigured" id="ai-chat-unconfigured">Configure your OpenRouter API key in Settings before sending messages.</div>
+    </div>
+    <div class="ai-chat-unconfigured" id="ai-chat-unconfigured">Choose a provider, model and API key in Settings before sending messages.</div>
     <div class="ai-chat-messages" id="ai-chat-messages">
       <div class="ai-chat-placeholder">Ask anything about today's readiness, fatigue profile, and session choices.</div>
       <div class="ai-typing-indicator" id="ai-typing-indicator"><span></span><span></span><span></span></div>
@@ -3131,7 +3156,7 @@ body.ai-open main {
     <div class="ai-chat-status" id="ai-chat-status"></div>
     <button class="btn btn-secondary" id="ai-daily-retry" type="button" onclick="retryDailyInterpretation()" hidden>Retry daily interpretation</button>
     <div class="ai-chat-input-row">
-      <textarea class="ai-chat-input" id="ai-chat-input" rows="1" placeholder="Ask for training advice" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send"></textarea>
+      <textarea class="ai-chat-input" id="ai-chat-input" rows="1" placeholder="Ask for training advice" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send"></textarea>
       <button class="btn btn-primary ai-chat-send" id="ai-chat-send" type="button" onclick="sendAIMessage()">Send</button>
     </div>
   </div>
@@ -3204,28 +3229,38 @@ body.ai-open main {
   <div class="card settings-card ai-settings-card">
     <div class="card-title">AI Settings</div>
     <p class="ai-settings-helper" style="margin-top:-6px;margin-bottom:12px;line-height:1.55;">
-      Configure your OpenRouter API key for chat features. Model selection is handled per session in the AI tab. API keys are stored encrypted in local app settings.
+      Saved on this server, so every device uses the same provider and model. The key is stored encrypted and never shown again after saving; leave it blank to keep it. Any provider that uses the OpenAI chat format works; OpenRouter reaches most models with one key. Training context is sent to the provider you choose.
     </p>
-
-    <div class="ai-preview" id="ai-key-current">No AI API key saved yet.</div>
 
     <div class="ai-settings-grid">
       <div class="ai-settings-field">
-        <label class="ai-settings-label" for="ai-api-key-input">API Key</label>
+        <label class="ai-settings-label" for="ai-provider-select">Provider</label>
+        <select id="ai-provider-select" class="ai-control" onchange="aiProviderPicked()"></select>
+      </div>
+      <div class="ai-settings-field" id="ai-address-field" hidden>
+        <label class="ai-settings-label" for="ai-base-url-input">Address</label>
+        <input type="url" id="ai-base-url-input" class="ai-control" placeholder="http://192.168.1.20:1234/v1" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      </div>
+      <div class="ai-settings-field">
+        <label class="ai-settings-label" for="ai-api-key-input">API key</label>
         <div class="settings-key-row">
-          <input type="password" id="ai-api-key-input" placeholder="Paste your OpenRouter API key..." autocomplete="off">
-          <button class="btn" id="ai-api-key-toggle" onclick="toggleAIKeyVisibility()" title="Show / hide">Show</button>
+          <input type="password" id="ai-api-key-input" placeholder="Paste the key for this provider..." autocomplete="off">
+          <button class="btn" id="btn-remove-ai-key" type="button" onclick="removeAIKey()" hidden>Remove</button>
         </div>
+      </div>
+      <div class="ai-settings-field">
+        <label class="ai-settings-label" for="ai-model-input">Model</label>
+        <input type="text" id="ai-model-input" class="ai-control" list="ai-model-suggestions" placeholder="Model ID, as your provider names it" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" oninput="showAIModelPrice()">
+        <datalist id="ai-model-suggestions"></datalist>
+        <div class="ai-settings-helper" id="ai-model-price" aria-live="polite"></div>
       </div>
     </div>
 
     <div class="settings-result" id="ai-settings-result"></div>
 
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-      <button class="btn btn-primary" id="btn-save-ai" onclick="saveAISettings()">Save AI Settings</button>
-    </div>
-    <div class="ai-change-wrap" id="ai-change-wrap">
-      <button class="btn btn-secondary" id="btn-change-ai" onclick="unlockAISettings()">Change</button>
+      <button class="btn" id="btn-test-ai" type="button" onclick="testAISettings()">Save and test</button>
+      <button class="btn btn-primary" id="btn-save-ai" type="button" onclick="saveAISettings()">Save</button>
     </div>
   </div>
 </section>
@@ -3522,6 +3557,7 @@ let mvtWindow = '6m';
 let mvtSearchTimer = null;
 let mvtChart = null;
 let mvtSearchReqId = 0;
+let mvtTrendReqId = 0;
 let mvtLastData = null;
 let mvtHandlersBound = false;
 let _todayCheckinSubmitted = false;
@@ -3533,7 +3569,6 @@ let _dashboardVfActiveRange = 4;
 let _dashboardVfSignal = 'tonnage'; // 'rpe' | 'tonnage' | 'sets'
 let _dashboardVfCustomStart = null;
 let _dashboardVfCustomEnd = null;
-let aiSettingsLocked = false;
 let aiChatHistory = [];
 let aiConversation = null;
 let aiReviewLoading = false;
@@ -3545,7 +3580,6 @@ let aiChatConfigured = false;
 let aiChatStreaming = false;
 let aiChatHandlersBound = false;
 
-const AI_DEFAULT_MODEL = 'openai/gpt-6.1-terra';
 // OpenRouter public catalog, checked 2026-11-05. USD per million input/output tokens.
 // Price tiers guide selection; these models have not been ranked on training reviews.
 const AI_MODEL_OPTIONS = [
@@ -3558,7 +3592,7 @@ const AI_MODEL_OPTIONS = [
   ['openai/gpt-6.1-sol', 'GPT-6.1 Sol · Higher cost', 2, 10],
   ['anthropic/claude-sonnet-5.5', 'Claude Sonnet 5.5 · Higher cost', 2, 10],
 ];
-let aiSelectedModel = localStorage.getItem('ai_preferred_model') || AI_DEFAULT_MODEL;
+let aiSelectedModel = '';
 
 // ═══ Bottom nav + bottom sheet ═════════════════════════════════
 
@@ -3695,7 +3729,7 @@ if (tabName === 'exercise-metrics')                    { loadExerciseConflicts()
   if (tabName === 'workouts'  && !workoutsLoaded)        loadWorkouts();
   if (tabName === 'ai')                                   { loadAISettings().then(() => loadAIContext()); loadCoachEquipment(); }
   if (tabName === 'log'       && !logLoaded)             loadLog();
-  if (tabName === 'settings')                            loadSettingsTab();
+  if (tabName === 'settings')                            { loadSettingsTab(); loadAISettings(); }
 }
 
 // ═══ Tabs ════════════════════════════════════════════
@@ -3743,7 +3777,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   setBottomSheetOpen(false);
   _mvtInitHandlers();
   _exOverrideInitHandlers();
-  _renderAIModelField(aiSelectedModel);
   _initAIChatHandlers();
   checkTodayReadiness();
   loadTrainingLoadCard();
@@ -4130,90 +4163,90 @@ function _extractApiErrorDetail(detail, fallback) {
   return fallback;
 }
 
-function _renderAIModelField(modelValue = AI_DEFAULT_MODEL) {
-  const wrap = document.getElementById('ai-model-field');
-  if (!wrap) return;
-
-  const nextValue = (modelValue || '').trim() || AI_DEFAULT_MODEL;
-  const isCustom = !AI_MODEL_OPTIONS.some(([value]) => value === nextValue);
-  const selectedValue = isCustom ? 'custom' : nextValue;
-  const customValue = isCustom ? nextValue : '';
-  aiSelectedModel = nextValue;
-
-  wrap.innerHTML = `
-    <div style="display: flex; flex-direction: column; gap: 8px;">
-      <select id="ai-model-select" class="ai-control">
-        ${AI_MODEL_OPTIONS.map(([val, label]) => `
-          <option value="${val}" ${selectedValue === val ? 'selected' : ''}>${label}</option>
-        `).join('')}
-        <option value="custom" ${selectedValue === 'custom' ? 'selected' : ''}>Custom model…</option>
-      </select>
-      <input id="ai-model-custom" class="ai-control" type="text" autocomplete="off" placeholder="e.g. openai/gpt-6.1-terra" value="${escHtml(customValue)}" ${selectedValue !== 'custom' ? 'disabled' : ''} style="display: ${selectedValue === 'custom' ? 'block' : 'none'};">
-      <div class="ai-chat-helper" id="ai-model-price" aria-live="polite"></div>
-    </div>
-  `;
-
-  const select = document.getElementById('ai-model-select');
-  const customInput = document.getElementById('ai-model-custom');
-  const showPrice = () => {
-    const choice = AI_MODEL_OPTIONS.find(([id]) => id === aiSelectedModel);
-    const el = document.getElementById('ai-model-price');
-    if (!el) return;
-    el.textContent = choice
-      ? `Listed input $${choice[2]} / output $${choice[3]} per 1M tokens, checked Nov 5, 2026. History and reasoning affect total cost; provider rates can vary.`
-      : 'Saved or custom model preserved. Check its current pricing on OpenRouter.';
-  };
-  showPrice();
-  if (select && customInput) {
-    select.addEventListener('change', () => {
-      const isCustomSelected = select.value === 'custom';
-      customInput.style.display = isCustomSelected ? 'block' : 'none';
-      customInput.disabled = !isCustomSelected;
-      if (isCustomSelected) {
-        const preservedCustom = !AI_MODEL_OPTIONS.some(([value]) => value === aiSelectedModel) ? aiSelectedModel : '';
-        customInput.value = preservedCustom;
-        aiSelectedModel = customInput.value.trim();
-        showPrice();
-        customInput.focus();
-        return;
-      }
-      aiSelectedModel = select.value;
-      localStorage.setItem('ai_preferred_model', aiSelectedModel);
-      showPrice();
-    });
-
-    customInput.addEventListener('input', () => {
-      aiSelectedModel = customInput.value.trim();
-      if (aiSelectedModel) localStorage.setItem('ai_preferred_model', aiSelectedModel);
-      showPrice();
-    });
-  }
-}
+let aiProviders = [];
 
 function _getAIModelValue() {
   return (aiSelectedModel || '').trim();
 }
 
-function _setAILocked(locked) {
-  aiSettingsLocked = !!locked;
-  const apiKeyEl = document.getElementById('ai-api-key-input');
-  const saveBtn = document.getElementById('btn-save-ai');
-  const changeWrap = document.getElementById('ai-change-wrap');
-
-  if (apiKeyEl) apiKeyEl.disabled = aiSettingsLocked;
-  if (saveBtn) saveBtn.style.display = aiSettingsLocked ? 'none' : 'inline-flex';
-  if (changeWrap) changeWrap.style.display = aiSettingsLocked ? 'block' : 'none';
+// The AI Coach tab only reports the model; it is chosen and saved in Settings.
+function _renderAIModelNote(settings) {
+  const el = document.getElementById('ai-model-note');
+  if (!el) return;
+  const label = (aiProviders.find(p => p.id === settings?.provider) || {}).label || 'your provider';
+  const link = document.createElement('a');
+  link.href = '#settings';
+  link.textContent = 'Settings';
+  link.addEventListener('click', e => { e.preventDefault(); activateTab('settings'); });
+  el.replaceChildren(
+    document.createTextNode(aiSelectedModel ? `Model: ${aiSelectedModel} via ${label}. Change it in ` : 'No model chosen yet. Choose one in '),
+    link,
+    document.createTextNode('.'));
 }
 
-function toggleAIKeyVisibility() {
-  const inp = document.getElementById('ai-api-key-input');
-  if (!inp) return;
-  inp.type = inp.type === 'password' ? 'text' : 'password';
+function toggleAIOptions() {
+  const panel = document.getElementById('ai-chat-options');
+  const toggle = document.getElementById('ai-chat-options-toggle');
+  if (!panel || !toggle) return;
+  panel.hidden = !panel.hidden;
+  toggle.setAttribute('aria-expanded', String(!panel.hidden));
 }
 
-function unlockAISettings() {
-  _setAILocked(false);
-  _setSectionResult('ai-settings-result', '', null);
+function showAIModelPrice() {
+  const el = document.getElementById('ai-model-price');
+  const input = document.getElementById('ai-model-input');
+  const provider = document.getElementById('ai-provider-select');
+  if (!el || !input) return;
+  const choice = AI_MODEL_OPTIONS.find(([id]) => id === input.value.trim());
+  el.textContent = choice && provider?.value === 'openrouter'
+    ? `Listed input $${choice[2]} / output $${choice[3]} per 1M tokens, checked Nov 5, 2026. History and reasoning affect total cost; provider rates can vary.`
+    : 'Check this model\u2019s current pricing with your provider.';
+}
+
+// A model ID from one provider means nothing to another, so picking a provider clears the model.
+function aiProviderPicked() {
+  const input = document.getElementById('ai-model-input');
+  if (input) input.value = '';
+  aiProviderChanged();
+}
+
+function aiProviderChanged() {
+  const select = document.getElementById('ai-provider-select');
+  const address = document.getElementById('ai-address-field');
+  if (address && select) address.hidden = select.value !== 'other';
+  // The suggestions are OpenRouter's model names, so only OpenRouter offers them.
+  const input = document.getElementById('ai-model-input');
+  if (input && select) {
+    if (select.value === 'openrouter') input.setAttribute('list', 'ai-model-suggestions');
+    else input.removeAttribute('list');
+  }
+  showAIModelPrice();
+}
+
+function _fillAISettingsForm(d) {
+  aiProviders = d.providers || aiProviders;
+  const select = document.getElementById('ai-provider-select');
+  if (select) {
+    select.replaceChildren(...aiProviders.map(p => new Option(p.label, p.id)));
+    select.value = d.provider;
+  }
+  const setValue = (id, value) => { const el = document.getElementById(id); if (el) el.value = value; };
+  setValue('ai-base-url-input', d.base_url || '');
+  setValue('ai-model-input', d.model || '');
+  const key = document.getElementById('ai-api-key-input');
+  if (key) {
+    key.value = '';
+    key.placeholder = d.configured
+      ? `Saved, ends in ${String(d.api_key_preview || '').replace(/^\u00b7+/, '')}. Leave blank to keep it.`
+      : 'Paste the key for this provider...';
+  }
+  const remove = document.getElementById('btn-remove-ai-key');
+  if (remove) remove.hidden = !d.configured;
+  const list = document.getElementById('ai-model-suggestions');
+  if (list) list.replaceChildren(...AI_MODEL_OPTIONS.map(([id, label]) => new Option(label, id)));
+  aiSelectedModel = d.model || '';
+  _renderAIModelNote(d);
+  aiProviderChanged();
 }
 
 function _setAIChatConfiguredState(configured) {
@@ -4542,8 +4575,7 @@ async function sendAIMessage(reviewMessage = null, newReview = false, retryPendi
   const model = _getAIModelValue();
   if (!message) return;
   if (!model) {
-    _setAIChatStatus('Model is required.', true);
-    document.getElementById('ai-model-custom')?.focus();
+    _setAIChatStatus('Choose a model in Settings first.', true);
     return;
   }
 
@@ -4637,39 +4669,16 @@ function _initAIChatHandlers() {
 }
 
 async function loadAISettings() {
-  const keyPreview = document.getElementById('ai-key-current');
-  const keyInput = document.getElementById('ai-api-key-input');
-  if (!keyPreview || !keyInput) {
-    _setAIChatConfiguredState(false);
-    return false;
-  }
-
   _setSectionResult('ai-settings-result', '', null);
-
   try {
     const r = await fetch('/api/settings/ai');
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(_extractApiErrorDetail(d.detail, 'Could not load AI settings.'));
-
-    if (d.configured) {
-      keyPreview.textContent = `Current key: ${d.api_key_preview || 'configured'}`;
-      keyInput.value = '';
-      keyInput.type = 'password';
-      _setAILocked(true);
-      _setAIChatConfiguredState(true);
-      return true;
-    } else {
-      keyPreview.textContent = 'No AI API key saved yet.';
-      keyInput.value = '';
-      keyInput.type = 'password';
-      _setAILocked(false);
-      _setAIChatConfiguredState(false);
-      return false;
-    }
+    _fillAISettingsForm(d);
+    _setAIChatConfiguredState(!!d.configured && !!d.model);
+    return !!d.configured;
   } catch (e) {
-    keyPreview.textContent = 'Could not load AI settings.';
-    _setAILocked(false);
-    _setSectionResult('ai-settings-result', `✗ ${e.message || 'Could not load AI settings.'}`, false);
+    _setSectionResult('ai-settings-result', `\u2717 ${e.message || 'Could not load AI settings.'}`, false);
     _setAIChatConfiguredState(false);
     return false;
   }
@@ -4736,41 +4745,67 @@ async function saveCoachEquipment() {
   }
 }
 
+async function _putAISettings() {
+  const body = {
+    provider: document.getElementById('ai-provider-select').value,
+    base_url: document.getElementById('ai-base-url-input').value,
+    model: document.getElementById('ai-model-input').value,
+  };
+  const key = document.getElementById('ai-api-key-input').value.trim();
+  if (key) body.api_key = key;
+  const r = await fetch('/api/settings/ai', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(_extractApiErrorDetail(d.detail, 'Save failed.'));
+  _fillAISettingsForm(d);
+  _setAIChatConfiguredState(!!d.configured && !!d.model);
+  return d;
+}
+
 async function saveAISettings() {
-  const keyInput = document.getElementById('ai-api-key-input');
-  const key = (keyInput?.value || '').trim();
-  const saveBtn = document.getElementById('btn-save-ai');
-  if (!saveBtn || !keyInput) return;
-
-  if (!key) {
-    _setSectionResult('ai-settings-result', 'Please paste your API key first.', false);
-    return;
-  }
-
-  saveBtn.disabled = true;
-  saveBtn.textContent = 'Saving...';
-
+  const buttons = ['btn-save-ai', 'btn-test-ai'].map(id => document.getElementById(id));
+  buttons.forEach(b => { if (b) b.disabled = true; });
   try {
-    const r = await fetch('/api/settings/ai', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ api_key: key }),
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      throw new Error(_extractApiErrorDetail(d.detail, 'Save failed.'));
-    }
-
-    document.getElementById('ai-key-current').textContent = `Current key: ${d.api_key_preview || 'configured'}`;
-    keyInput.value = '';
-    keyInput.type = 'password';
-    _setSectionResult('ai-settings-result', '✓ AI settings saved.', true);
-    _setAILocked(true);
+    await _putAISettings();
+    _setSectionResult('ai-settings-result', '\u2713 AI settings saved.', true);
   } catch (e) {
-    _setSectionResult('ai-settings-result', `✗ ${e.message || 'Save failed.'}`, false);
+    _setSectionResult('ai-settings-result', `\u2717 ${e.message || 'Save failed.'}`, false);
   } finally {
-    saveBtn.disabled = false;
-    saveBtn.textContent = 'Save AI Settings';
+    buttons.forEach(b => { if (b) b.disabled = false; });
+  }
+}
+
+async function testAISettings() {
+  const buttons = ['btn-save-ai', 'btn-test-ai'].map(id => document.getElementById(id));
+  buttons.forEach(b => { if (b) b.disabled = true; });
+  _setSectionResult('ai-settings-result', 'Saving and testing\u2026', true);
+  try {
+    await _putAISettings();
+    const r = await fetch('/api/settings/ai/test', { method: 'POST' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(_extractApiErrorDetail(d.detail, 'Test failed.'));
+    _setSectionResult('ai-settings-result', `${d.ok ? '\u2713' : '\u2717'} Saved. ${d.detail}`, !!d.ok);
+  } catch (e) {
+    _setSectionResult('ai-settings-result', `\u2717 ${e.message || 'Test failed.'}`, false);
+  } finally {
+    buttons.forEach(b => { if (b) b.disabled = false; });
+  }
+}
+
+async function removeAIKey() {
+  if (!confirm('Remove the saved AI key? The AI Coach stops working until you save a new one.')) return;
+  try {
+    const r = await fetch('/api/settings/ai/key', { method: 'DELETE' });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(_extractApiErrorDetail(d.detail, 'Could not remove the key.'));
+    _fillAISettingsForm(d);
+    _setAIChatConfiguredState(false);
+    _setSectionResult('ai-settings-result', '\u2713 Key removed.', true);
+  } catch (e) {
+    _setSectionResult('ai-settings-result', `\u2717 ${e.message || 'Could not remove the key.'}`, false);
   }
 }
 
@@ -5354,8 +5389,8 @@ async function _mvtSearch(q) {
   }
   try {
     const r = await fetch(`/api/movements/search?q=${encodeURIComponent(q)}`);
-    if (reqId !== mvtSearchReqId) return;
     const d = await r.json();
+    if (reqId !== mvtSearchReqId) return;
     const rawItems = Array.isArray(d.items) ? d.items : [];
     const fallbackTitles = Array.isArray(d.results) ? d.results : [];
     const normalized = rawItems.length
@@ -5385,6 +5420,8 @@ function _mvtRenderDropdown(items) {
 }
 
 function _mvtSelectMovement(selection) {
+  mvtSearchReqId += 1;
+  clearTimeout(mvtSearchTimer);
   mvtSelectedMovementId = selection.exercise_id || null;
   mvtSelectedMovementTitle = selection.title || null;
   document.getElementById('mvt-search-input').value = selection.title || '';
@@ -5392,7 +5429,20 @@ function _mvtSelectMovement(selection) {
   _mvtLoadTrend();
 }
 
+function _mvtSetControls(metric, window) {
+  mvtMetric = metric;
+  mvtWindow = window;
+  for (const [key, value] of [['metric', metric], ['window', window]]) {
+    document.querySelectorAll(`#mvt-${key}-selector button`).forEach(button => {
+      const active = button.dataset[key] === value;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+}
+
 function _mvtClear() {
+  mvtTrendReqId += 1;
   mvtSelectedMovementId = null;
   mvtSelectedMovementTitle = null;
   mvtLastData = null;
@@ -5407,10 +5457,13 @@ function _mvtClear() {
 
 async function _mvtLoadTrend() {
   if (!mvtSelectedMovementId && !mvtSelectedMovementTitle) return;
+  const reqId = ++mvtTrendReqId;
+  const metric = mvtMetric;
+  mvtLastData = null;
   _destroyMvtChart();
   _mvtSetState('loading');
 
-  const usingVolume = mvtMetric === 'volume';
+  const usingVolume = metric === 'volume';
   const endpoint = usingVolume ? '/api/movements/volume-trend' : '/api/movements/session-trend';
   const params = new URLSearchParams({ window: mvtWindow });
   if (mvtSelectedMovementId) params.set('exercise_id', mvtSelectedMovementId);
@@ -5424,6 +5477,7 @@ async function _mvtLoadTrend() {
       throw new Error(d.detail || r.statusText);
     }
     const rows = await r.json();
+    if (reqId !== mvtTrendReqId) return;
     const normalized = rows.map(row => {
       if (usingVolume) {
         return {
@@ -5433,25 +5487,26 @@ async function _mvtLoadTrend() {
       }
       return {
         date: row.session_date,
-        value: row[mvtMetric],
+        value: row[metric],
       };
     }).sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
-    if (!normalized.length) {
+    if (!normalized.some(point => Number.isFinite(point.value))) {
       mvtLastData = null;
       _mvtSetState('placeholder');
-      document.getElementById('mvt-placeholder').textContent = 'No trend data found for this movement and window';
+      document.getElementById('mvt-placeholder').textContent = `No ${_mvtMetricLabel(metric)} data for this movement and window`;
       return;
     }
 
     mvtLastData = {
-      metric: mvtMetric,
-      label: _mvtMetricLabel(mvtMetric),
+      metric,
+      label: _mvtMetricLabel(metric),
       points: normalized,
     };
-    _mvtRenderChart(mvtLastData);
     _mvtSetState('chart');
+    _mvtRenderChart(mvtLastData);
   } catch (err) {
+    if (reqId !== mvtTrendReqId) return;
     mvtLastData = null;
     _mvtSetState('placeholder');
     document.getElementById('mvt-placeholder').textContent = `Could not load trend: ${err.message}`;
@@ -5554,6 +5609,7 @@ function _mvtInitHandlers() {
   const input = document.getElementById('mvt-search-input');
   if (!input || mvtHandlersBound) return;
   mvtHandlersBound = true;
+  _mvtSetControls(mvtMetric, mvtWindow);
 
   input.addEventListener('input', () => {
     clearTimeout(mvtSearchTimer);
@@ -5582,10 +5638,7 @@ function _mvtInitHandlers() {
     if (!btn) return;
     const next = String(btn.dataset.metric || '').toLowerCase();
     if (!next || next === mvtMetric) return;
-    mvtMetric = next;
-    document.querySelectorAll('#mvt-metric-selector button').forEach(b =>
-      b.classList.toggle('active', b.dataset.metric === mvtMetric)
-    );
+    _mvtSetControls(next, mvtWindow);
     if (mvtSelectedMovementId || mvtSelectedMovementTitle) _mvtLoadTrend();
   });
 
@@ -5594,10 +5647,7 @@ function _mvtInitHandlers() {
     if (!btn) return;
     const next = String(btn.dataset.window || '').toLowerCase();
     if (!next || next === mvtWindow) return;
-    mvtWindow = next;
-    document.querySelectorAll('#mvt-window-selector button').forEach(b =>
-      b.classList.toggle('active', b.dataset.window === mvtWindow)
-    );
+    _mvtSetControls(mvtMetric, next);
     if (mvtSelectedMovementId || mvtSelectedMovementTitle) _mvtLoadTrend();
   });
 }
@@ -8002,7 +8052,23 @@ function _exmBuildBarChart(canvasId, points, color, yLabel) {
   });
 }
 
+function _exmTrendTag(trend, metric) {
+  const summary = exerciseTrendSummary(trend, metric);
+  return summary ? `<span class="exm-trend-tag" title="${escHtml(summary.title)}">${escHtml(summary.text)}</span>` : '';
+}
+
+let exmDetailReqId = 0;
+let exmBrowseMovement = null;
+
 async function loadExerciseDetail(exerciseId, windowDays = 0) {
+  const reqId = ++exmDetailReqId;
+  const opening = !_exmCurrentExerciseId;
+  if (opening) {
+    exmBrowseMovement = {
+      exercise_id: mvtSelectedMovementId, title: mvtSelectedMovementTitle, metric: mvtMetric, window: mvtWindow,
+    };
+    _mvtSetControls('e1rm', '6m');
+  }
   _exmCurrentExerciseId = exerciseId;
   _exmDestroyCharts();
 
@@ -8014,8 +8080,13 @@ async function loadExerciseDetail(exerciseId, windowDays = 0) {
   if (header)  header.style.display  = 'none';
   detail.style.display = 'block';
 
+  const trendHome = document.getElementById('movement-trend-home');
+  const trendCard = document.getElementById('movement-trend-card');
+  trendHome.hidden = true;
+  trendHome.append(trendCard);
   const content = document.getElementById('exm-detail-content');
   content.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);"><span class="spinner"></span> Loading\u2026</div>';
+  if (opening) detail.scrollIntoView({block: 'start'});
 
   let data;
   try {
@@ -8028,9 +8099,11 @@ async function loadExerciseDetail(exerciseId, windowDays = 0) {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
   } catch (e) {
+    if (reqId !== exmDetailReqId) return;
     content.innerHTML = `<div style="padding:20px;color:var(--danger);">Failed to load: ${e.message}</div>`;
     return;
   }
+  if (reqId !== exmDetailReqId) return;
 
   const pr     = data.personal_records || {};
   const top3   = data.top_3_best_sets  || [];
@@ -8060,7 +8133,12 @@ async function loadExerciseDetail(exerciseId, windowDays = 0) {
       <div class="exm-detail-title">${data.title || exerciseId}</div>
       <div class="exm-detail-last">${_exmDaysLabel(data.last_trained_days_ago)}</div>
     </div>
+    <div class="exm-trends">
+      ${_exmTrendTag(data.load_trend, 'Load')}
+      ${_exmTrendTag(data.e1rm_trend, 'e1RM')}
+    </div>
     <div class="exm-detail-sesscount">Total Sessions: ${data.total_sessions ?? '\u2014'}</div>
+    <div id="exm-movement-trend"></div>
 
     <div class="exm-stats-row">
       <div class="exm-top-sets-section">
@@ -8107,6 +8185,10 @@ async function loadExerciseDetail(exerciseId, windowDays = 0) {
     </div>
   `;
 
+  document.getElementById('mvt-search-wrap').hidden = true;
+  document.getElementById('exm-movement-trend').append(trendCard);
+  _mvtSelectMovement({exercise_id: data.exercise_id || exerciseId, title: data.title || exerciseId});
+
   const c = themeColors();
   _exmBuildLineChart('exm-chart-maxweight', charts.max_weight_over_time || [], c.accent,    'Max Weight (lbs)');
   _exmBuildLineChart('exm-chart-avgvol',    charts.avg_volume_per_set   || [], c.posterior, 'Avg Vol/Set (lbs)');
@@ -8119,8 +8201,17 @@ function _exmWindowClick(days) {
 
 document.getElementById('exm-back-btn')?.classList.add('exm-back-btn');
 document.getElementById('exm-back-btn')?.addEventListener('click', () => {
+  exmDetailReqId += 1;
   _exmDestroyCharts();
   _exmCurrentExerciseId = null;
+  const trendHome = document.getElementById('movement-trend-home');
+  trendHome.append(document.getElementById('movement-trend-card'));
+  trendHome.hidden = false;
+  document.getElementById('mvt-search-wrap').hidden = false;
+  if (exmBrowseMovement) _mvtSetControls(exmBrowseMovement.metric, exmBrowseMovement.window);
+  if (exmBrowseMovement?.exercise_id || exmBrowseMovement?.title) _mvtSelectMovement(exmBrowseMovement);
+  else _mvtClear();
+  exmBrowseMovement = null;
   document.getElementById('exm-detail').style.display  = 'none';
   const listEl = document.getElementById('exm-list');
   const header = document.querySelector('.exm-header');

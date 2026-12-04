@@ -12,7 +12,7 @@ mode='success'
 main._get_ai_api_key=lambda db: None if mode=='unavailable' else 'mock-only'
 
 
-def stream(model, api_key, messages, on_finish=None):
+def stream(model, api_key, messages, on_finish=None, endpoint=None):
     global calls
     calls+=1
     report=json.loads(messages[0]['content'].split('FROZEN TRAINING REPORT:\n')[1])

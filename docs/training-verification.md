@@ -1889,6 +1889,113 @@ with the original session evidence and saved plan intact. The mesocycle JS check
 that a stale preview leaves the draft untouched. The existing stabilization check also
 passed. The Docker preview used a separate localhost port and disposable data.
 
+## Planned rep ranges release evidence (2026-11-29, local; #203)
+
+- Python passed in isolated containers with in-memory temporary storage. 323
+  host tests and 544 Rackbook tests passed, including range validation,
+  coach proposal persistence, and the one-session progression evidence gate.
+- All 44 requested JavaScript checks passed. The Log day preview groups ranged
+  and fixed sets separately, and the workout payload tests preserve the range
+  with the prescription and the performed reps with the actual set.
+- Mocked Edge browser coverage used 320, 390 and 1280 px widths. It checked
+  Builder validation, Log reload, upper-bound load and planned
+  stress, actual reps after completion, and the saved session review.
+- After removing the per-set copy buttons, a focused Edge check confirmed that
+  `+ Set` duplicates the preceding range, RPE and fixed load, leaves the new
+  TS box clear, and allows independent edits at all three widths.
+- Docker built and started with isolated temporary databases and networking
+  disabled. Both schemas initialized and host, Log and plan routes returned 200.
+- Pre-existing browser failure. The broad training script expects the old
+  `Plans` sidebar label. The baseline menu already displays `Microcycles`.
+  The focused range check completes independently.
+- Physical-device and deployed-data checks are pending. No real Hevy account,
+  production database or live AI provider was used.
+
+## Exercise Metrics e1RM trend release evidence (2026-11-29, local; #190)
+
+- All 324 host tests, 544 Rackbook tests and 47 JavaScript checks passed.
+  The host regression matches the detail API to the coach when local logged
+  sets disagree with the Hevy imports and when the chart range changes.
+- The Docker build started on the existing localhost port 8135. The preview
+  restored the disposable databases and kept the rep-range demo plan.
+- Edge verified all four tag states, the fixed trend comparison after a chart
+  range change, fit at 320, 390 and 1280 px, and contrast in light and dark.
+  Physical-device and deployed-data checks remain pending.
+
+## Exercise Metrics working-load trend follow-up (2026-11-29, local)
+
+- Passed 325 host tests, 544 Rackbook tests and 47 JavaScript checks. The
+  detail API regression covers four sessions with low or missing RPE, both
+  period boundaries, sparse counts and the preference for exact local sets.
+- Docker built and started with separate disposable databases. The local
+  preview on port 8135 replaced its predecessor and retained the demo
+  snapshot. Mocked Edge checks at 320, 390 and 1280 px verified the fictional
+  four-session curl's +20.0% load trend, chart-range independence, sparse
+  counts and a supported e1RM badge alongside Load.
+- Physical-device and deployed-data checks remain pending.
+
+## Exercise Metrics session trend follow-up (2026-11-29, local)
+
+- Passed 325 host tests, 544 Rackbook tests and 47 JavaScript checks. The
+  detail API regression covers four unevenly spaced sessions, including a
+  session older than 56 days, and matches the e1RM comparison to the chart.
+- Docker built and initialized both schemas in disposable storage. Edge at
+  320, 390 and 1280 px checked a mock belted deadlift with one recent session
+  and three earlier ones under the old cutoff. Both badges showed a trend
+  with no RPE. Chart range changes left both badges fixed and a two-session
+  exercise showed an explicit shortfall on each badge.
+- Physical-device and deployed-history checks remain pending.
+
+## Exercise detail and builder trends (2026-11-29, local, #212)
+
+- All 325 host Python tests, 544 Rackbook Python tests and 47 JavaScript
+  checks passed.
+- The trend API regression compares builder and detail summaries from the same
+  imported and exact local sets. It covers duplicate IDs, case-insensitive
+  lookup, and a movement without history.
+- Docker built and started the mocked preview on `127.0.0.1:8135` with
+  disposable databases. The API smoke check returned four sessions for the
+  seeded squat and zero for an untrained movement.
+- Mocked Edge at 390 and 1440 px verified the automatically selected e1RM
+  chart, metric and window controls, standalone selection restoration, and a
+  second exercise's chart. In the builder it verified both summaries below the
+  name, sparse history counts, and day switching.
+- The existing rep-range and builder replacement browser checks passed.
+- Physical-device and deployed-history checks remain pending.
+
+## Exercise trend 90-day cutoff (2026-11-29, local)
+
+- Passed 326 host tests, 544 Rackbook tests and 47 JavaScript checks. The API
+  includes the 90-day boundary, excludes the 91-day session and returns zero
+  qualifying sessions for a movement last trained 139 weeks earlier.
+- Docker built and started the disposable preview. Edge at 320, 390 and
+  1280 px checked both badges on stale and current movements, the four old
+  points in the All chart data and the shared builder label.
+- Physical-device and deployed-history checks remain pending.
+
+## Program Builder weight settings and set entry (#217)
+
+- Docker built and started a disposable mocked preview at 127.0.0.1:8135.
+- Mocked Edge at 390 and 1280 px verified seven additional copies, a single
+  preserved TS, stable set control position, explicit source selection and
+  clearing, persistence in the builder and Log, TM and LSe1RM overrides, and
+  manual entry when the selected source has no usable estimate.
+- The existing builder replacement, day preview and reference-recency browser
+  checks passed. The three host JavaScript checks and all 41 Rackbook JavaScript
+  checks passed. Physical-device and real Hevy history checks remain pending.
+- The isolated Docker Python suites passed all 326 host and 544 Rackbook tests.
+
+## Coach microcycle volume and top-set history (#210)
+
+- Host suite passed all 356 tests and the Rackbook suite all 544 tests, including 29 new
+  `tests/test_coaching_microcycles.py` checks (grouping by plan and by calendar week,
+  planned versus logged sets, skipped and pending days, top-set ties, unloaded and weighted
+  lifts, trend agreement with the Exercises tab, context trimming) and one daily-evidence check.
+- The three host JavaScript checks and all 41 Rackbook JavaScript checks passed.
+- Backend evidence only: no served page, asset or schema changed. Docker build/startup and
+  mocked browser checks were not run for this change. A real weekly coaching call against
+  deployed data remains pending.
+
 ## Finish comparison and next-day load release evidence (2026-11-29, local, #208)
 
 - 323 host tests, 543 Rackbook tests, and all 47 JavaScript checks passed.

@@ -12,8 +12,25 @@ from . import rpe_assignments
 from .rpe_assignments import Assignment
 
 
-class PlannedSet(BaseModel):
+class RepTarget(BaseModel):
     reps: int = Field(ge=1, le=100)
+    reps_max: int | None = Field(default=None, ge=2, le=100, exclude_if=lambda value: value is None)
+
+    @field_validator('reps_max', mode='before')
+    @classmethod
+    def numeric_max(cls, value):
+        if isinstance(value, bool):
+            raise ValueError('Maximum reps must be a number')
+        return value
+
+    @model_validator(mode='after')
+    def ordered_reps(self):
+        if self.reps_max is not None and self.reps_max <= self.reps:
+            raise ValueError('Maximum reps must be higher than minimum reps')
+        return self
+
+
+class PlannedSet(RepTarget):
     rpe: float | None = Field(default=None, ge=4, le=10)
     weight_kg: float | None = Field(default=None, ge=0, le=2000)
     type: Literal['normal', 'failure', 'dropset'] = 'normal'
@@ -27,7 +44,18 @@ class PlannedSet(BaseModel):
         return value
 
 
-class PlannedMovement(BaseModel):
+class E1rmSource(BaseModel):
+    exercise_template_id: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=200)
+
+
+class PlannedWeightSettings(BaseModel):
+    weight_basis: Literal['e1rm', 'tm', 'manual'] | None = Field(default=None, exclude_if=lambda value: value is None)
+    ls_e1rm: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+    e1rm_source: E1rmSource | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class PlannedMovement(PlannedWeightSettings):
     exercise_template_id: str = Field(min_length=1, max_length=200)
     title: str = Field(min_length=1, max_length=200)
     notes: str = Field(default='', max_length=2000)
@@ -37,6 +65,8 @@ class PlannedMovement(BaseModel):
     def one_ts(self):
         if sum(s.ts for s in self.sets) > 1:
             raise ValueError('Only one TS per movement')
+        if self.e1rm_source and self.e1rm_source.exercise_template_id == self.exercise_template_id:
+            raise ValueError('Select the movement default to use its own e1RM')
         return self
 
 

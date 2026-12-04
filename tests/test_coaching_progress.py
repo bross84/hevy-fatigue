@@ -252,12 +252,12 @@ class ReportIntegrationTests(TestCase):
         self.env.stop()
         self.temp.cleanup()
 
-    def imported(self, identity, days_ago, kg):
+    def imported(self, identity, days_ago, kg, rpe=8):
         day = DAY - timedelta(days=days_ago)
         self.db.add(WorkoutSession(hevy_workout_id=identity, workout_date=day, workout_title='Strength',
-                                   start_time=datetime(day.year, day.month, day.day, 17)))
+                                   start_time=datetime(day.year, day.month, day.day, 17), verification_status='verified'))
         self.db.add(WorkoutLog(workout_id=identity, date=day, exercise_id='sq', exercise_title='Squat', set_number=1,
-                               weight_lbs=kg * 2.20462262185, reps=5, rpe=8))
+                               weight_lbs=kg * 2.20462262185, reps=5, rpe=rpe))
 
     def seed(self, before, after):
         for days_ago in EARLIER:
@@ -284,6 +284,86 @@ class ReportIntegrationTests(TestCase):
         report = coaching.build_report(self.db, today=DAY)
         self.assertEqual('progressing', report['exercises'][0]['progress']['status'])
         self.assertEqual([], report['progress_summary']['attention'])
+
+    def test_exercise_metrics_load_prefers_exact_sets_and_e1rm_matches_chart(self):
+        from main import ExerciseTrendRequest, get_exercise_metrics, get_exercise_trends
+
+        self.seed(100, 110)
+        with logger.get_db() as conn:
+            for days_ago in RECENT:
+                day = DAY - timedelta(days=days_ago)
+                conn.execute(
+                    'INSERT INTO logged_sets (hevy_workout_id, workout_start, exercise_template_id, exercise_title, '
+                    'set_number, set_type, weight_kg, reps, rpe, is_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    (f'r{days_ago}', f'{day}T17:00:00Z', 'sq', 'Squat', 1, 'normal', 90, 5, 8, False))
+        snapshot = self.path.read_bytes()
+        expected = coaching.build_report(self.db, today=DAY)['exercises'][0]['progress']
+        self.assertEqual('declining', expected['status'])
+        with patch('main.local_today', return_value=DAY):
+            for window in (0, 30):
+                detail = get_exercise_metrics(exercise_id='SQ', window_days=window, db=self.db)
+                self.assertEqual('progressing', detail['e1rm_trend']['status'])
+                self.assertEqual('declining', detail['load_trend']['status'])
+                self.assertAlmostEqual((90 - 95) / 95 * 100, detail['load_trend']['change_pct'])
+            request = ExerciseTrendRequest(exercise_ids=['SQ', 'untrained', 'SQ'])
+            trends = get_exercise_trends(request, db=self.db)
+            self.assertEqual({'SQ', 'untrained'}, set(trends))
+            for metric in ('load_trend', 'e1rm_trend'):
+                self.assertEqual(detail[metric], trends['SQ'][metric])
+                self.assertEqual('insufficient_evidence', trends['untrained'][metric]['status'])
+                self.assertEqual(0, trends['untrained'][metric]['eligible_sessions'])
+        self.assertEqual(snapshot, self.path.read_bytes())
+
+    def test_exercise_metrics_trends_four_loads_without_qualifying_rpe(self):
+        from main import get_exercise_metrics, movements_session_trend
+
+        for identity, days_ago, kg, rpe in (
+            ('at-cutoff', 90, 15, None), ('earlier', 49, 25, 6),
+            ('recent', 31, 22, None), ('latest', 2, 26, 5),
+            ('past-cutoff', 91, 50, None), ('future', -1, 50, None),
+            ('no-load', 7, 0, None),
+        ):
+            self.imported(identity, days_ago, kg, rpe)
+        self.db.commit()
+        with patch('main.local_today', return_value=DAY):
+            detail = get_exercise_metrics(exercise_id='SQ', db=self.db)
+            load = detail['load_trend']
+            self.assertEqual(4, load['eligible_sessions'])
+            self.assertEqual('progressing', load['status'])
+            self.assertAlmostEqual(20, load['change_pct'])
+            chart = movements_session_trend(exercise_id='SQ', window='all', db=self.db)
+            estimates = [point['e1rm'] for point in chart if point['session_date'] <= str(DAY) and point['e1rm']][-4:]
+            e1rm = detail['e1rm_trend']
+            self.assertEqual(4, e1rm['eligible_sessions'])
+            self.assertEqual('progressing', e1rm['status'])
+            self.assertAlmostEqual((sum(estimates[2:]) / sum(estimates[:2]) - 1) * 100, e1rm['change_pct'])
+
+            self.db.query(WorkoutLog).filter_by(workout_id='recent').delete()
+            self.db.commit()
+            sparse = get_exercise_metrics(exercise_id='SQ', db=self.db)
+            for metric in ('load_trend', 'e1rm_trend'):
+                self.assertEqual(3, sparse[metric]['eligible_sessions'])
+                self.assertEqual('insufficient_evidence', sparse[metric]['status'])
+                self.assertIsNone(sparse[metric]['change_pct'])
+                self.assertEqual(90, sparse[metric]['lookback_days'])
+
+    def test_stale_exercise_has_no_current_trend_but_keeps_chart_history(self):
+        from main import ExerciseTrendRequest, get_exercise_metrics, get_exercise_trends
+
+        for offset, days_ago in enumerate((973, 987, 1001, 1015)):
+            self.imported(f'stale-{offset}', days_ago, 40 - offset * 5, None)
+        self.db.commit()
+
+        with patch('main.local_today', return_value=DAY):
+            detail = get_exercise_metrics(exercise_id='SQ', db=self.db)
+            builder = get_exercise_trends(ExerciseTrendRequest(exercise_ids=['sq']), db=self.db)['sq']
+
+        self.assertEqual(4, len(detail['charts']['max_weight_over_time']))
+        for metric in ('load_trend', 'e1rm_trend'):
+            self.assertEqual(detail[metric], builder[metric])
+            self.assertEqual(0, detail[metric]['eligible_sessions'])
+            self.assertEqual('insufficient_evidence', detail[metric]['status'])
+            self.assertIsNone(detail[metric]['change_pct'])
 
     def test_brief_frames_progress_as_context_not_a_recommendation(self):
         brief = ' '.join(coaching.BRIEF.split())

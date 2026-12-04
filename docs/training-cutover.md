@@ -993,6 +993,65 @@ On Log, use **Preview day** to swap a movement before **Load selected workout**.
 restores the original, the loaded draft shows the replacement with automatic weights, and reopening
 the saved microcycle still shows the original prescription. Use the disposable preview for the test.
 
+## Planned rep ranges release checks (2026-11-29, pending; #203)
+
+After deploying a reviewed image, create a plan with fixed and ranged sets on
+the phone. Add a set after a ranged set, verify it inherits the range, then
+save and reopen the microcycle. Confirm Log shows both bounds with an empty
+actual reps field. With a strength reference and matching RPE-chart cell,
+compare the automatic suggestion to the upper
+bound. Enter actual reps and effort and confirm both appear alongside the
+original range in the saved session review. Preview range proposals in the
+weekly call and AI Coach before accepting any plan changes.
+
+The release adds optional fields to JSON documents and needs no table migration.
+Keep the usual backups and export unfinished drafts before a rollback. An older
+image loads ranged sets at the lower bound and may drop maxima when saving plan
+edits. Finish or export ranged drafts with the range-aware build before rolling
+back and defer editing affected microcycles until it is restored.
+
+## Exercise Metrics session trend release checks (2026-11-29, pending; #190)
+
+Open a movement with four sessions spaced unevenly, including missing or low
+RPE. Check Load against the heaviest working
+loads and e1RM against the verified session estimates in Movement Trends. Each
+badge compares the latest two values with the two before them. Check that a
+movement with fewer eligible sessions shows its count and that switching chart
+ranges leaves both badges fixed. There is no migration or backfill.
+
+Check an exercise with four historical sessions and none in the last 90 days.
+Exercises and the builder should show a zero-session shortfall while the All
+chart still shows the old workouts. A session exactly 90 days old qualifies.
+
+## Exercise detail and builder trend release checks (2026-11-29, pending, #212)
+
+On the reviewed deployment, open two different exercises from the Exercises
+list. Verify that Movement Trend opens directly at e1RM and that the metric
+and window controls apply to the exercise on screen. In the program builder,
+compare a movement's Load and e1RM summaries with its Exercises detail, then
+switch to a day with a newly added movement and check the eligible-session
+counts. Include the phone layout. The previous image can read the same plans
+and drafts without a data migration.
+
+## Program Builder weight settings and set entry release checks (#217)
+
+On the phone, add seven copies of one set using Additional sets, then add one
+set at a time with + Set. Verify the controls stay above the rows and a copied
+TS remains unchecked. Save and reopen a movement with an explicitly selected
+e1RM source, TM and LSe1RM off. In Log, verify the source and date, the trained
+movement's own Previous sets, and manual starting weight when the source is
+unavailable. Clear the source in the builder and load a fresh draft to verify
+the movement uses its own references. An earlier image can read the same plan
+JSON, but saving a plan there drops the new optional settings.
+
+## Coach microcycle evidence (#210)
+
+Evidence-only change: no table, column, route or asset changed, and no logging data is read
+beyond the completions and plans the coach report already read. Existing frozen conversations
+are unchanged; new reports carry `microcycle_summary` and per-exercise `microcycles`. After
+cutover, open one new weekly or daily coach conversation and confirm its evidence has both.
+Rollback is reverting the code; nothing needs undoing in either database.
+
 ## Finish comparison and next-day load release checks (2026-11-29, #208)
 
 After an authorized update, reload Log and Recent. In a disposable workout on a

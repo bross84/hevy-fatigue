@@ -5,10 +5,10 @@
   <script src="/training/static/exercise-create.js?v=3"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
   <script src="/training/static/save-recovery.js?v=3"></script>
-  <script src="/training/static/draft-transfer.js?v=1"></script>
-  <script src="/training/static/session-review.js?v=3"></script>
+  <script src="/training/static/draft-transfer.js?v=3"></script>
+  <script src="/training/static/session-review.js?v=4"></script>
   <script src="/training/static/joint-hold.js?v=1"></script>
-  <script src="/training/static/session-advice.js?v=2"></script>
+  <script src="/training/static/session-advice.js?v=3"></script>
   <script src="/training/static/session-motivation.js?v=4"></script>
   <script src="/training/static/plan-proposal.js?v=5"></script>
   <script src="/training/static/plan-change.js?v=1"></script>
@@ -351,7 +351,7 @@
     .workout-log.typing main { padding-bottom: 60vh; }
     .workout-log.keypad-open main { padding-bottom: calc(var(--keypad-height, 250px) + 32px); }
   </style>
-  <link rel="stylesheet" href="/training/static/logger-layout.css?v=20" />
+  <link rel="stylesheet" href="/training/static/logger-layout.css?v=21" />
 </head>
 <body class="workout-log">
 <button id="loggerNavScrim" type="button" aria-label="Close navigation" hidden></button>
@@ -667,9 +667,10 @@
     const sets = [], preview_sets = [];
     for (const ex of draft.exercises.filter((e) => e.template_id === templateId)) {
       for (const s of ex.sets) {
-        const kg = num(s.kg), reps = Number(s.reps), logged = s.done ? (s.arpe ?? s.rpe) : s.rpe;
+        const kg = num(s.kg), repText = s.done ? s.reps : (s.tRepsMax ?? s.reps);
+        const reps = Number(repText), logged = s.done ? (s.arpe ?? s.rpe) : s.rpe;
         const entry = { type: s.type, weight_kg: Number.isFinite(kg) && kg >= 0 ? kg : null,
-          reps: String(s.reps).trim() && Number.isInteger(reps) && reps >= 0 ? reps : null,
+          reps: String(repText).trim() && Number.isInteger(reps) && reps >= 0 ? reps : null,
           rpe: logged ? Number(logged) : null };
         preview_sets.push(entry);
         if (s.done) sets.push(entry);
@@ -912,13 +913,19 @@
       ex.staleTsConfirmation !== tsConfirmationKey(ex);
   }
   function historyReference(ex) {
-    const st = ex.ref.state;
+    const st = ex.weightSettings?.e1rm_source ? ex.sourceState : ex.ref.state;
     return st?.found && recentReference(st.workout_start_time) ? st : null;
   }
   function referenceNotice(ex) {
     const box = el("div", "reference-notice");
     if (ex.ref.autoWeights === false) return box;
-    if (staleTsPending(ex)) {
+    const selectedSource = ex.weightSettings?.e1rm_source;
+    if (selectedSource) {
+      const history = historyReference(ex);
+      const status = history ? fmtShortDate(history.workout_start_time) : ex.sourceState ?
+        "No usable e1RM from the last 90 days. Enter a starting weight." : "Loading e1RM…";
+      box.append(el("p", "muted", "Selected e1RM source: " + selectedSource.title + " · " + status));
+    } else if (staleTsPending(ex)) {
       const ts = ex.ref.ts;
       box.append(el("p", "muted", "Pinned TS: " + Math.round(ts.e1rm_lb) + " lb e1RM · " +
         (Number.isFinite(Date.parse(ts.set_at)) ? new Date(ts.set_at).toLocaleDateString(undefined, {year:"numeric",month:"short",day:"numeric"}) : "date unavailable") +
@@ -974,6 +981,7 @@
       const e1 = setE1rm(s);
       if (e1) return e1;
     }
+    if (ex.weightSettings?.e1rm_source) return null;
     const ts = ex.ref.ts;
     return ts && ts.found && !staleTsPending(ex) ? ts.e1rm_lb : null;
   }
@@ -982,9 +990,11 @@
   function currentE1rm(ex) {
     const anchor = anchorE1rm(ex);
     if (anchor) return { value: anchor, best: null };
-    if (staleTsPending(ex)) return null;
-    const best = bestSetToday(ex);
-    if (best) return { value: best.e1, best };
+    if (!ex.weightSettings?.e1rm_source) {
+      if (staleTsPending(ex)) return null;
+      const best = bestSetToday(ex);
+      if (best) return { value: best.e1, best };
+    }
     const st = historyReference(ex);
     return st && st.found ? { value: st.e1rm_lb, best: null } : null;
   }
@@ -1014,7 +1024,7 @@
   // best set of the last session, so a movement keeps its weights while you have no TS yet.
   function tmValue(ex) {
     const ts = ex.ref.ts, st = historyReference(ex);
-    if (ts && ts.found) return staleTsPending(ex) ? null : ts.e1rm_lb * ex.ref.tmPct;
+    if (!ex.weightSettings?.e1rm_source && ts?.found) return staleTsPending(ex) ? null : ts.e1rm_lb * ex.ref.tmPct;
     return st && st.found ? st.e1rm_lb * ex.ref.tmPct : null;
   }
 
@@ -1034,7 +1044,6 @@
       const v = lastSetE1rm(ex, index);
       if (v) return v;
     }
-    const st = ex.ref.state;
     if (ex.ref.basis === "tm") return tmValue(ex);
     const cur = currentE1rm(ex);
     return cur ? cur.value : null;
@@ -1042,7 +1051,7 @@
 
   function autoWeight(ex, index) {
     const s = ex.sets[index];
-    const base = baseFor(ex, index), reps = parseInt(s.reps, 10), rpe = parseFloat(s.rpe);
+    const base = baseFor(ex, index), reps = parseInt(s.tRepsMax ?? s.reps, 10), rpe = parseFloat(s.rpe);
     if (!base || !(reps > 0) || isNaN(rpe)) return null;
     const pct = pctFor(rpe, reps);
     return pct ? plannedKg(base * pct, ex.ref) : null;
@@ -1055,7 +1064,9 @@
       if (s.done || s.manual || s.type === "warmup") return;
       const w = autoWeight(ex, i);
       if (w == null) {
-        if (ex.ref.autoWeights !== false && (staleTsPending(ex) || (ex.ref.state && !historyReference(ex) && !ex.ref.ts?.found))) {
+        const waitingForReference = ex.weightSettings?.e1rm_source ? !historyReference(ex) :
+          staleTsPending(ex) || (ex.ref.state && !historyReference(ex) && !ex.ref.ts?.found);
+        if (ex.ref.autoWeights !== false && waitingForReference) {
           s.kg = ""; delete s.autoSuggestion; showWeight(s, ex);
         }
         return;
@@ -1094,6 +1105,20 @@
 
   async function loadState(ex) {
     if (draft.frozenSave) return;
+    const source = ex.weightSettings?.e1rm_source;
+    if (source) {
+      const currentDraft = draft;
+      const read = id => api("/hevy/exercise-state/" + encodeURIComponent(id))
+        .catch(err => ({found:false,error:err.message}));
+      const [state, {found,e1rm_lb,workout_start_time,error}] = await Promise.all([
+        read(ex.template_id), read(source.exercise_template_id),
+      ]);
+      if (draft !== currentDraft || draft.frozenSave || !draft.exercises.includes(ex)) return;
+      ex.ref.state = state;
+      ex.sourceState = {found,e1rm_lb,workout_start_time,error};
+      applyAuto(ex); saveDraft(); refreshCard(ex);
+      return;
+    }
     await loadTs(ex);
     if (draft.frozenSave) return;
     try {
@@ -1116,6 +1141,13 @@
     refTimers[id] = setTimeout(async () => {
       const body = { basis: ex.ref.basis, auto_weights: ex.ref.autoWeights !== false, ls: ex.ref.ls, tm_pct: ex.ref.tmPct, step_kg: ex.ref.stepKg, step_lb: ex.ref.stepLb, bar_kg: ex.ref.barKg, chain_kg: ex.ref.chainKg, rest_sec: ex.ref.restSec, weight_unit: ex.ref.weightUnit ?? null };
       const pending = (refSaveQueues.get(id) || Promise.resolve()).catch(()=>{}).then(async () => {
+        // A planned override belongs to this workout, even when another preference is saved.
+        const defaults = refFromServer(id);
+        if (ex.weightSettings?.weight_basis) {
+          body.basis = defaults.basis;
+          body.auto_weights = defaults.autoWeights;
+        }
+        if (ex.weightSettings?.ls_e1rm != null) body.ls = defaults.ls;
         refs[id] = await api("/exercise-refs/" + encodeURIComponent(id), {
           method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
         });
@@ -1234,19 +1266,22 @@
     actions.append(open); box.append(actions);
   }
 
+  function repTargetText(reps, max) {
+    return max == null ? String(reps ?? "") : reps + "–" + max;
+  }
   // A movement's planned sets in short form, e.g. "1x3@8 TS, 2x5@7": consecutive sets with the same reps
   // and top-set mark form one group; the RPE shows once when equal, else one per set.
   function plannedSetsText(sets) {
     const groups = [];
     for (const s of sets || []) {
       const cur = groups[groups.length - 1], prev = cur && cur[cur.length - 1];
-      if (prev && prev.reps === s.reps && !!prev.ts === !!s.ts) cur.push(s); else groups.push([s]);
+      if (prev && prev.reps === s.reps && (prev.reps_max ?? null) === (s.reps_max ?? null) && !!prev.ts === !!s.ts) cur.push(s); else groups.push([s]);
     }
     return groups.map((g) => {
       const rpes = g.map((s) => s.rpe);
       const rpe = rpes.every((r) => r == null) ? ""
         : "@" + (rpes.every((r) => r === rpes[0]) ? rpes[0] : rpes.map((r) => (r == null ? "?" : r)).join(","));
-      return g.length + "x" + g[0].reps + rpe + (g[0].ts ? " TS" : "");
+      return g.length + "x" + repTargetText(g[0].reps, g[0].reps_max) + rpe + (g[0].ts ? " TS" : "");
     }).join(", ");
   }
 
@@ -1430,11 +1465,24 @@
       title: session.name, startedAt: new Date().toISOString(),
       planned_session: { mesocycle_id: plan.id, session_id: session.id },
       planLabel: plan.name + " · " + session.name,
-      exercises: session.exercises.map(ex => ({ id: uid(), template_id: ex.exercise_template_id,
-        title: ex.title, notes: ex.notes || "", ref: refFromServer(ex.exercise_template_id),
-        sets: ex.sets.map(s => ({type:s.type, ts:s.ts, kg:s.weight_kg == null ? "" : String(s.weight_kg),
-          reps:String(s.reps), rpe:s.rpe == null ? "" : String(s.rpe), done:false, manual:s.weight_kg != null}))
-      }))
+      exercises: session.exercises.map(ex => {
+        const ref = refFromServer(ex.exercise_template_id);
+        const {weight_basis, ls_e1rm, e1rm_source} = ex;
+        const weightSettings = {};
+        if (weight_basis) {
+          weightSettings.weight_basis = weight_basis;
+          ref.autoWeights = weight_basis !== "manual";
+          if (ref.autoWeights) ref.basis = weight_basis;
+        }
+        if (ls_e1rm != null) { weightSettings.ls_e1rm = ls_e1rm; ref.ls = ls_e1rm; }
+        if (e1rm_source) weightSettings.e1rm_source = e1rm_source;
+        return { id: uid(), template_id: ex.exercise_template_id,
+         title: ex.title, notes: ex.notes || "", ref,
+         ...(Object.keys(weightSettings).length ? {weightSettings} : {}),
+         sets: ex.sets.map(s => ({type:s.type, ts:s.ts, kg:s.weight_kg == null ? "" : String(s.weight_kg),
+          reps:s.reps_max == null ? String(s.reps) : "", ...(s.reps_max == null ? {} : {tReps:String(s.reps), tRepsMax:s.reps_max}),
+          rpe:s.rpe == null ? "" : String(s.rpe), done:false, manual:s.weight_kg != null})) };
+      })
     };
     SessionCapture.start(draft, 'plan', rpeTable, plan.revision);
     for (const [index, exercise] of replacements || []) {
@@ -1510,9 +1558,10 @@
     const working = ex.sets.filter(s => s.type !== "warmup");
     if (ex.trialStarted || working.some(s => s.done)) return;
     const target = working.find(s => s.ts) || working[0];
+    const plannedReps = Number(target?.tRepsMax ?? target?.reps);
     const rating = draft.soreness?.[sorenessPatterns?.[ex.title]] || ex.trialSoreness || {};
     if (!Number.isInteger(rating.level) || rating.level < 0 || rating.level > 3 || !target ||
-        !Number.isInteger(Number(target.reps)) || Number(target.reps) < 1 ||
+        !Number.isInteger(plannedReps) || plannedReps < 1 ||
         target.rpe === "" || target.rpe == null || !Number.isFinite(Number(target.rpe)) || Number(target.rpe) < 4 || Number(target.rpe) > 10 || Number(target.rpe)*2 % 1 ||
         !(Number(target.kg) > 0)) return;
     trialRecording.add(ex);
@@ -1520,7 +1569,7 @@
       const result = await api("/fatigue-trial/snapshots", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({
         session_key:workout.startedAt, workout_start:workout.startedAt, exercise_template_id:ex.template_id, exercise_order:workout.exercises.indexOf(ex),
         local_date:localTrialDate(), soreness:rating.level, pain:rating.pain === true, working_set_started:false,
-        mode:working.some(s=>s.ts)?"strength":"hypertrophy", planned_reps:Number(target.reps), planned_rpe:Number(target.rpe), planned_weight_kg:Number(target.kg)})});
+        mode:working.some(s=>s.ts)?"strength":"hypertrophy", planned_reps:plannedReps, planned_rpe:Number(target.rpe), planned_weight_kg:Number(target.kg)})});
       ex.trialId = result.id; ex.trialProspective = result.prospective; delete ex.trialRecordError;
       if (draft === workout) saveDraft();
     } catch (err) { ex.trialRecordError = err.message; }
@@ -1714,7 +1763,9 @@
       if (caption) t.append(el("span", "cap", caption));
       const choose = () => {
         ex.ref.autoWeights = !(ex.ref.autoWeights !== false && ex.ref.basis === key);
-        ex.ref.basis = key; applyAuto(ex); saveDraft(); saveRef(ex); refreshCard(ex);
+        ex.ref.basis = key; applyAuto(ex); saveDraft();
+        if (!ex.weightSettings?.weight_basis) saveRef(ex);
+        refreshCard(ex);
       };
       t.addEventListener("click", choose);
       t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); choose(); } });
@@ -1734,7 +1785,8 @@
     tmLabel.append(pct, "%");
     const tmv = tmValue(ex);
     const ts = ex.ref.ts;
-    const caption = markedTs(ex) ? "TS on save" : ts && ts.found ? "TS " + fmtShortDate(ts.set_at) : ts ? "no TS yet" : "";
+    const caption = markedTs(ex) ? "TS on save" :
+      ex.weightSettings?.e1rm_source ? "" : ts?.found ? "TS " + fmtShortDate(ts.set_at) : ts ? "no TS yet" : "";
     const tmTile = tile("tm", tmLabel, show(tmv != null ? Math.round(tmv) : null), caption);
     pct.addEventListener("input", () => {
       const v = Number(pct.value) / 100;
@@ -1749,7 +1801,11 @@
     const ls = el("button", "pill" + (active && ex.ref.ls ? " on" : ""), "LSe1RM");
     ls.type = "button"; ls.disabled = !active; ls.setAttribute("aria-pressed", String(active && ex.ref.ls));
     ls.title = active ? "Plan each set from the e1RM of the last set you ticked. Off: every set uses the e1RM or TM selected here." : "Select e1RM or TM to enable automatic weights.";
-    ls.addEventListener("click", () => { ex.ref.ls = !ex.ref.ls; applyAuto(ex); saveDraft(); saveRef(ex); refreshCard(ex); });
+    ls.addEventListener("click", () => {
+      ex.ref.ls = !ex.ref.ls; applyAuto(ex); saveDraft();
+      if (ex.weightSettings?.ls_e1rm == null) saveRef(ex);
+      refreshCard(ex);
+    });
     tiles.append(ls);
     wrap.append(tiles);
     if (!active) wrap.append(el("p", "muted", "Automatic weights off. Select e1RM or TM to enable."));
@@ -2104,6 +2160,7 @@
   // What the plan asked for on a set: the planned weight (the automatic suggestion while there is one), the planned
   // reps and the RPE target. Shown beside the boxes, so changing a box never hides the target.
   function targetText(ex, s) {
+    if (s.tRepsMax != null) return repTargetText(s.tReps, s.tRepsMax) + (s.rpe ? " @ " + s.rpe : "");
     const plannedKg = s.autoSuggestion != null ? s.autoSuggestion : s.kg;
     const weight = primaryText({ kg: String(plannedKg ?? "") }, ex);
     const reps = s.tReps ?? s.reps;
@@ -2295,7 +2352,7 @@
       }));
 
       const prevCell = el("span", "prev", previousText(p));
-      const targetCell = el("span", "target", targetText(ex, s));
+      const targetCell = el("span", s.tRepsMax == null ? "target" : "target ranged-target", targetText(ex, s));
       const wt = el("input"); wt.type = "text"; wt.inputMode = "decimal"; wt.setAttribute("aria-label", "Weight in " + (unit === "lb" ? "pounds" : "kilograms"));
       prepareKeypadInput(wt, true, ex.title + " · Set " + (idx + 1));
       const refCell = el("span", "refcol");
@@ -2330,17 +2387,21 @@
       const repCell = el("div", "repcell");
       repCell.append(reps, actualRpe);
 
-      // The Targets sheet edits this set's planned reps and RPE target.
+      // The Targets sheet shows the plan's range and edits fixed reps and target RPE.
       const tRow = el("div", "target-row");
-      const tReps = el("input", "target-reps"); tReps.type = "text"; tReps.inputMode = "numeric"; tReps.value = s.tReps ?? "";
-      tReps.setAttribute("aria-label", "Target reps, " + (k === "normal" ? "set " + working : label));
-      tReps.addEventListener("input", () => {
-        const v = tReps.value.replace(/\D/g, "");
-        s.tReps = v;
-        if (!s.done) { s.reps = v; reps.value = v; applyAuto(ex, s); }
-        targetCell.textContent = targetText(ex, s);
-        saveDraft();
-      });
+      const hasRange = s.tRepsMax != null;
+      const tReps = hasRange ? el("span", null, repTargetText(s.tReps, s.tRepsMax)) : el("input", "target-reps");
+      if (!hasRange) {
+        tReps.type = "text"; tReps.inputMode = "numeric"; tReps.value = s.tReps ?? "";
+        tReps.setAttribute("aria-label", "Target reps, " + (k === "normal" ? "set " + working : label));
+        tReps.addEventListener("input", () => {
+          const v = tReps.value.replace(/\D/g, "");
+          s.tReps = v;
+          if (!s.done) { s.reps = v; reps.value = v; applyAuto(ex, s); }
+          targetCell.textContent = targetText(ex, s);
+          saveDraft();
+        });
+      }
       tRow.append(el("span", "target-label", k === "normal" ? String(working) : label), tReps, rpe);
       targetRows.append(tRow);
 
@@ -2365,6 +2426,9 @@
           say('Confirm your motivation check-in before working sets.');$("motivation-level")?.focus();return;
         }
         if (!rpe.reportValidity() || !actualRpe.reportValidity()) return;
+        if (!s.done && s.tRepsMax != null && (!s.reps.trim() || !Number.isInteger(Number(s.reps)) || Number(s.reps) < 0)) {
+          say("Enter the reps you did before marking this ranged set done."); reps.focus(); return;
+        }
         s.done = !s.done;
         if (s.done && s.type !== "warmup") {
           ex.trialStarted = true;
@@ -2423,7 +2487,9 @@
     const add = el("button", "addset", "+ Add set"); add.type = "button";
     add.addEventListener("click", () => {
       const prev = ex.sets[ex.sets.length - 1];
-      const next = { type: "normal", kg: prev ? prev.kg : "", reps: prev ? prev.reps : "", rpe: prev ? prev.rpe : "", done: false, manual: false };
+      const next = { type: "normal", kg: prev ? prev.kg : "", reps: prev && prev.tRepsMax == null ? prev.reps : "",
+        ...(prev?.tRepsMax == null ? {} : {tReps:prev.tReps, tRepsMax:prev.tRepsMax}),
+        rpe: prev ? prev.rpe : "", done: false, manual: false };
       ex.collapsed = false;
       ex.sets.push(next);
       applyAuto(ex, next);
@@ -2494,7 +2560,8 @@
   // RPE and top-set mark, and their weights clear so the new lift's own numbers fill them in.
   function swappedMovement(ex, exercise, sets) {
     const moving = sets.map(s => ({ type: s.type, ...(s.ts ? { ts: true } : {}),
-      kg: "", reps: s.reps, rpe: s.rpe, done: false, manual: false }));
+      kg: "", reps: s.reps, ...(s.tRepsMax == null ? {} : {tReps:s.tReps, tRepsMax:s.tRepsMax}),
+      rpe: s.rpe, done: false, manual: false }));
     if (!moving.length) moving.push({ type: "normal", kg: "", reps: "", rpe: "", done: false, manual: false });
     return { id: uid(), template_id: exercise.id, title: exercise.title, notes: "", ref: refFromServer(exercise.id),
       swappedFrom: ex.title, sets: moving };

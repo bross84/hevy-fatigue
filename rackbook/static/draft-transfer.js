@@ -12,6 +12,16 @@ const DraftTransfer = (() => {
   function advisoryLinks(x){assert(Array.isArray(x)&&x.length<=100);const seen=new Set();
     for(const link of x){assert(object(link)&&uuid.test(link.recommendation_id)&&!seen.has(link.recommendation_id)&&(link.decision_id==null||uuid.test(link.decision_id)));seen.add(link.recommendation_id);}}
   function optionalNumber(x,min,max=Infinity) {assert(x==null||(typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max));}
+  function repRange(min,max) {
+    if(max!=null)assert(Number.isInteger(min)&&min>=1&&Number.isInteger(max)&&max>min&&max<=100);
+  }
+  function weightSettings(x, movementId) {
+    assert(object(x)&&[undefined,null,'e1rm','tm','manual'].includes(x.weight_basis));
+    assert(x.ls_e1rm==null||typeof x.ls_e1rm==='boolean');
+    const source=x.e1rm_source;
+    if(source!=null)assert(object(source)&&string(source.exercise_template_id,200)&&source.exercise_template_id.length>0&&
+      source.exercise_template_id!==movementId&&string(source.title,200)&&source.title.length>0);
+  }
   function motivation(x) {
     assert(object(x)&&Number.isInteger(x.level)&&x.level>=0&&x.level<=4);
     assert([undefined,null,'fatigue','stale','life_stress','other'].includes(x.reason));
@@ -34,8 +44,10 @@ const DraftTransfer = (() => {
     for(const ex of x.exercises){
       assert(object(ex)&&string(ex.id,200)&&ex.id.length>0&&!movements.has(ex.id)&&string(ex.exercise_template_id,200)&&ex.exercise_template_id.length>0&&string(ex.title,200)&&Array.isArray(ex.sets)&&ex.sets.length<=200);movements.add(ex.id);
       if(ex.notes!=null)assert(string(ex.notes));
+      weightSettings(ex,ex.exercise_template_id);
       for(const s of ex.sets){assert(object(s)&&string(s.id,200)&&s.id.length>0&&!sets.has(s.id)&&['warmup','normal','failure','dropset'].includes(s.type)&&typeof s.ts==='boolean');sets.add(s.id);
         if(s.reps!=null)assert(Number.isInteger(s.reps)&&s.reps>=0&&s.reps<=1000);
+        repRange(s.reps,s.reps_max);
         optionalNumber(s.rpe,0,10);optionalNumber(s.weight_kg,0);}
     }
     for(const cell of x.rpe_chart){assert(object(cell)&&Number.isInteger(cell.reps)&&cell.reps>=1&&cell.reps<=1000);optionalNumber(cell.rpe,0,10);optionalNumber(cell.percentage,Number.MIN_VALUE,1);assert(cell.rpe!=null&&cell.percentage!=null);}
@@ -78,6 +90,8 @@ const DraftTransfer = (() => {
     for(const ex of d.exercises){
       assert(object(ex)&&string(ex.id,200)&&ex.id.length>0&&string(ex.template_id,200)&&ex.template_id.length>0&&string(ex.title,200)&&Array.isArray(ex.sets)&&ex.sets.length<=200);
       if(ex.notes!=null)assert(string(ex.notes));
+      if(ex.weightSettings!=null)weightSettings(ex.weightSettings,ex.template_id);
+      if(ex.sourceState!=null)assert(object(ex.sourceState));
       if(ex.ref){
         assert(object(ex.ref)&&[undefined,null,'kg','lb'].includes(ex.ref.weightUnit));
         if(ex.ref.autoWeights!==undefined)assert(typeof ex.ref.autoWeights==='boolean');
@@ -85,6 +99,7 @@ const DraftTransfer = (() => {
         if(ex.ref.state?.previous!=null)assert(Array.isArray(ex.ref.state.previous)&&ex.ref.state.previous.every(object));
       }
       for(const s of ex.sets){assert(object(s)&&['warmup','normal','failure','dropset'].includes(s.type)&&inputNumber(s.kg)&&inputNumber(s.reps)&&inputNumber(s.rpe)&&typeof s.done==='boolean');if(s.arpe!==undefined)assert(inputNumber(s.arpe));if(s.ts!==undefined)assert(typeof s.ts==='boolean');
+        if(s.tRepsMax!=null){assert(inputNumber(s.tReps));repRange(Number(s.tReps),s.tRepsMax);}
         if(s.review!=null)evidence(s.review);if(s.review_id!=null)assert(string(s.review_id,200)&&s.review_id.length>0);
         if(s.actualSource!=null)assert(['entered','copied_target','unrated','unknown'].includes(s.actualSource));
         optionalNumber(s.autoSuggestion,0);}
@@ -103,9 +118,10 @@ const DraftTransfer = (() => {
     assert(data.si>=0&&data.si<Math.max(1,p.weeks[0].sessions.length));
     for(const session of p.weeks[0].sessions){assert(object(session)&&string(session.id,100)&&string(session.name,120)&&Array.isArray(session.exercises)&&session.exercises.length<=30);
       for(const ex of session.exercises){assert(object(ex)&&string(ex.exercise_template_id,200)&&string(ex.title,200)&&Array.isArray(ex.sets)&&ex.sets.length<=50);
+        weightSettings(ex,ex.exercise_template_id);
         // Editor inputs intentionally store null while a numeric field is blank.
         // Preserve unfinished edits; the plan API validates them at save time.
-        for(const s of ex.sets)assert(object(s)&&(s.reps==null||numeric(s.reps))&&(s.rpe==null||numeric(s.rpe))&&(s.weight_kg==null||numeric(s.weight_kg))&&['normal','failure','dropset'].includes(s.type));}}
+        for(const s of ex.sets)assert(object(s)&&(s.reps==null||numeric(s.reps))&&(s.reps_max==null||numeric(s.reps_max))&&(s.rpe==null||numeric(s.rpe))&&(s.weight_kg==null||numeric(s.weight_kg))&&['normal','failure','dropset'].includes(s.type));}}
     safe(data);return data;
   }
   function validate(envelope,type) {

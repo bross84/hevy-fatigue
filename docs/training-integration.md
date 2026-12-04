@@ -485,7 +485,9 @@ UUIDv5(plan ID + kind) deduplicates captures and concurrent requests. The normal
 server-owned /messages endpoint sends the initial assessment with sequence zero;
 existing turns, including uncertain/failed ones, are never automatically resent.
 A missing key or interrupted response is visible without changing workout inputs.
-GET /api/settings/ai adds default_model for the logger's fallback selection.
+GET /api/settings/ai adds default_model for the logger's fallback selection. Since
+2026-12-01 default_model is the model saved on the server in host Settings (and the
+logger no longer reads the browser's ai_preferred_model); see docs/hevy-context.md.
 
 Plan days can be skipped: POST/DELETE /training/api/mesocycles/{plan_id}/sessions/{session_id}/skip
 (optional note, 200 characters) record or restore a skip in mesocycle_completions (new outcome and note
@@ -916,6 +918,66 @@ Log's Preview day holds swaps in memory for each pending day on the start screen
 exercise picker and blocks loading a staged swap if the plan revision changed or the day was
 finished after the preview. On load, session capture records the saved prescription before the
 swap is applied to the normal Log draft. The plan link is retained for completion on workout save.
+
+## Planned rep ranges (2026-11-29, local; #203)
+
+`PlannedSet` and coach set proposals accept optional `reps_max` above `reps`,
+up to 100. Existing fixed sets serialize as before. The logger draft retains the
+range beside actual reps, including across reload and draft transfer. The
+captured prescription and saved session review carry the bounds. Completed
+reps and exact effort continue through the existing workout save, monitoring
+and trial paths. Automatic ranged loads still require a strength reference and
+an RPE chart cell for the upper bound. An absent maximum is omitted from
+serialized prescriptions so pre-upgrade frozen workout identities keep their
+canonical hash.
+
+The review records whether all the movement's prescribed working sets matched
+their set identities and roles, reached the upper bound at a usable load, and
+had entered RPE at or below both original and final targets. The coach can use
+one such session for a load suggestion after checking recorded loads and
+recent recovery. It can propose a range through the existing week-proposal
+and plan-change blocks. A load suggestion is prose and the athlete controls
+weight entry.
+
+## Exercise Metrics session trends (2026-11-29, local; #190)
+
+`GET /api/exercises/metrics?exercise_id=…` returns `load_trend` and `e1rm_trend`, each with status,
+percentage change when available, `sessions_per_group`, `eligible_sessions`
+(capped at four) and `lookback_days`. Both compare the latest two eligible
+sessions with the two before them within 90 elapsed local days, inclusive.
+Load reads merged local and imported working weights without an RPE filter.
+e1RM uses the Movement Trends chart's
+estimator and verified imported session scope. Chart ranges are independent.
+The coach continues to use its separate e1RM assessment. No provider call or
+SQLite schema change is required.
+
+## Exercise detail and builder trends (2026-11-29, local, #212)
+
+The Exercises detail reuses the Movement Trend card and selects the movement
+by exercise ID. The two chart endpoints match IDs case-insensitively, as the
+detail route does. A late response cannot replace a newer chart selection.
+
+The builder requests only the visible day's exercise IDs from the read-only
+host endpoint `POST /api/exercises/trends`, in batches of up to 30. It reuses
+results while editing and applies the same trend calculations and labels as
+Exercises. New movements can show a working-load trend from local logs before
+they have imported history. The response does not become part of the plan draft.
+
+## Program Builder weight settings and set entry (#217)
+
+The plan JSON carries optional `weight_basis`, `ls_e1rm` and `e1rm_source`
+fields per movement. The source stores the selected exercise ID and its label.
+The fields survive editor and workout draft transfers and are captured in the
+original session prescription. Absent fields are omitted from saved JSON and
+frozen workout identities. There is no SQLite migration.
+
+With an alternate source, Log reads the trained movement's own Previous sets
+and separately reads the selected movement's historical estimate. The estimate
+obeys the existing recency cutoff and a missing estimate leaves starting load
+manual. A TS completed during this workout still anchors its e1RM, and the
+LSe1RM switch still controls use of checked sets from the trained movement.
+The TM percentage belongs to the trained movement. Plan overrides are local
+to the workout and leave the movement's saved Log defaults in place.
 
 ## Finish comparison and next-day load (2026-11-29, local, #208)
 

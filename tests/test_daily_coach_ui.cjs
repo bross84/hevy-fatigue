@@ -17,7 +17,7 @@ const context=vm.createContext({TextDecoder,Date,crypto:{randomUUID:()=>Math.ran
     const ok=data=>({ok:true,status:200,json:async()=>data});
     if(url==='/api/ai/daily-reviews')return ok(view());
     if(url.startsWith('/api/ai/daily-reviews/'))return ok(views.has(revision)?view():null);
-    if(url==='/api/settings/ai')return ok({configured,default_model:'test/default'});
+    if(url==='/api/settings/ai')return ok({configured,model:'test/budget-model',default_model:'test/budget-model'});
     if(url.endsWith('/messages')){
       const id=url.split('/')[4],v=views.get(id);
       const request=JSON.parse(options.body);

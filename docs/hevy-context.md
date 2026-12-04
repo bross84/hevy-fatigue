@@ -418,6 +418,66 @@ and provider rates affect actual charges. No API call or automatic model switch
 is triggered by changing the selector. Keys, databases, review evidence, fatigue
 models, training prescriptions and logger weight controls remain unchanged.
 
+## AI provider and model settings, conversational chat (local, 2026-12-01)
+
+Supersedes the per-browser model selector above. The provider, optional address and
+model are saved on the server in host app_settings (ai_chat_provider,
+ai_chat_base_url, ai_chat_model; the older ai_provider/ai_model rows left by earlier
+versions, e.g. openai/gpt-4o-mini, are deliberately ignored) and edited in the host Settings card "AI Settings" (provider, API key, model,
+Save, Save and test, Remove key). ai_provider.py owns the provider list (OpenRouter
+default, OpenAI, Anthropic, Gemini, Mistral, Groq, DeepSeek, xAI, Together, and "Other
+address" for any OpenAI-compatible server), address validation and the test request.
+All use the OpenAI-style chat completions format; provider addresses were written from
+public documentation and are confirmed by Save and test. One encrypted ai_api_key is
+kept (credentials.py behavior unchanged): switching provider means pasting that
+provider's key, and a blank key on save keeps the saved one. Ollama/LM Studio
+presets are omitted because "this machine" is the container; use "Other address" with
+a reachable URL. GET /api/settings/ai returns provider, base_url, model, default_model
+(same as model) and the provider list, never the key; PUT saves any subset; DELETE
+/api/settings/ai/key removes only the key; POST /api/settings/ai/test sends one tiny
+billable request.
+
+There is no default model: it is blank until one is saved, and the coach asks for one
+("Choose a model in Settings first") instead of sending. Picking a different provider
+clears the model field (the server also clears a saved model when the provider changes
+and no new model is sent), because model IDs are provider-specific. The suggestion
+list, which uses OpenRouter's names, shows only for OpenRouter. The saved model wins on
+/messages and /api/ai/chat; the request's model is only used before one is saved, and
+turns record the model actually used. The old
+ai_preferred_model localStorage value is no longer read (choose the model once in
+Settings). AI_MODEL_OPTIONS stays as price/suggestion data for the model field; no model
+benchmarks or routing changes. _stream_openrouter keeps its name and takes an
+optional endpoint (label and URL). A provider with no address stops before any turn
+is recorded.
+
+AI Coach tab: a compact bar (saved-review selector, Review my training, options
+button) leaves most of a phone screen to the conversation. The model note, reload,
+equipment, evidence date and context preview sit behind the options button, which
+opens only on tap. The chat input has autocorrect, spellcheck and sentence
+capitalization on.
+
+Chat prompt: coaching.CHAT_STYLE is added to the brief for every reply except the
+daily recommendation JSON. It makes conversation answer-first plain prose with an
+opinion, no headings, no field names and at most one question; reviews and weekly
+calls still follow the format their request states. Safety rules are unchanged. Not
+yet tried against a live model; read-only lookup tools for the coach are a later step.
+
+Daily check-in advice and the next session (local, 2026-12-03, issue 224): the first
+daily recommendation is still the strict JSON (action and reason) and is built without
+the live planning state, but prepare() now reads live_planning once and freezes
+daily_context.next_session with the daily evidence: the first unfinished day of the
+active plan (day number, name, movement titles, set reps/RPE/type; no weights), or
+status not_planned or unavailable with a note not to guess. The instructions let the
+advice name those movements in its reason, judged from the movements and the check-in,
+not from lift-type labels. The heading is still a fixed label chosen by action, now
+Continue as planned, Rest day or active recovery (rest_day; one heading, the coach does
+not choose between them), Consider a small increase or Not enough evidence; the coach is told to give a clear call and never
+to answer "ease off" or "see how it feels". "reduce" is no longer offered, but replies
+already saved with it still parse and keep the heading "Ease off today". The
+daily version and identity are unchanged, so a check-in that already has a saved reply
+keeps it; the new context appears on new check-ins (changed ratings) only. Follow-up
+messages in a daily conversation already receive the full live plan.
+
 ## Compact logger workspace (local, 2026-11-06)
 
 The approved logger design is implemented in `rackbook/log.html` with view-only
@@ -1771,6 +1831,88 @@ Those defaults match an AI Coach swap with no explicit replacement sets or notes
 The builder keeps the choice in its recoverable draft until **Save microcycle**.
 Trained and skipped days stay locked, including when a day is finished elsewhere
 after the draft was opened. Other pending days in a started microcycle remain editable.
+
+## Planned rep ranges (2026-11-29, local; #203)
+
+The Builder accepts an optional maximum for each set. `+ Set` duplicates the
+previous prescription and leaves the new set's TS box clear. In the plan JSON,
+`reps` is the fixed target or minimum and `reps_max` is present only for a range.
+Log shows both bounds and starts the actual reps field empty. The upper bound
+supplies weight, planned stress and pre-training recommendation inputs. Checked sets use the reps
+performed and actual effort. Session reviews preserve both original bounds.
+AI Coach and the weekly call read and propose ranges. They may suggest more
+load in prose after one comparable session with all prescribed working sets
+at the top and entered effort at or below target, subject to recovery and
+joint evidence. Plan proposals and edits retain their existing acceptance flow.
+
+## Exercise Metrics trends (2026-11-29, local; #190)
+
+Both Exercises badges compare the latest two qualifying sessions with the
+two before them, using sessions within 90 elapsed local days. Load uses each
+session's heaviest working set with positive weight and reps. It requires no
+RPE and changes direction with any difference
+in the medians. The e1RM badge uses the same best per-session estimate as the
+Movement Trends chart for verified Hevy-imported sessions, including its
+weight-and-reps estimate when effort is missing. It uses the +2.5% and −5%
+classification thresholds. Both badges show a count when fewer than four
+sessions qualify. The coach's e1RM evidence retains its own 28-day comparison.
+Chart range buttons leave both badge comparisons fixed.
+
+## Exercise detail and builder trends (2026-11-29, local, #212)
+
+Opening an exercise displays its Movement Trend chart at e1RM and 6M. Top Set,
+Avg Weight, Volume and the window controls stay available inside the detail.
+Back returns to the exercise list and restores the standalone chart selection.
+The program builder shows Load and e1RM beneath each movement name, including
+eligible-session counts when history is sparse.
+
+## Program Builder weight settings and set entry (#217)
+
+An alternate e1RM source is selected explicitly for a planned movement. Log
+uses that movement's eligible historical e1RM for the configured e1RM or TM
+basis. The regular 90-day cutoff applies. If the selection has no usable
+history, Log asks for a starting weight. The trained movement keeps its
+identity, Previous sets, TS records and its own LSe1RM calculations.
+
+The builder can override the weight basis and LSe1RM for a planned movement.
+Existing plans inherit Log preferences. The set controls sit above the rows
+and can copy the last prescription up to the 50-set movement limit.
+
+## Per-movement microcycle volume and top-set history in AI coach evidence (#210)
+
+The coach could not say whether a movement was stalling or how much of it had been done:
+the report held only whole-body set counts per rolling 7 days and lifetime totals, and the
+28-day e1RM comparison needs three recent and two earlier exposures, which a lift trained
+once a week reaches only after five or six weeks. `coaching_microcycles.py` adds a pure,
+read-only `microcycles` block to every exercise in `build_report` and a top-level
+`microcycle_summary`. It makes no Hevy request, database write or new table.
+
+Sessions are grouped by the planned microcycle they were completed under
+(`mesocycle_completions`, read once with the rest of the local evidence). Sessions logged
+outside any plan are grouped by Monday-start calendar week and marked `source:
+calendar_week`, so the coach is not told a calendar week is a microcycle. Each exercise
+keeps its latest six rows (one block), oldest first, as column-based arrays described in
+`microcycle_summary.description`: sessions, sets logged, `planned_sets` from the saved plan
+(skipped days excluded, warm-ups never counted, null when the plan or movement is not
+available), total reps, and the heaviest set with its reps, RPE and whether that RPE was
+entered rather than imported. The trend label is `exercise_metrics.load_trend`, the rule
+behind the Exercises tab (heaviest working load of the latest four sessions in 90 days),
+so the coach and the athlete read the same label; `same_load_streak` counts the latest rows
+at one top load. Weighted bodyweight lifts are included by their added load; no max is
+invented. `microcycle_summary` lists up to eight microcycles with planned, completed,
+skipped and pending sessions and working sets, so an early-closed week reads as incomplete.
+
+The daily interpretation now carries `microcycle_summary` and the latest four rows per
+movement seen within 28 days (the frozen daily evidence budget stays 36,000 characters).
+Under context pressure the history is cut to the latest three rows after the per-exposure
+progress points and the omission is recorded; load trends stay.
+
+`BRIEF` tells the coach to use these for the Volume bullet, to treat pending or skipped days
+as incomplete work, and to say the trend is unknown when there are fewer than three rows or
+`load_trend` is `insufficient_evidence` instead of calling a movement fine. Counts are sets,
+not hard-set or per-muscle volume; the report limitations say so. Daily, pattern, trial and
+stress models, exact RPE and the same-day cutoff are unchanged. Tests:
+`tests/test_coaching_microcycles.py`, `tests/test_daily_coaching.py`.
 
 ## Finish comparison and next-day load (2026-11-29, local, #208)
 

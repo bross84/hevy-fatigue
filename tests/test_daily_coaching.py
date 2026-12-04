@@ -123,6 +123,42 @@ class DailyCoachingTests(TestCase):
         self.assertIsNone(self.client.get('/api/ai/daily-reviews/'+str(DAY)).json())
         self.assertEqual(self.client.get('/api/ai/conversations/'+view['id']).status_code,200)
 
+    def test_daily_evidence_carries_microcycle_history_for_movements_seen_in_28_days(self):
+        self.submit()
+        evidence=self.prepare()['evidence']
+        self.assertEqual(coaching.build_report(self.db,today=DAY-timedelta(days=1))['microcycle_summary'],evidence['microcycle_summary'])
+        pull=next(e for e in evidence['exercises'] if e['exercise_id']=='pull')
+        block=pull['microcycles']
+        self.assertEqual(daily_coaching.DAILY_MICROCYCLES,len(block['rows']))
+        self.assertEqual('flat',block['load_trend']['status'])
+        self.assertIn('latest four microcycle rows',' '.join(evidence['limitations']))
+
+    def add_plan(self,sessions,active=1):
+        document=dict(name='Block A',weeks=[dict(name='Week 1',sessions=sessions)])
+        with logger.get_db() as conn:
+            conn.execute('INSERT INTO mesocycles (id, document, active, archived, revision) VALUES (?, ?, ?, 0, 1)',
+                         ('plan-a',json.dumps(document),active))
+
+    def test_daily_evidence_names_the_next_planned_session_without_weights(self):
+        self.add_plan([
+            dict(id='d1',name='Day 1',exercises=[dict(exercise_template_id='bench',title='Bench Press',sets=[dict(reps=5,rpe=8,weight_kg=100,type='normal')])]),
+            dict(id='d2',name='Day 2',exercises=[dict(exercise_template_id='sbbs',title='Safety Bar Box Squat',sets=[dict(reps=5,rpe=8,weight_kg=140,type='normal')])])])
+        with logger.get_db() as conn:
+            conn.execute("INSERT INTO mesocycle_completions (mesocycle_id, session_id, hevy_workout_id, workout_start, outcome) "
+                         "VALUES ('plan-a','d1','w1','2026-01-01T10:00:00Z','completed')")
+        self.submit()
+        upcoming=self.prepare()['evidence']['daily_context']['next_session']
+        self.assertEqual(('planned','Day 2',2),(upcoming['status'],upcoming['name'],upcoming['day']))
+        self.assertEqual(['Safety Bar Box Squat'],[e['title'] for e in upcoming['exercises']])
+        self.assertNotIn('140',json.dumps(upcoming))
+        self.assertIn('daily_context.next_session',coaching.DAILY_RECOMMENDATION_INSTRUCTIONS)
+
+    def test_daily_evidence_says_so_when_there_is_no_planned_session(self):
+        self.submit()
+        upcoming=self.prepare()['evidence']['daily_context']['next_session']
+        self.assertEqual('not_planned',upcoming['status'])
+        self.assertNotIn('exercises',upcoming)
+
     def test_raw_scores_and_ranges_agree_across_chart_windows(self):
         self.submit()
         short=self.client.get('/api/readiness/combined-history?days=7').json()
@@ -168,7 +204,7 @@ class DailyCoachingTests(TestCase):
         path = '/api/ai/conversations/' + view['id']
         finish_callbacks = []
 
-        def provider(model, api_key, messages, on_finish):
+        def provider(model, api_key, messages, on_finish, endpoint=None):
             finish_callbacks.append(on_finish)
             if len(finish_callbacks) == 2:
                 on_finish(json.dumps(dict(action='reduce', reason='Repeated overshoots support backing off.')), 'complete')
@@ -233,7 +269,7 @@ class DailyCoachingTests(TestCase):
         self.assertEqual(self.client.get(path + legacy_id).json()['turns'][0]['response'],
                          'Existing long review.')
 
-        def provider(model, api_key, messages, on_finish):
+        def provider(model, api_key, messages, on_finish, endpoint=None):
             on_finish('## Long report instead of a recommendation', 'complete')
             return {'mock': 'done'}
 
@@ -284,20 +320,32 @@ class DailyCoachingTests(TestCase):
         self.submit()
         view = self.prepare()
         too_long = json.dumps(dict(action='continue', reason='x' * (coaching.DAILY_REASON_MAX_CHARS + 1)))
-        self.assertEqual(200, self.send(view, 0, provider=lambda m, k, msgs, on_finish: on_finish(too_long, 'complete')).status_code)
+        self.assertEqual(200, self.send(view, 0, provider=lambda m, k, msgs, on_finish, endpoint=None: on_finish(too_long, 'complete')).status_code)
         valid = json.dumps(dict(action='continue', reason='Recent effort is steady.'))
-        self.assertEqual(200, self.send(view, 1, provider=lambda m, k, msgs, on_finish: on_finish(valid, 'complete')).status_code)
+        self.assertEqual(200, self.send(view, 1, provider=lambda m, k, msgs, on_finish, endpoint=None: on_finish(valid, 'complete')).status_code)
         failed, complete = self.turns(view)
         self.assertEqual('failed', failed['status'])
         self.assertEqual(f'The reason was {coaching.DAILY_REASON_MAX_CHARS + 1} characters; the limit is {coaching.DAILY_REASON_MAX_CHARS}.',
                          failed['failure'])
         self.assertEqual(('complete', None), (complete['status'], complete['failure']))
 
+    def test_headings_are_plain_calls_and_an_old_reduce_reply_keeps_its_heading(self):
+        for action, heading in (('rest_day', 'Rest day or active recovery'), ('continue', 'Continue as planned')):
+            parsed = coaching.daily_recommendation(json.dumps(dict(action=action, reason='Soreness is high.')))
+            self.assertEqual((action, heading), (parsed['action'], parsed['label']))
+        old = coaching.daily_recommendation(json.dumps(dict(action='reduce', reason='Back off.')))
+        self.assertEqual('Ease off today', old['label'])
+        instructions = coaching.DAILY_RECOMMENDATION_INSTRUCTIONS
+        self.assertIn('"rest_day"', instructions)
+        self.assertNotIn('active_recovery', instructions)
+        self.assertIn('Never answer "ease off"', instructions)
+        self.assertNotIn('"continue", "reduce"', instructions)
+
     def test_every_daily_format_problem_is_named(self):
         cases = {
             'Sure! {"action":"continue","reason":"ok"}': 'not a single JSON object',
             '{"action":"continue"}': 'exactly the keys',
-            '{"action":"push harder","reason":"ok"}': 'The action must be one of: continue, reduce, increase, insufficient_evidence.',
+            '{"action":"push harder","reason":"ok"}': 'The action must be one of: continue, rest_day, increase, insufficient_evidence.',
             '{"action":"continue","reason":7}': 'must be text',
             '{"action":"continue","reason":"  "}': 'was empty',
             '{"action":"continue","reason":"a\\nb"}': 'single line',
@@ -326,7 +374,7 @@ class DailyCoachingTests(TestCase):
         self.submit()
         view = self.prepare()
 
-        def provider(model, key, messages, on_finish):
+        def provider(model, key, messages, on_finish, endpoint=None):
             raise HTTPException(status_code=502, detail='OpenRouter error: Insufficient credits')
         response = self.send(view, 0, provider=provider)
         self.assertEqual(502, response.status_code)

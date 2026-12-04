@@ -184,6 +184,23 @@ class LivePlanningTests(TestCase):
         self.assertNotIn('weight_kg', json.dumps(live))
         self.assertEqual([['aa', 'Ab Wheel'], ['zz', 'Zercher Squat']], live['exercise_library'])
 
+    def test_next_session_is_the_first_pending_day_of_the_active_plan_only(self):
+        self.plan('draft', [self.day('b1', 'deadlift')])
+        self.assertEqual('not_planned', coaching.next_session(coaching.live_planning('x'))['status'])
+        self.plan('active', [self.day('a1', 'squat'), self.day('a2', 'bench'), self.day('a3', 'row')], active=1)
+        with logger.get_db() as conn:
+            conn.executemany('INSERT INTO mesocycle_completions (mesocycle_id, session_id, hevy_workout_id, workout_start, outcome) '
+                             'VALUES (?, ?, ?, ?, ?)',
+                             [('active', 'a1', 'w1', '2026-11-03T10:00:00Z', 'completed'),
+                              ('active', 'a2', None, '2026-11-04T10:00:00Z', 'skipped')])
+        upcoming = coaching.next_session(coaching.live_planning('x'))
+        self.assertEqual(('planned', 3, ['Row']), (upcoming['status'], upcoming['day'], [e['title'] for e in upcoming['exercises']]))
+        self.assertNotIn('weight_kg', json.dumps(upcoming))
+
+    def test_next_session_is_unavailable_when_plans_cannot_be_read(self):
+        self.path.unlink()
+        self.assertEqual('unavailable', coaching.next_session(coaching.live_planning('x'))['status'])
+
     def test_only_this_conversations_accepted_changes_are_listed(self):
         self.plan('p', [self.day('a1', 'squat')])
         rows = [('mine', 'Swap rows', '2026-11-04T00:00:00Z', None),
@@ -214,3 +231,11 @@ class LivePlanningTests(TestCase):
         self.assertNotIn('LIVE PLANNING STATE', coaching.messages(view, 'Swap my rows')[0]['content'])
         daily = dict(evidence=dict(version=coaching.DAILY_RECOMMENDATION_VERSION), turns=[])
         self.assertNotIn('LIVE PLANNING STATE', coaching.messages(daily, 'Today', live=live)[0]['content'])
+
+    def test_conversation_style_is_added_to_chat_but_not_to_the_daily_recommendation(self):
+        view = dict(evidence=dict(version='training-review-v1'), turns=[])
+        system = coaching.messages(view, 'Should I add a set?')[0]['content']
+        self.assertIn('HOW TO TALK WITH THE ATHLETE', system)
+        self.assertLess(system.index('HOW TO TALK WITH THE ATHLETE'), system.index('FROZEN TRAINING REPORT'))
+        daily = dict(evidence=dict(version=coaching.DAILY_RECOMMENDATION_VERSION), turns=[])
+        self.assertNotIn('HOW TO TALK WITH THE ATHLETE', coaching.messages(daily, 'Today')[0]['content'])

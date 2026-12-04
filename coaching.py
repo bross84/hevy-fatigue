@@ -8,9 +8,11 @@ import sqlite3
 from statistics import median
 
 import coaching_equipment
+import coaching_microcycles
 import coaching_outcomes
 import coaching_progress
 import coaching_stress
+from exercise_metrics import load_trend, trend_window_start
 from rackbook import plan_changes, plan_proposals
 from sqlalchemy import text
 from database import (WorkoutLog, WorkoutSession, DailyReadiness, ExerciseMapping,
@@ -36,10 +38,14 @@ DAILY_PENDING_RETRY_AGE = timedelta(minutes=5)
 DAILY_RECOMMENDATION_VERSION = 'daily-recommendation-v2'
 DAILY_ACTIONS = {
     'continue': 'Continue as planned',
-    'reduce': 'Ease off today',
+    'rest_day': 'Rest day or active recovery',
     'increase': 'Consider a small increase',
     'insufficient_evidence': 'Not enough evidence',
+    # Replies saved before rest_day existed still say "reduce". They stay readable with their
+    # old heading, but the coach is no longer asked to use it.
+    'reduce': 'Ease off today',
 }
+LEGACY_DAILY_ACTIONS = ('reduce',)
 # The brief asks for 160 characters; models routinely overshoot a character count by
 # a sentence clause, so the accepted size is looser than the requested one. The
 # model's own wording is stored unchanged; it is never truncated.
@@ -47,14 +53,22 @@ DAILY_REASON_MAX_CHARS = 300
 DAILY_RECOMMENDATION_INSTRUCTIONS = """
 For this first daily recommendation, return exactly one JSON object with keys
 "action" and "reason". No Markdown or additional fields. The action must be
-"continue", "reduce", "increase", or "insufficient_evidence". The reason is one
-plain-text sentence of at most 160 characters. Give the strongest reason for
-what to do at the next session, grounded in recent training, actual session
+"continue", "rest_day", "increase", or "insufficient_evidence".
+The reason is one plain-text sentence of at most 160 characters. Give the strongest
+reason for what to do at the next session, grounded in recent training, actual session
 spacing, performance or repeated check-ins. Never recommend more work based
 only on low fatigue, low volume, or days off. Use "increase" only when repeated
-training response supports a modest increase. Use "reduce" when the available
-evidence supports reducing today's demand. Use "insufficient_evidence" when
-a useful call cannot be made. Keep the advice high level and provisional.
+training response supports a modest increase. Use "insufficient_evidence" when
+a useful call cannot be made. Keep the advice provisional.
+Give a clear call the athlete can follow without testing anything. Use "continue" to train as planned,
+"rest_day" for no lifting today (the athlete rests or does easy movement such as a walk, mobility or light
+cardio; the heading reads "Rest day or active recovery", so do not pick between them). Never answer "ease off", "reduce" or "see how it feels", and never ask the
+athlete to try a warm-up or a set first to decide; pick one of the actions.
+When daily_context.next_session has status "planned", ground the call in that session. The reason may name
+the movements the check-in or recent stress bears on (for example, high posterior soreness against box squats
+or other heavy hip-hinge work) and why the call follows. Judge from the movements and the check-in, not from
+a lift-type label. Never state weights.
+When its status is "not_planned" or "unavailable", do not guess what the next session contains.
 This response format replaces the longer review format for the first answer.
 """
 
@@ -132,6 +146,13 @@ Weekly evidence v2 uses compact_details for lossless shared values and column-ba
 An object containing detail_ref points to that key in compact_details.data; resolve its encoding
 using compact_details.encoding and shared. These are the full original values, not omitted evidence.
 Resolve referenced prescriptions, actual sets and session findings before comparing planned and actual work.
+For planned sets, reps is the fixed target or the lower bound when reps_max is present. Read both bounds
+as an inclusive range. The upper bound drives the logger's load and planned dose estimates. For completed
+sets use actual reps and actual effort. In a weekly or general training review you may suggest a modest
+load increase after one recent comparable session with hit_rep_range_top=true for that movement, keeping
+the range and RPE target. This requires all prescribed working sets to reach their own upper bound at or
+below target with entered RPE. First check recorded loads, recovery, joints and any more recent evidence.
+Missing or false evidence does not support a range-based increase. Describe any load suggestion in prose.
 Opening reviews should discuss the upcoming plan using current check-in, recent response and spacing.
 Closing reviews should compare planned versus actually linked work, motivation and response, revisit
 the opening discussion, and give one concise recommendation with its reason.
@@ -179,6 +200,15 @@ the confounders in the report: rep_range_shift, entered_share, low_effort_exposu
 deload or time off, stress and check-in context. Then offer options to discuss, such as holding, a rep-range or
 set-count change, a variation, or a phase change, only when asked for alternatives. Default to one justified direction. A flat or declining status
 shows neither cause nor failure and is not a recommendation; never present it as proof that a block should end.
+Each exercise's microcycles block and microcycle_summary give sets done against sets planned and the heaviest set of
+each planned microcycle, oldest first (microcycle_summary.description names the columns). Use them for the Volume
+bullet: compare the same movement across microcycles with planned_sets beside sets, and treat a microcycle with
+pending_sessions or skipped_sessions as incomplete, not as lost work. microcycles.load_trend is the label the athlete
+sees on the Exercises tab. A lift trained once a week has few rows: with fewer than three rows, or a load_trend of
+insufficient_evidence, say the trend is unknown; never say a movement is fine or not stalling from missing evidence.
+A same_load_streak of three or more with a rising top_rpe or falling top_reps is the stall pattern worth naming;
+the same load at steady reps and RPE is not. A rep-range change, imported RPEs (rpe_entered) and weighted
+bodyweight loads limit the comparison. These counts are sets, not hard-set or per-muscle volume.
 proposal_outcomes is the history of week proposals the athlete saved as drafts, newest first: how far each
 plan got (stage, sessions_completed of sessions_planned, edited_since_save) and, once 28 days have passed since its
 first completed session, each proposed movement's progress status before the save and now, with proposed_reps and
@@ -216,7 +246,7 @@ overrides held joint regions or other cautions. Sessions that felt harder than u
 PROPOSAL_EXAMPLE = json.dumps(dict(
     version=plan_proposals.FENCE, title='Week title', rationale='One to three sentences citing report fields.',
     sessions=[dict(name='Day name', exercises=[dict(exercise_template_id='<id from known_movements>', notes='',
-        sets=[dict(reps=5, rpe=7.5, ts=False, type='normal')])])]), separators=(',', ':'))
+        sets=[dict(reps=8, reps_max=10, rpe=7.5, ts=False, type='normal')])])]), separators=(',', ':'))
 BRIEF += f"""Only when the athlete asks for a concrete training week or plan, end that reply with exactly one fenced
 code block that opens with three backticks followed by {plan_proposals.FENCE} on the same line and closes with
 three backticks, containing JSON in this shape:
@@ -224,7 +254,8 @@ three backticks, containing JSON in this shape:
 {PROPOSAL_EXAMPLE}
 ```
 Use only exercise_template_id values listed in known_movements or the live exercise_library. Propose one week of at most 14 sessions,
-set the rationale (at most 500 characters) from report evidence, and give sets as reps, RPE in half steps
+set the rationale (at most 500 characters) from report evidence, and give sets as reps, optional reps_max
+(a higher integer up to 100 for a ranged set), RPE in half steps
 from 4 to 10, optional ts and type (normal, failure or dropset). Never include weights: loads come from the
 athlete's own TS/TM/RPE loading. Outside a weekly coaching call the athlete can preview it and save it only as an
 inactive draft; in a call they can accept it as their next microcycle with their own tap. You never apply it, so never
@@ -254,6 +285,36 @@ one plan-change or plan-proposal block per reply.
 """
 
 
+CHAT_STYLE = """
+HOW TO TALK WITH THE ATHLETE (applies to every reply except the daily recommendation JSON)
+When the athlete asks for a review or a weekly call and the message states a format, follow that format.
+Everything else is a conversation between two people who both know this training. Talk like a coach who has
+been watching for months and is texting a client: first person, plain words, natural prose. The rules above
+about report structure, word limits and citing field names are for reviews; in conversation they are replaced by this:
+- Answer first. The first sentence answers what was asked or states your view. Then give the reasoning that
+  matters. Match the length to the question: a quick question gets a few sentences, a hard one gets what it needs.
+- Prose by default. No headings, bold labels or bullet lists unless you are laying out several numbers side by
+  side or a plan. Do not open by restating the question or praising it.
+- Talk about training, not the report. Never print field names, JSON keys, ids or section names. Cite the evidence
+  the way a coach would: the lift, the date or session, the weight, reps and RPE ("your rows were 3 lb heavier on
+  the last top set, same RPE"). Put any real uncertainty in the same sentence, briefly, not in a caveat paragraph.
+- Have an opinion. When asked "should I", "what do you think" or "what would you do", pick one option and say why.
+  Mention an alternative only when it is genuinely close or the athlete asked for options. Holding the plan is
+  often the right call; say so plainly. Make the call before the session, from the evidence you have. Do not tell
+  the athlete to go and see how a movement feels, warm up and decide, or "listen to your body"; say train as planned,
+  rest, or do easy recovery work, and give the reason.
+- Ask at most one short question, and only when the answer depends on something only the athlete knows (how a
+  joint felt, what equipment is around, how the day went) or you cannot tell what they want. Do not end every
+  reply with a question, an offer or a menu.
+- Remember this conversation. Build on what was already said, do not repeat it, and do not bring back advice the
+  athlete turned down unless the training shows something new.
+- When the report does not contain what they are asking about, say so in a sentence and say what you would need.
+  Never invent numbers or sessions.
+- All the safety rules above still hold: you advise, the athlete decides, never say a change has been applied,
+  never put weights in a plan block, and respect joint holds.
+"""
+
+
 def now_iso():
     return datetime.now(timezone.utc).isoformat()
 
@@ -276,6 +337,15 @@ def day_of(value):
         return None
 
 
+def _read_local_sessions(conn, start, end, result):
+    # Logger timestamps are UTC instants, but both views use the athlete's local days.
+    dates = (str(start), str(end))
+    result['sets'] = [dict(r) for r in conn.execute(
+        'SELECT * FROM logged_sets WHERE local_day(workout_start) BETWEEN ? AND ? ORDER BY workout_start,id', dates)]
+    result['reviews'] = [dict(r) for r in conn.execute(
+        'SELECT * FROM session_reviews WHERE local_day(workout_start) BETWEEN ? AND ? ORDER BY workout_start', dates)]
+
+
 def local_evidence(start, end):
     """Read only, no initialization, credentials, settings, or frozen-trial rewrites."""
     result = dict(status='unavailable', sets=[], reviews=[], plans=[], completions=[],
@@ -289,8 +359,7 @@ def local_evidence(start, end):
             conn.execute('BEGIN')
             def rows(sql, args=()):
                 return [dict(r) for r in conn.execute(sql, args)]
-            result['sets'] = rows('SELECT * FROM logged_sets WHERE local_day(workout_start)>=? AND local_day(workout_start)<=? ORDER BY workout_start,id', (str(start), str(end)))
-            result['reviews'] = rows('SELECT * FROM session_reviews WHERE local_day(workout_start)>=? AND local_day(workout_start)<=? ORDER BY workout_start', (str(start), str(end)))
+            _read_local_sessions(conn, start, end, result)
             result['plans'] = rows('SELECT id,active,archived,revision,document FROM mesocycles ORDER BY active DESC,updated_at DESC LIMIT 10')
             result['plan_count'] = conn.execute('SELECT COUNT(*) FROM mesocycles').fetchone()[0]
             result['completions'] = rows('SELECT mesocycle_id,session_id,hevy_workout_id,workout_start,outcome,note FROM mesocycle_completions WHERE local_day(workout_start)>=? AND local_day(workout_start)<=?', (str(start), str(end)))
@@ -380,21 +449,35 @@ def live_planning(conversation_id):
     return result
 
 
-def build_report(db, *, today=None, monitoring_context=None, context_limit=None, encode_report=None,
-                 protected_workouts=(), protected_plan_id=None):
-    context_limit=MAX_CONTEXT_CHARS if context_limit is None else context_limit
-    encode_report = encode_report or (lambda report: report)
-    today = today or local_day.local_today()
-    month_index = today.year * 12 + today.month - 1 - 6
-    year, month = divmod(month_index, 12)
-    start = date(year, month + 1, min(today.day, calendar.monthrange(year, month + 1)[1]))
-    local = local_evidence(start, today)
-    local['pretraining'].sort(key=lambda r:(r['workout_start'],r.get('recorded_at','')))
+def next_session(live):
+    """The next unfinished day of the active plan, for the daily recommendation.
+
+    Built from live_planning, so it is read only and carries no weights. It is captured with the
+    daily evidence and stays frozen with it, like the rest of that record."""
+    if live.get('status') != 'available':
+        return dict(status='unavailable', note='Plans could not be read, so the next session is unknown. Do not guess its movements.')
+    for plan in live.get('current_plans', []):
+        if not plan.get('active'):
+            continue
+        for day in plan['days']:
+            if day['status'] == 'pending':
+                return dict(status='planned', plan=plan.get('name'), day=day['day'], name=day.get('name'),
+                            exercises=[dict(title=e.get('title'), sets=e['sets']) for e in day['exercises']],
+                            note='The next unfinished day of the active plan. Whether it is trained tomorrow or later is not known.')
+    return dict(status='not_planned', note='The active plan has no unfinished day, or no plan is active. Do not guess the next session.')
+
+
+def _merged_sessions(db, start, today, local, *, exercise_id=None):
+    workouts = db.query(WorkoutSession).filter(WorkoutSession.workout_date.between(start, today))
+    logs = db.query(WorkoutLog).filter(WorkoutLog.date.between(start, today))
+    if exercise_id is not None:
+        logs = logs.filter(WorkoutLog.exercise_id.collate('NOCASE') == exercise_id)
+        workouts = workouts.filter(WorkoutSession.hevy_workout_id.in_(logs.with_entities(WorkoutLog.workout_id).statement))
     sessions = {}
-    for row in db.query(WorkoutSession).filter(WorkoutSession.workout_date.between(start, today)).all():
+    for row in workouts.all():
         sessions[row.hevy_workout_id] = dict(id=row.hevy_workout_id, date=str(row.workout_date),
             title=row.workout_title, source='hevy_import', sets=[], start_time=str(row.start_time) if row.start_time else None)
-    for row in db.query(WorkoutLog).filter(WorkoutLog.date.between(start, today)).order_by(WorkoutLog.id).all():
+    for row in logs.order_by(WorkoutLog.id).all():
         session = sessions.setdefault(row.workout_id, dict(id=row.workout_id,date=str(row.date),title=row.workout_title,source='hevy_import',sets=[],start_time=None))
         session['sets'].append(dict(exercise_id=row.exercise_id or 'unknown:'+row.exercise_title,
             title=row.exercise_title, weight_kg=round(row.weight_lbs/2.20462262185,4) if row.weight_lbs is not None else None,
@@ -406,14 +489,19 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
     reviews = {r['hevy_workout_id']:r for r in local['reviews']}
     for key, sets in exact.items():
         old = sessions.get(key, {})
+        movement_sets = sets
+        if exercise_id is not None:
+            movement_sets = [row for row in sets if row['exercise_template_id'].casefold() == exercise_id.casefold()]
+            if not movement_sets and not old:
+                continue
         review = reviews.get(key)
-        actual = parsed(review['actual'], []) if review else []
+        actual = parsed(review['actual'], []) if review and movement_sets else []
         # Metadata mapped by template and set order; duplicate templates are explicitly ambiguous.
         by_ex = defaultdict(list)
         for ex in actual:
             by_ex[ex['exercise_template_id']].append(ex)
         normalized = []
-        for row in sets:
+        for row in movement_sets:
             candidates = by_ex[row['exercise_template_id']]
             rawsets = candidates[0]['sets'] if len(candidates)==1 else []
             number = row['set_number']
@@ -428,11 +516,51 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
             source='local_exact', sets=normalized)
     # Preserve a completed zero-set review rather than resurrecting imported sets.
     for key, review in reviews.items():
-        if key not in exact:
+        if key not in exact and (exercise_id is None or key in sessions):
             actual = parsed(review['actual'], [])
             if not any(ex.get('sets') for ex in actual):
                 sessions[key] = dict(id=key,date=local_day.local_day_text(review['workout_start']),title=parsed(review['review'],{}).get('title'),source='local_exact',sets=[],start_time=review['workout_start'])
-    ordered = sorted(sessions.values(), key=lambda r:(r['date'],r.get('start_time') or '',r['id']))
+    return sorted(sessions.values(), key=lambda r:(r['date'],r.get('start_time') or '',r['id']))
+
+
+def exercise_load_trends(db, exercise_ids, *, today):
+    """Read the logging snapshot once for the requested working-load trends."""
+    start = trend_window_start(today)
+    local = dict(sets=[], reviews=[])
+    try:
+        with closing(sqlite3.connect(database_path().as_uri()+'?mode=ro', uri=True, timeout=2)) as conn:
+            conn.row_factory = sqlite3.Row
+            local_day.register(conn)
+            conn.execute('BEGIN')
+            _read_local_sessions(conn, start, today, local)
+    except (sqlite3.Error, OSError):
+        # The coach can still assess the available imported evidence.
+        pass
+    return {
+        exercise_id: load_trend(
+            _merged_sessions(db, start, today, local, exercise_id=exercise_id), exercise_id, today
+        )
+        for exercise_id in exercise_ids
+    }
+
+
+def exercise_load_trend(db, exercise_id, *, today=None):
+    """Assess working loads from the merged logged and imported sessions."""
+    return exercise_load_trends(db, [exercise_id], today=today or local_day.local_today())[exercise_id]
+
+
+def build_report(db, *, today=None, monitoring_context=None, context_limit=None, encode_report=None,
+                 protected_workouts=(), protected_plan_id=None):
+    context_limit=MAX_CONTEXT_CHARS if context_limit is None else context_limit
+    encode_report = encode_report or (lambda report: report)
+    today = today or local_day.local_today()
+    month_index = today.year * 12 + today.month - 1 - 6
+    year, month = divmod(month_index, 12)
+    start = date(year, month + 1, min(today.day, calendar.monthrange(year, month + 1)[1]))
+    local = local_evidence(start, today)
+    local['pretraining'].sort(key=lambda r:(r['workout_start'],r.get('recorded_at','')))
+    ordered = _merged_sessions(db, start, today, local)
+    reviews = {r['hevy_workout_id']:r for r in local['reviews']}
     exercises, weeks = {}, defaultdict(lambda:dict(sessions=0, known_working_sets=0, unknown_role_sets=0))
     for session in ordered:
         # Rolling 7-day windows end on the report date, never a calendar week; count all
@@ -500,13 +628,14 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
     pattern_stress_index=coaching_stress.pattern_rollup(
         scored_stress,exercises,coaching_stress.mapping_table(db.query(ExerciseMapping).all()),today)
     progress_summary=coaching_progress.attach(exercises,ordered,today)
+    microcycle_summary=coaching_microcycles.attach(exercises,ordered,local['completions'],local['plans'],today)
     proposal_outcomes=coaching_outcomes.review(local['proposals'],local['proposal_plans'],local['proposal_completions'],ordered,today)
     checkins=[dict(date=str(r.date),**{k:getattr(r,k) for k in RATINGS}) for r in
               db.query(DailyReadiness).filter(DailyReadiness.date.between(start,today)).order_by(DailyReadiness.date).all()]
     dates=[day_of(s['date']) for s in ordered]
     report=dict(version=VERSION,captured_at=now_iso(),window=dict(start=str(start),end=str(today),calendar_days=(today-start).days+1),
         monitoring_context=monitoring_context,stress_model=coaching_stress.DESCRIPTION,
-        pattern_stress_index=pattern_stress_index,progress_summary=progress_summary,proposal_outcomes=proposal_outcomes,known_movements=known_movements,
+        pattern_stress_index=pattern_stress_index,progress_summary=progress_summary,microcycle_summary=microcycle_summary,proposal_outcomes=proposal_outcomes,known_movements=known_movements,
         available_equipment=coaching_equipment.for_report(db),
         coverage=dict(sessions=len(ordered),training_dates=len(set(dates)),first_training_date=str(dates[0]) if dates else None,
             last_training_date=str(dates[-1]) if dates else None,training_span_days=(dates[-1]-dates[0]).days if dates else 0,
@@ -531,6 +660,7 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
             'Acceptance is intent only. An outcome belongs to its frozen decision, not necessarily the latest decision.',
             *coaching_stress.LIMITATIONS,
             *coaching_progress.LIMITATIONS,
+            *coaching_microcycles.LIMITATIONS,
             *coaching_outcomes.LIMITATIONS,
             f'known_movements lists up to {KNOWN_MOVEMENTS} movements from this window and saved plans (most recent first); proposals may use only these ids.',
             coaching_equipment.LIMITATION,
@@ -570,6 +700,9 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
         for ex in report['exercises']: (ex.get('progress') or {}).pop('recent_points',None)
         report['limitations'].append('Per-exposure progress points omitted for context size; progress summaries retained.')
     if report_size()>context_limit:
+        for ex in report['exercises']: ex['microcycles']['rows']=ex['microcycles']['rows'][-3:]
+        report['limitations'].append('Per-movement microcycle history trimmed to the latest three microcycles for context size; load trends retained.')
+    if report_size()>context_limit:
         raise ContextBudgetError('Training context exceeds the review limit; no incomplete assessment was sent.')
     return encode_report(report)
 
@@ -587,7 +720,7 @@ def parse_daily_recommendation(response):
         return None, 'The reply must be one JSON object with exactly the keys "action" and "reason".'
     action, reason = result['action'], result['reason']
     if not isinstance(action, str) or action not in DAILY_ACTIONS:
-        return None, 'The action must be one of: ' + ', '.join(DAILY_ACTIONS) + '.'
+        return None, 'The action must be one of: ' + ', '.join(a for a in DAILY_ACTIONS if a not in LEGACY_DAILY_ACTIONS) + '.'
     if not isinstance(reason, str):
         return None, 'The reason must be text.'
     reason = reason.strip()
@@ -711,7 +844,7 @@ def begin_turn(db, conversation_id, turn_id, message, model, expected_sequence,
 
 def messages(view, message, live=None):
     daily = needs_daily_recommendation(view)
-    brief = BRIEF + DAILY_RECOMMENDATION_INSTRUCTIONS if daily else BRIEF
+    brief = BRIEF + DAILY_RECOMMENDATION_INSTRUCTIONS if daily else BRIEF + CHAT_STYLE
     system = brief+'\nFROZEN TRAINING REPORT:\n'+encode(view['evidence'])
     if live is not None and not daily:
         system += '\nLIVE PLANNING STATE (read for this message, newer than the frozen report):\n'+encode(live)
