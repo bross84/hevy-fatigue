@@ -38,10 +38,14 @@ DAILY_PENDING_RETRY_AGE = timedelta(minutes=5)
 DAILY_RECOMMENDATION_VERSION = 'daily-recommendation-v2'
 DAILY_ACTIONS = {
     'continue': 'Continue as planned',
-    'reduce': 'Ease off today',
+    'rest_day': 'Rest day or active recovery',
     'increase': 'Consider a small increase',
     'insufficient_evidence': 'Not enough evidence',
+    # Replies saved before rest_day existed still say "reduce". They stay readable with their
+    # old heading, but the coach is no longer asked to use it.
+    'reduce': 'Ease off today',
 }
+LEGACY_DAILY_ACTIONS = ('reduce',)
 # The brief asks for 160 characters; models routinely overshoot a character count by
 # a sentence clause, so the accepted size is looser than the requested one. The
 # model's own wording is stored unchanged; it is never truncated.
@@ -49,18 +53,21 @@ DAILY_REASON_MAX_CHARS = 300
 DAILY_RECOMMENDATION_INSTRUCTIONS = """
 For this first daily recommendation, return exactly one JSON object with keys
 "action" and "reason". No Markdown or additional fields. The action must be
-"continue", "reduce", "increase", or "insufficient_evidence". The reason is one
-plain-text sentence of at most 160 characters. Give the strongest reason for
-what to do at the next session, grounded in recent training, actual session
+"continue", "rest_day", "increase", or "insufficient_evidence".
+The reason is one plain-text sentence of at most 160 characters. Give the strongest
+reason for what to do at the next session, grounded in recent training, actual session
 spacing, performance or repeated check-ins. Never recommend more work based
 only on low fatigue, low volume, or days off. Use "increase" only when repeated
-training response supports a modest increase. Use "reduce" when the available
-evidence supports reducing today's demand. Use "insufficient_evidence" when
+training response supports a modest increase. Use "insufficient_evidence" when
 a useful call cannot be made. Keep the advice provisional.
-When daily_context.next_session has status "planned", ground the call in that session. Name the movements the
-check-in or recent stress bears on, and say whether to go ahead, ease them, or wait a day (for example, high
-posterior soreness against box squats or other heavy hip-hinge work). Judge from the movements and the
-check-in, not from a lift-type label. Use "reduce" when the call is to ease off or wait. Never state weights.
+Give a clear call the athlete can follow without testing anything. Use "continue" to train as planned,
+"rest_day" for no lifting today (the athlete rests or does easy movement such as a walk, mobility or light
+cardio; the heading reads "Rest day or active recovery", so do not pick between them). Never answer "ease off", "reduce" or "see how it feels", and never ask the
+athlete to try a warm-up or a set first to decide; pick one of the actions.
+When daily_context.next_session has status "planned", ground the call in that session. The reason may name
+the movements the check-in or recent stress bears on (for example, high posterior soreness against box squats
+or other heavy hip-hinge work) and why the call follows. Judge from the movements and the check-in, not from
+a lift-type label. Never state weights.
 When its status is "not_planned" or "unavailable", do not guess what the next session contains.
 This response format replaces the longer review format for the first answer.
 """
@@ -293,7 +300,9 @@ about report structure, word limits and citing field names are for reviews; in c
   the last top set, same RPE"). Put any real uncertainty in the same sentence, briefly, not in a caveat paragraph.
 - Have an opinion. When asked "should I", "what do you think" or "what would you do", pick one option and say why.
   Mention an alternative only when it is genuinely close or the athlete asked for options. Holding the plan is
-  often the right call; say so plainly.
+  often the right call; say so plainly. Make the call before the session, from the evidence you have. Do not tell
+  the athlete to go and see how a movement feels, warm up and decide, or "listen to your body"; say train as planned,
+  rest, or do easy recovery work, and give the reason.
 - Ask at most one short question, and only when the answer depends on something only the athlete knows (how a
   joint felt, what equipment is around, how the day went) or you cannot tell what they want. Do not end every
   reply with a question, an offer or a menu.
@@ -711,7 +720,7 @@ def parse_daily_recommendation(response):
         return None, 'The reply must be one JSON object with exactly the keys "action" and "reason".'
     action, reason = result['action'], result['reason']
     if not isinstance(action, str) or action not in DAILY_ACTIONS:
-        return None, 'The action must be one of: ' + ', '.join(DAILY_ACTIONS) + '.'
+        return None, 'The action must be one of: ' + ', '.join(a for a in DAILY_ACTIONS if a not in LEGACY_DAILY_ACTIONS) + '.'
     if not isinstance(reason, str):
         return None, 'The reason must be text.'
     reason = reason.strip()

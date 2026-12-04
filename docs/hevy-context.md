@@ -468,8 +468,12 @@ the live planning state, but prepare() now reads live_planning once and freezes
 daily_context.next_session with the daily evidence: the first unfinished day of the
 active plan (day number, name, movement titles, set reps/RPE/type; no weights), or
 status not_planned or unavailable with a note not to guess. The instructions let the
-advice name those movements and say to go ahead, ease them or wait a day (action
-"reduce"), judged from the movements and the check-in, not from lift-type labels. The
+advice name those movements in its reason, judged from the movements and the check-in,
+not from lift-type labels. The heading is still a fixed label chosen by action, now
+Continue as planned, Rest day or active recovery (rest_day; one heading, the coach does
+not choose between them), Consider a small increase or Not enough evidence; the coach is told to give a clear call and never
+to answer "ease off" or "see how it feels". "reduce" is no longer offered, but replies
+already saved with it still parse and keep the heading "Ease off today". The
 daily version and identity are unchanged, so a check-in that already has a saved reply
 keeps it; the new context appears on new check-ins (changed ratings) only. Follow-up
 messages in a daily conversation already receive the full live plan.
