@@ -1524,50 +1524,20 @@ tbody tr:hover td { background: var(--row-hover); }
   line-height: 1.35;
 }
 
-.session-log-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
+.session-log-scoring {
+  margin-top: 8px;
 }
 
-.session-badge {
+.session-scoring-chip {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 11px;
   font-weight: 600;
-  line-height: 1;
-}
-
-.session-badge-strength {
-  background: color-mix(in srgb, var(--success) 16%, transparent);
-  color: var(--success);
-}
-.session-badge-hypertrophy {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
-}
-
-.session-badge-conditioning {
-  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  line-height: 1.2;
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
   color: var(--warn);
-}
-
-.session-badge-cardio {
-  background: color-mix(in srgb, var(--posterior) 18%, transparent);
-  color: var(--posterior);
-}
-
-.session-badge-pending {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  color: var(--danger);
-}
-
-.session-badge-verified {
-  background: color-mix(in srgb, var(--success) 14%, transparent);
-  color: var(--success);
 }
 
 .session-log-meta {
@@ -1737,10 +1707,6 @@ tbody tr:hover td { background: var(--row-hover); }
 
   .session-detail-grid {
     grid-template-columns: 1fr;
-  }
-
-  .session-log-badges {
-    justify-content: flex-start;
   }
 }
 
@@ -3024,11 +2990,6 @@ body.ai-open main {
 
 <!-- ══════════════ WORKOUTS TAB ══════════════ -->
 <section id="tab-workouts" class="tab-content">
-  <div class="card">
-    <div class="card-title">Session Verification Queue</div>
-    <div id="session-verify-wrap"><div class="loading-wrap"><span class="spinner"></span></div></div>
-  </div>
-
   <div class="card">
     <div class="card-title">Session Log</div>
     <div id="session-log-wrap"><div class="loading-wrap"><span class="spinner"></span></div></div>
@@ -4432,7 +4393,7 @@ function _buildAIContextPreviewFromSnapshot(snapshot) {
   } else {
     recentSessions.forEach(session => {
       lines.push(
-        `Session: ${_aiFmtText(session.workout_date)} | ${_aiFmtText(session.workout_title)} | modality=${_aiFmtText(session.modality)} | status=${_aiFmtText(session.verification_status)} | sRPE=${_aiFmtNum(session.srpe)}`
+        `Session: ${_aiFmtText(session.workout_date)} | ${_aiFmtText(session.workout_title)} | sRPE=${_aiFmtNum(session.srpe)}`
       );
     });
   }
@@ -5791,40 +5752,27 @@ function _mvtInitHandlers() {
 // ═══ Workouts tab ═════════════════════════════════════
 async function loadWorkouts() {
   workoutsLoaded = true;
-  loadSessionVerificationQueue();
   loadSessionLog();
 }
 
-function _sessionBadgeClass(modalityOrStatus) {
-  const key = String(modalityOrStatus || '').toLowerCase();
-  if (['strength', 'hypertrophy', 'conditioning', 'cardio', 'pending', 'verified'].includes(key)) {
-    return `session-badge session-badge-${key}`;
-  }
-  return 'session-badge';
-}
-
-function _fmtVerifDate(isoDate) {
-  if (!isoDate) return '';
-  try {
-    return new Date(isoDate + 'T00:00:00').toLocaleDateString('en-US', {
-      weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
-    });
-  } catch {
-    return isoDate;
-  }
-}
-
-function _fmtVerifModality(modality, srpe) {
-  const label = { strength: 'ST', hypertrophy: 'HYP', conditioning: 'CON', cardio: 'CAR' }[String(modality).toLowerCase()] || modality;
-  return srpe != null ? `${label} · sRPE ${srpe}` : label;
-}
-
+// Session Log filters (#200): by what a session contains, never by a session-type label.
 function _sessionFilterMatches(session) {
-  if (sessionLogFilter === 'all') return true;
-  if (sessionLogFilter === 'pending' || sessionLogFilter === 'verified') {
-    return session.verification_status === sessionLogFilter;
+  const lifting = Number(session.lifting_sets || 0) > 0;
+  if (sessionLogFilter === 'lifting') return lifting;
+  if (sessionLogFilter === 'cardio') return !lifting;
+  if (sessionLogFilter === 'no-srpe') return !lifting && session.srpe == null;
+  return true;
+}
+
+// The counted/not-scored chip under a session, or '' for days scored before the change.
+function _sessionScoringChip(session) {
+  if (session.scored_by === 'sets' && Number(session.unscored_sets || 0) > 0) {
+    return `<span class="session-scoring-chip">${Number(session.unscored_sets)} of ${Number(session.lifting_sets)} sets not scored: no RPE</span>`;
   }
-  return session.modality === sessionLogFilter;
+  if (session.scored_by === 'not_counted') {
+    return `<span class="session-scoring-chip">Not counted yet: add a session RPE under Edit</span>`;
+  }
+  return '';
 }
 
 function _sessionFatigueAnnotation(session) {
@@ -5841,17 +5789,13 @@ function _sessionFatigueAnnotation(session) {
 }
 
 function _sessionStatusNote(session) {
-  if (session.verification_status === 'pending') {
+  if (session.scored_by === 'srpe_minutes') return 'Counted as session RPE × minutes.';
+  if (session.scored_by === 'before_change' && session.verification_status === 'pending') {
     return session.needs_manual_duration
-      ? 'Pending verification - manual duration still required.'
-      : 'Pending verification - review modality and confirm session inputs.';
+      ? 'Not counted: add its minutes under Edit.'
+      : 'Not counted: save its minutes and session RPE under Edit.';
   }
-  if (session.modality === 'conditioning' || session.modality === 'cardio') {
-    return session.srpe == null
-      ? 'Verified without sRPE details available.'
-      : `Verified with sRPE ${_fmt1(session.srpe)}.`;
-  }
-  return 'Verified and ready for detail review.';
+  return '';
 }
 
 function setSessionLogFilter(filterKey) {
@@ -5884,7 +5828,6 @@ function toggleSessionLogEdit(btn) {
   editWrap.style.display = opening ? 'block' : 'none';
   btn.textContent = opening ? 'Cancel Edit' : 'Edit';
   if (detailBtn) detailBtn.disabled = opening;
-  if (opening) _toggleSessionSrpe(editWrap);
 }
 
 function _resetSessionLogEdit(card) {
@@ -5909,11 +5852,9 @@ async function saveSessionLogEdit(btn) {
   if (!card) return;
 
   const sessionId = card.getAttribute('data-session-id');
-  const modality = card.querySelector('.sv-modality')?.value;
   const durationRaw = card.querySelector('.sv-duration')?.value;
   const srpeRaw = card.querySelector('.sv-srpe')?.value;
   const statusEl = card.querySelector('.session-edit-status');
-  const isConditioningOrCardio = modality === 'conditioning' || modality === 'cardio';
 
   const durationNum = durationRaw === '' ? NaN : Number(durationRaw);
   if (!Number.isFinite(durationNum) || durationNum < 1 || durationNum > 480) {
@@ -5922,17 +5863,18 @@ async function saveSessionLogEdit(btn) {
     return;
   }
 
+  // #200: no session-type label. Saving a pending session confirms it, so an older day still
+  // waiting on its inputs gets counted once they are in.
   const payload = {
-    modality,
     duration_minutes: Math.round(durationNum),
-    verify: false,
+    verify: card.getAttribute('data-pending') === '1',
   };
 
-  if (isConditioningOrCardio) {
-    const srpeNum = srpeRaw === '' ? NaN : Number(srpeRaw);
+  if (srpeRaw !== '' && srpeRaw != null) {
+    const srpeNum = Number(srpeRaw);
     if (!Number.isFinite(srpeNum) || srpeNum < 0 || srpeNum > 10) {
       statusEl.style.color = 'var(--danger)';
-      statusEl.textContent = 'sRPE is required for conditioning/cardio (0-10).';
+      statusEl.textContent = 'Session RPE must be between 0 and 10.';
       return;
     }
     payload.srpe = srpeNum;
@@ -5952,7 +5894,6 @@ async function saveSessionLogEdit(btn) {
     if (!r.ok) throw new Error(d.detail || 'Save failed.');
 
     await loadSessionLog();
-    await loadSessionVerificationQueue();
   } catch (e) {
     statusEl.style.color = 'var(--danger)';
     statusEl.textContent = e.message || 'Save failed.';
@@ -6038,7 +5979,7 @@ function _renderSessionDetail(detail) {
         ${session.srpe == null ? '' : _sessionDetailMetric('Session RPE', _fmt1(session.srpe))}
       </div>
       ${detail.srpe_adjustment?.note ? `<div class="session-detail-note srpe-feel-note">${escHtml(detail.srpe_adjustment.note)}</div>` : ''}
-      <div class="session-detail-note">Per-set stress is shown here using the same strength/hypertrophy pathway as the existing stress model.</div>
+      <div class="session-detail-note">${detail.scoring ? (detail.scoring.unscored_sets ? `Only sets with an RPE add stress: ${Number(detail.scoring.unscored_sets)} of ${Number(detail.scoring.lifting_sets)} sets have none and are not scored.` : 'Every lifting set has an RPE and is scored.') : 'Per-set stress, scored with the rules in use on this date.'}</div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Exercise Summary</div>
         ${exercisesHtml}
@@ -6061,7 +6002,7 @@ function _renderSessionDetail(detail) {
         ${_sessionDetailMetric('Peripheral', stress ? _fmt1(stress.peripheral) : '—')}
         ${_sessionDetailMetric('Exercises', summary.exercise_count || 0)}
       </div>
-      <div class="session-detail-note">Conditioning sessions use sRPE × duration, then distribute load using the average mapped exercise split for the session. Knee ${_fmt1((pattern.knee || 0) * 100)}%, Hip ${_fmt1((pattern.hip || 0) * 100)}%, Push ${_fmt1((pattern.push || 0) * 100)}%, Pull ${_fmt1((pattern.pull || 0) * 100)}%.</div>
+      <div class="session-detail-note">Counted as session RPE × minutes, then spread using the average mapped exercise split for the session. Knee ${_fmt1((pattern.knee || 0) * 100)}%, Hip ${_fmt1((pattern.hip || 0) * 100)}%, Push ${_fmt1((pattern.push || 0) * 100)}%, Pull ${_fmt1((pattern.pull || 0) * 100)}%.</div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Exercise Summary</div>
         ${exercisesHtml}
@@ -6079,7 +6020,7 @@ function _renderSessionDetail(detail) {
         ${_sessionDetailMetric('Peripheral', stress ? _fmt1(stress.peripheral) : '—')}
         ${_sessionDetailMetric('Exercises', summary.exercise_count || 0)}
       </div>
-      <div class="session-detail-note">Cardio uses the same sRPE × duration session load, then applies the fixed 30% central / 70% peripheral split.</div>
+      <div class="session-detail-note">Counted as session RPE × minutes, split 30% whole-body / 70% local because none of its exercises maps to Knee, Hip, Push or Pull.</div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Exercise Summary</div>
         ${exercisesHtml}
@@ -6090,14 +6031,13 @@ function _renderSessionDetail(detail) {
   const pending = detail.pending_requirements || {};
   return `
     <div class="session-detail-grid">
-      ${_sessionDetailMetric('Imported Modality', (session.modality || 'unknown').replace(/^./, c => c.toUpperCase()))}
       ${_sessionDetailMetric('Duration', session.duration_minutes == null ? 'Pending' : `${session.duration_minutes} min`)}
       ${_sessionDetailMetric('sRPE Needed', pending.needs_srpe ? 'Yes' : 'No')}
       ${_sessionDetailMetric('Sets', summary.set_count || 0)}
       ${_sessionDetailMetric('Exercises', summary.exercise_count || 0)}
       ${_sessionDetailMetric('Avg RPE', summary.avg_rpe == null ? '—' : _fmt1(summary.avg_rpe))}
     </div>
-    <div class="session-detail-note">This session is still pending verification. ${pending.needs_manual_duration ? 'Add a valid duration before verification.' : 'Review modality and confirm the imported session fields.'}</div>
+    <div class="session-detail-note">${detail.scoring ? 'Not counted yet: add a session RPE under Edit.' : (pending.needs_manual_duration ? 'Not counted: add its minutes under Edit.' : 'Not counted: save its minutes and session RPE under Edit.')}</div>
     <div class="session-detail-section">
       <div class="session-detail-section-title">Exercise Summary</div>
       ${exercisesHtml}
@@ -6149,12 +6089,9 @@ function renderSessionLog() {
   const filtered = sessionLogRows.filter(_sessionFilterMatches);
   const filterButtons = [
     ['all', 'All'],
-    ['pending', 'Pending'],
-    ['verified', 'Verified'],
-    ['strength', 'Strength'],
-    ['hypertrophy', 'Hypertrophy'],
-    ['conditioning', 'Conditioning'],
-    ['cardio', 'Cardio'],
+    ['lifting', 'Lifting'],
+    ['cardio', 'Cardio and classes'],
+    ['no-srpe', 'No session RPE'],
   ].map(([key, label]) => `<button class="${sessionLogFilter === key ? 'active' : ''}" onclick="setSessionLogFilter('${key}')">${label}</button>`).join('');
 
   if (!filtered.length) {
@@ -6175,23 +6112,19 @@ function renderSessionLog() {
     </div>
     <div class="session-log-list">
       ${filtered.map(session => `
-        <div class="session-log-item" data-session-id="${escHtml(String(session.hevy_workout_id))}">
+        <div class="session-log-item" data-session-id="${escHtml(String(session.hevy_workout_id))}" data-pending="${session.verification_status === 'pending' ? '1' : '0'}">
           <div class="session-log-head">
             <div>
               <div class="session-log-title">${escHtml(session.workout_title || 'Untitled workout')}</div>
               <div class="session-log-meta">
                 <span>${escHtml(session.workout_date)}</span>
                 <span>${session.duration_minutes == null ? 'Duration pending' : `${Math.round(Number(session.duration_minutes))} min`}</span>
-                <span>Confidence ${(Number(session.modality_confidence || 0) * 100).toFixed(0)}%</span>
                 <span>${session.srpe == null ? 'sRPE -' : `sRPE ${_fmt1(session.srpe)}`}</span>
               </div>
             </div>
-            <div class="session-log-badges">
-              <span class="${_sessionBadgeClass(session.modality)}">${escHtml((session.modality || 'unknown').replace(/^./, c => c.toUpperCase()))}</span>
-              <span class="${_sessionBadgeClass(session.verification_status)}">${escHtml((session.verification_status || 'unknown').replace(/^./, c => c.toUpperCase()))}</span>
-            </div>
           </div>
           <div class="session-log-fatigue">${escHtml(_sessionFatigueAnnotation(session))}</div>
+          ${_sessionScoringChip(session) ? `<div class="session-log-scoring">${_sessionScoringChip(session)}</div>` : ''}
           <div class="session-log-actions">
             <div class="session-log-status-note">${escHtml(_sessionStatusNote(session))}</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -6203,21 +6136,12 @@ function renderSessionLog() {
             <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Editing</div>
             <div class="verify-fields" style="margin-bottom:8px;">
               <div class="verify-field">
-                <label>Modality</label>
-                <select class="sv-modality" onchange="_toggleSessionSrpe(this.closest('.session-edit-wrap'))">
-                  ${_modalityOption('strength', session.modality)}
-                  ${_modalityOption('hypertrophy', session.modality)}
-                  ${_modalityOption('conditioning', session.modality)}
-                  ${_modalityOption('cardio', session.modality)}
-                </select>
-              </div>
-              <div class="verify-field">
                 <label>Duration (min)</label>
                 <input type="number" min="1" max="480" class="sv-duration" value="${session.duration_minutes == null ? '' : Number(session.duration_minutes)}" placeholder="required">
               </div>
-              <div class="verify-field sv-srpe-row" style="display:none;">
-                <label>sRPE (0-10)</label>
-                <input type="number" min="0" max="10" step="0.5" class="sv-srpe" value="${session.srpe ?? ''}" placeholder="required for conditioning/cardio">
+              <div class="verify-field sv-srpe-row">
+                <label>Session RPE (0-10)</label>
+                <input type="number" min="0" max="10" step="0.5" class="sv-srpe" value="${session.srpe ?? ''}" placeholder="${Number(session.lifting_sets || 0) > 0 ? 'optional' : 'needed to count it'}">
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -6232,8 +6156,6 @@ function renderSessionLog() {
     </div>
     ${sessionLogHasMore ? `<div class="session-log-load-more"><button class="btn btn-secondary" onclick="loadMoreSessionLog()">Load More</button></div>` : ''}
   `;
-
-  wrap.querySelectorAll('.session-edit-wrap').forEach(editWrap => _toggleSessionSrpe(editWrap));
 }
 
 async function loadSessionLog() {
@@ -6275,171 +6197,6 @@ async function _loadSessionLogPage(append) {
   sessionLogOffset += page.length;
   sessionLogHasMore = page.length === SESSION_LOG_PAGE_SIZE;
   renderSessionLog();
-}
-
-function _modalityOption(modality, current) {
-  const selected = modality === current ? 'selected' : '';
-  const label = modality.charAt(0).toUpperCase() + modality.slice(1);
-  return `<option value="${modality}" ${selected}>${label}</option>`;
-}
-
-function _toggleSessionSrpe(container) {
-  const modality = container.querySelector('.sv-modality')?.value;
-  const srpeRow = container.querySelector('.sv-srpe-row');
-  const srpeInput = container.querySelector('.sv-srpe');
-  const needsSrpe = modality === 'conditioning' || modality === 'cardio';
-  if (!srpeRow || !srpeInput) return;
-  srpeRow.style.display = needsSrpe ? 'block' : 'none';
-  srpeInput.required = needsSrpe;
-}
-
-async function loadSessionVerificationQueue() {
-  const wrap = document.getElementById('session-verify-wrap');
-  if (!wrap) return;
-
-  wrap.innerHTML = '<div class="loading-wrap"><span class="spinner"></span> Loading pending sessions…</div>';
-
-  try {
-    const r = await fetch('/api/workout-sessions/pending?days=45');
-    const sessions = await r.json();
-
-    if (!r.ok) throw new Error(sessions.detail || 'Failed to load pending sessions.');
-
-    if (!sessions.length) {
-      wrap.innerHTML = '<div class="loading-wrap" style="color:var(--muted)">No sessions pending verification.</div>';
-      return;
-    }
-
-    wrap.innerHTML = `<div class="verify-list">${sessions.map(s => {
-      const displayTitle = (s.workout_title || 'Untitled workout').replace(/@(\d+(?:\.\d+)?)/g, '').trim() || 'Untitled workout';
-      const title = escHtml(displayTitle);
-      const needsDuration = s.needs_manual_duration || !Number.isFinite(Number(s.duration_minutes));
-      return `<div class="verify-item" data-session-id="${escHtml(String(s.hevy_workout_id))}">
-        <div class="verify-head">
-          <div class="verify-title">${title}</div>
-          <div class="verify-meta">${_fmtVerifDate(s.workout_date)}${s.duration_minutes != null ? ' · ' + Math.round(Number(s.duration_minutes)) + ' min' : ''}${s.modality ? ' · ' + _fmtVerifModality(s.modality, s.srpe) : ''} · confidence ${(Number(s.modality_confidence || 0) * 100).toFixed(0)}%</div>
-        </div>
-        <div id="verif-detail-${escHtml(String(s.hevy_workout_id))}" class="verif-detail"><div class="verif-detail-meta">Loading exercises…</div></div>
-        <div class="verify-fields">
-          <div class="verify-field">
-            <label>Modality</label>
-            <select class="sv-modality">
-              ${_modalityOption('strength', s.modality)}
-              ${_modalityOption('hypertrophy', s.modality)}
-              ${_modalityOption('conditioning', s.modality)}
-              ${_modalityOption('cardio', s.modality)}
-            </select>
-          </div>
-          <div class="verify-field">
-            <label>Duration (min)</label>
-            <input type="number" min="1" max="480" class="sv-duration" value="${needsDuration ? '' : Number(s.duration_minutes)}" placeholder="required">
-          </div>
-          <div class="verify-field sv-srpe-row" style="display:none;">
-            <label>sRPE (0-10)</label>
-            <input type="number" min="0" max="10" step="0.5" class="sv-srpe" value="${s.srpe ?? ''}" placeholder="required for conditioning/cardio">
-          </div>
-        </div>
-        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <button class="btn btn-primary" style="width:auto;padding:8px 12px;" onclick="verifySessionFromCard(this)">Verify Session</button>
-          ${needsDuration ? '<span style="font-size:11px;color:var(--warn);">Manual duration required before verification.</span>' : ''}
-        </div>
-        <div class="verify-status"></div>
-      </div>`;
-    }).join('')}</div>`;
-
-    wrap.querySelectorAll('.verify-item').forEach(card => {
-      const modalitySelect = card.querySelector('.sv-modality');
-      if (modalitySelect) {
-        modalitySelect.addEventListener('change', () => _toggleSessionSrpe(card));
-      }
-      _toggleSessionSrpe(card);
-    });
-
-    sessions.forEach(s => {
-      const detailEl = document.getElementById(`verif-detail-${s.hevy_workout_id}`);
-      if (!detailEl) return;
-      fetch(`/api/workout-sessions/${encodeURIComponent(s.hevy_workout_id)}/exercises`)
-        .then(r => r.ok ? r.json() : Promise.reject())
-        .then(exercises => {
-          if (!exercises.length) {
-            detailEl.innerHTML = '<div class="verif-detail-meta">No exercises logged.</div>';
-            return;
-          }
-          detailEl.innerHTML = `
-            <div class="verif-detail-meta">Exercises</div>
-            <ul class="verif-exercise-list">
-              ${exercises.map(e => `<li>${escHtml(e.title)} — ${e.set_count} set${e.set_count !== 1 ? 's' : ''}</li>`).join('')}
-            </ul>
-          `;
-        })
-        .catch(() => {
-          detailEl.innerHTML = '<div class="verif-detail-meta">Could not load exercises.</div>';
-        });
-    });
-  } catch (e) {
-    wrap.innerHTML = `<div style="color:var(--danger)">Failed to load session verification queue: ${escHtml(e.message || '')}</div>`;
-  }
-}
-
-async function verifySessionFromCard(btn) {
-  const card = btn.closest('.verify-item');
-  if (!card) return;
-
-  const sessionId = card.getAttribute('data-session-id');
-  const modality = card.querySelector('.sv-modality')?.value;
-  const durationRaw = card.querySelector('.sv-duration')?.value;
-  const srpeRaw = card.querySelector('.sv-srpe')?.value;
-  const statusEl = card.querySelector('.verify-status');
-  const isConditioningOrCardio = modality === 'conditioning' || modality === 'cardio';
-
-  const durationNum = durationRaw === '' ? NaN : Number(durationRaw);
-  if (!Number.isFinite(durationNum) || durationNum < 1 || durationNum > 480) {
-    statusEl.style.color = 'var(--danger)';
-    statusEl.textContent = 'Enter a valid duration between 1 and 480 minutes.';
-    return;
-  }
-
-  const payload = {
-    modality,
-    duration_minutes: Math.round(durationNum),
-  };
-
-  if (isConditioningOrCardio) {
-    const srpeNum = srpeRaw === '' ? NaN : Number(srpeRaw);
-    if (!Number.isFinite(srpeNum) || srpeNum < 0 || srpeNum > 10) {
-      statusEl.style.color = 'var(--danger)';
-      statusEl.textContent = 'sRPE is required for conditioning/cardio (0-10).';
-      return;
-    }
-    payload.srpe = srpeNum;
-  }
-
-  statusEl.style.color = 'var(--muted)';
-  statusEl.textContent = 'Verifying…';
-  btn.disabled = true;
-
-  try {
-    const r = await fetch(`/api/workout-sessions/${encodeURIComponent(sessionId)}/verify`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const d = await r.json();
-    if (!r.ok) {
-      throw new Error(d.detail || 'Verification failed.');
-    }
-
-    statusEl.style.color = 'var(--success)';
-    statusEl.textContent = 'Verified.';
-    await loadSessionVerificationQueue();
-    await loadSessionLog();
-    _updateWoPendingBadge();
-  } catch (e) {
-    statusEl.style.color = 'var(--danger)';
-    statusEl.textContent = e.message || 'Verification failed.';
-  } finally {
-    btn.disabled = false;
-  }
 }
 
 // ═══ Exercises info toggle ════════════════════════════
@@ -7120,8 +6877,6 @@ function renderDashboardRecentSessions(payload) {
   }
 
   const rows = sessions.map(session => {
-    const modality = String(session.modality || 'strength').toLowerCase();
-    const modalityLabel = modality.charAt(0).toUpperCase() + modality.slice(1);
     const title = escHtml(session.workout_title || session.title || 'Session');
     const dateLabel = escHtml(_dateLabel(session.workout_date || session.date || todayStr()));
     const duration = session.duration_minutes != null ? `${Number(session.duration_minutes)} min` : null;
@@ -7129,7 +6884,7 @@ function renderDashboardRecentSessions(payload) {
     const meta = [dateLabel, duration, srpe].filter(Boolean).join(' · ');
     return `
       <div class="recent-session-item" style="cursor:pointer;" onclick="navigateToSession('${escHtml(String(session.hevy_workout_id))}')">
-        <div class="recent-session-title"><span class="${_sessionBadgeClass(modality)}">${escHtml(modalityLabel)}</span> ${title}</div>
+        <div class="recent-session-title">${title}</div>
         <div class="recent-session-meta">${meta}</div>
       </div>
     `;

@@ -1062,3 +1062,17 @@ a separate review button. Use disposable data to test save and recovery.
 
 No migration is required. Rollback to the prior image restores the prior Finish
 display and Recent review.
+
+## Scoring sessions by content release checks (2026-12-05, #200)
+
+The first startup of this build writes app setting `session_labels_retired_start` with that
+day's local date and marks pending sessions on or after it verified. Nothing else in either
+database changes, and no logging data is touched. Days before that date keep their label-based
+numbers. After an authorized update, open Workouts. Check that the Verification Queue is gone,
+that the four filters work and that the next lifting session shows its not-scored count. Then
+give a run a session RPE under Edit and confirm the dashboard load rises the next day.
+
+Rollback to the prior image ignores the setting and scores every day by labels again. Sessions
+imported meanwhile keep their inferred label, are verified, and have no `@N` session RPE. Keep
+the setting on rollback: re-releasing then resumes from the original date. Deleting it would move
+the start to the re-release day.

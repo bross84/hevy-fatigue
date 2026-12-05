@@ -2,6 +2,8 @@ from collections import defaultdict
 import json
 import re
 
+import database
+import session_scoring
 from database import SessionLocal, WorkoutLog, WorkoutSession, ExerciseMapping, ExerciseCanonical, ExerciseConflict, AppSetting, init_db
 from hevy_client import HevyClient
 from rpe_table import calculate_e1rm, seed_rpe_table
@@ -441,16 +443,22 @@ def _process_workout(db, workout, canonical_map):
         exercises=exercises,
         conditioning_cache=exercise_conditioning_cache,
     )
-    srpe_from_title = _extract_srpe_from_title(workout_title)
     duration_minutes = _compute_duration_minutes(start_dt, end_dt)
-    verification_status, verified_at = _resolve_verification(
-        modality=modality,
-        confidence=modality_confidence,
-        duration_minutes=duration_minutes,
-        auto_verify_confidence_threshold=auto_verify_confidence_threshold,
-        srpe=srpe_from_title,
-        srpe_from_title=srpe_from_title is not None,
-    )
+    if session_scoring.applies(workout_date, session_scoring.start_date(db, database)):
+        # Labels retired (#200): no verification step and no @N title tags. Marking the session
+        # verified keeps it in exercise metrics, which read verified sessions only.
+        srpe_from_title = None
+        verification_status, verified_at = "verified", datetime.utcnow()
+    else:
+        srpe_from_title = _extract_srpe_from_title(workout_title)
+        verification_status, verified_at = _resolve_verification(
+            modality=modality,
+            confidence=modality_confidence,
+            duration_minutes=duration_minutes,
+            auto_verify_confidence_threshold=auto_verify_confidence_threshold,
+            srpe=srpe_from_title,
+            srpe_from_title=srpe_from_title is not None,
+        )
 
     existing_session = (
         db.query(WorkoutSession)

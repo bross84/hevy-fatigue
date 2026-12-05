@@ -26,6 +26,7 @@ import daily_coaching
 import database as host_database
 import joint_baseline
 import srpe_modifier
+import session_scoring
 import joint_coaching
 from rackbook.local_day import local_today
 from readiness_context import historical_ranges
@@ -155,7 +156,8 @@ class MappingUpdate(BaseModel):
 
 
 class SessionVerificationUpdate(BaseModel):
-    modality: str
+    # Optional since labels were retired (#200): omitted keeps the stored value.
+    modality: Optional[str] = None
     duration_minutes: Optional[int] = Field(None, ge=1, le=480)
     srpe: Optional[float] = Field(None, ge=0.0, le=10.0)
     verify: bool = True
@@ -211,6 +213,11 @@ def calculate_stress_scores(
 
     Unverified conditioning/cardio sessions contribute zero stress (silent).
     Multiple sessions on the same date are summed.
+
+    From the labels-retired start (#200, session_scoring.py) a day is scored by content instead:
+    only rated lifting sets use Pathway 1 (unrated sets are left out), Pathway 4 is gone, and a
+    session with no lifting sets uses Pathway 2 when its exercises have pattern mappings or
+    Pathway 3 otherwise, once it has sRPE and duration. Labels and verification are ignored.
     Returns {"central": float, "peripheral": float, "knee": float, "hip": float, "push": float, "pull": float}
     """
     HYP_FALLBACK_THRESHOLD = 0.50
@@ -238,9 +245,12 @@ def calculate_stress_scores(
         if not (s.is_conditioning or s.exercise_title in conditioning_titles)
     ]
 
+    by_content = session_scoring.applies(target_date, session_scoring.start_date(db, host_database))
+
     # Choose the HYP stress source before accumulating any per-set stress.
     # A qualifying fallback replaces the entire session, including sets with RPE.
-    hyp_sessions = (
+    # Days scored by content have no Hypertrophy fallback (#200).
+    hyp_sessions = [] if by_content else (
         db.query(WorkoutSession)
         .filter(
             WorkoutSession.workout_date == target_date,
@@ -306,6 +316,8 @@ def calculate_stress_scores(
     for s in working_sets:
         if s.workout_id in hyp_fallback_ids:
             continue
+        if by_content and not session_scoring.is_rated(s):
+            continue  # Unrated lifting sets are left out, never estimated (#201).
         c = get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
         p = get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
         central    += c
@@ -334,6 +346,43 @@ def calculate_stress_scores(
 
     # ── Pathways 2 & 3: Conditioning / Cardio ────────────────────────────────
     scaling_factor = conditioning_scale if conditioning_scale > 0.0 else 29.0
+
+    if by_content:
+        # Sessions with no lifting sets count once they have sRPE and minutes (#200). Lifting
+        # sessions are never scored by minutes, even when every set was unrated.
+        lifting_ids = {s.workout_id for s in working_sets}
+        for session in (db.query(WorkoutSession)
+                        .filter(WorkoutSession.workout_date == target_date,
+                                WorkoutSession.srpe.isnot(None),
+                                WorkoutSession.duration_minutes.isnot(None))
+                        .all()):
+            if session.hevy_workout_id in lifting_ids or not session.duration_minutes:
+                continue
+            raw = (session.srpe * session.duration_minutes) / scaling_factor
+            titles = {s.exercise_title for s in sets if s.workout_id == session.hevy_workout_id and s.exercise_title}
+            maps = (db.query(ExerciseMapping).filter(ExerciseMapping.exercise_title.in_(titles)).all()
+                    if titles else [])
+            split = session_scoring.pattern_split(maps)
+            if split is None:
+                # Plain cardio: whole-body only, as Pathway 3.
+                central += raw * 0.30
+                peripheral += raw * 0.70
+                continue
+            # A circuit: spread over its movements, as Pathway 2.
+            central += raw * sum(v ** 2 for v in split.values())
+            peripheral += raw * sum(split.values())
+            knee += raw * split['knee']
+            hip += raw * split['hip']
+            push += raw * split['push']
+            pull += raw * split['pull']
+        return {
+            "central":    round(central,    3),
+            "peripheral": round(peripheral, 3),
+            "knee":       round(knee,       3),
+            "hip":        round(hip,        3),
+            "push":       round(push,       3),
+            "pull":       round(pull,       3),
+        }
 
     cond_sessions = (
         db.query(WorkoutSession)
@@ -474,6 +523,11 @@ def startup():
         # The session RPE feel check applies from the day this version first starts (#199).
         if _get_setting_value(db, srpe_modifier.START_SETTING) is None:
             _set_setting_value(db, srpe_modifier.START_SETTING, local_today().isoformat())
+        # Sessions are scored by content, without labels or verification, from the day this
+        # version first starts (#200); earlier days keep their label-based numbers.
+        if _get_setting_value(db, session_scoring.START_SETTING) is None:
+            _set_setting_value(db, session_scoring.START_SETTING, local_today().isoformat())
+        session_scoring.verify_retired_days(db, host_database)
         db.commit()
     finally:
         db.close()
@@ -2257,8 +2311,7 @@ def _build_ai_system_prompt(db: Session) -> str:
         lines.append("No recent sessions found")
     else:
         for session in recent_sessions:
-            modality_text = _fmt_text(session.modality)
-            modality_display = modality_text.title() if modality_text != "N/A" else modality_text
+            # No session-type label (#200): the coach reads the sets, RPEs and check-ins.
             duration_display = (
                 f"{int(session.duration_minutes)}min"
                 if session.duration_minutes is not None
@@ -2269,7 +2322,6 @@ def _build_ai_system_prompt(db: Session) -> str:
             lines.append(
                 f"- {_fmt_text(session.workout_date)} | "
                 f"{_fmt_text(session.workout_title)} | "
-                f"{modality_display} | "
                 f"{duration_display} | "
                 f"sRPE: {_fmt_num(session.srpe, 1)}"
                 + (f" | {feel['note']}" if feel and feel.get('note') else "")
@@ -2794,9 +2846,12 @@ def get_workout_sessions(
         .limit(limit)
         .all()
     )
+    labels_start = session_scoring.start_date(db, host_database)
 
     return [
         {
+            # How the session is counted and its lifting/scored/unscored set counts (#200).
+            **session_scoring.session_summary(db, host_database, row, labels_start),
             "hevy_workout_id": row.hevy_workout_id,
             "workout_date": str(row.workout_date),
             "workout_title": row.workout_title,
@@ -2928,6 +2983,20 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
         })
 
     detail_type = "pending" if session_row.verification_status == "pending" else session_row.modality
+    stress_sets = workout_sets
+    labels_start = session_scoring.start_date(db, host_database)
+    by_content = session_scoring.applies(session_row.workout_date, labels_start)
+    if by_content:
+        # Labels retired (#200): the session's own sets decide how it is shown and scored.
+        cond = session_scoring.conditioning_titles(db, host_database, {s.exercise_title for s in workout_sets})
+        lifting = [s for s in workout_sets if session_scoring.is_lifting(s, cond)]
+        if lifting:
+            detail_type = "strength"
+            stress_sets = [s for s in lifting if session_scoring.is_rated(s)]
+        else:
+            titles = {s.exercise_title for s in workout_sets if s.exercise_title}
+            maps = db.query(ExerciseMapping).filter(ExerciseMapping.exercise_title.in_(titles)).all() if titles else []
+            detail_type = "conditioning" if session_scoring.pattern_split(maps) else "cardio"
 
     response = {
         "detail_type": detail_type,
@@ -2953,16 +3022,17 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
             "avg_rpe": round(sum(rpe_values) / len(rpe_values), 1) if rpe_values else None,
         },
         "exercises": exercises,
+        **({"scoring": session_scoring.session_summary(db, host_database, session_row, labels_start)} if by_content else {}),
     }
 
     if detail_type in {"strength", "hypertrophy"}:
         central = sum(
             get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
-            for s in workout_sets
+            for s in stress_sets
         )
         peripheral = sum(
             get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
-            for s in workout_sets
+            for s in stress_sets
         )
         feel = srpe_modifier.session_adjustment(db, host_database, session_row)
         response["stress"] = {
@@ -3045,12 +3115,18 @@ def verify_workout_session(
     if not session_row:
         raise HTTPException(status_code=404, detail=f"Workout session {hevy_workout_id} not found")
 
-    modality = _normalize_modality(data.modality)
+    modality = _normalize_modality(data.modality) if data.modality else session_row.modality
     duration_minutes = data.duration_minutes if data.duration_minutes is not None else session_row.duration_minutes
     srpe = data.srpe if data.srpe is not None else session_row.srpe
 
-    # Editing and verifying share this endpoint and use the same field validation rules.
-    _assert_session_can_be_verified(modality=modality, duration_minutes=duration_minutes, srpe=srpe)
+    if session_scoring.applies(session_row.workout_date, session_scoring.start_date(db, host_database)):
+        # Labels retired (#200): only minutes and session RPE are edited; field ranges are
+        # checked by the request model, and a run without a session RPE is simply not counted.
+        if duration_minutes is None or not 1 <= duration_minutes <= 480:
+            raise HTTPException(status_code=422, detail="Valid duration_minutes (1..480) is required.")
+    else:
+        # Editing and verifying share this endpoint and use the same field validation rules.
+        _assert_session_can_be_verified(modality=modality, duration_minutes=duration_minutes, srpe=srpe)
 
     session_row.modality = modality
     session_row.duration_minutes = duration_minutes

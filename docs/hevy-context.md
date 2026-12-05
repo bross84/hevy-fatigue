@@ -98,6 +98,9 @@ docker exec -it hevy-fatigue sqlite3 /data/hevy_fatigue.db
 | `HYP` — Hypertrophy | per-set RPE × tonnage; sRPE fallback when ≥50% of sets lack RPE: `sRPE × duration_minutes / HYP_SRPE_SCALE` |
 | `CON` / `CAR` | `sRPE × duration_minutes / CON_SRPE_SCALE` |
 
+From app setting `session_labels_retired_start` (#200) these labels no longer score anything; see
+"Scoring sessions by content" below. The table applies to days before that date only.
+
 ### Movement Patterns
 
 Four patterns: Knee, Hip, Push, Pull. There is no fifth pattern bucket. Each exercise in `exercise_mappings` carries percentage weights across four columns (`pct_quad_dom`, `pct_posterior`, `pct_upper_push`, `pct_upper_pull`). Session stress is distributed to pattern buckets proportionally based on these weights. For conditioning sessions with no mapped exercises, the system falls back to 25/25/25/25 equal distribution.
@@ -107,6 +110,10 @@ Updated 30OCT2026 at the user's request: `pattern_recovery.py` implements `patte
 ---
 
 ## Session Modality Classification
+
+Retired for scoring from `session_labels_retired_start` (#200): the importer still stores an inferred
+`modality`, but stress, verification and the Session Log ignore it, and `@N` title tags are not read.
+Days before that date keep the rules below.
 
 Two layers — do not collapse into one:
 
@@ -1939,3 +1946,32 @@ uses the dashboard's next-day check-in and monitoring data.
 Log ends at the save confirmation and Recent shows the saved sets. The standalone
 Session review was removed from both screens. Captured prescriptions and recorded
 set evidence are still available to coaching and the read-only review API.
+
+## Scoring sessions by content (2026-12-05, local; #200, #201)
+
+Owner decisions are recorded in #200 and `docs/research/201-stress-for-cardio-and-unrated-sets.md`.
+`session_scoring.py` owns the rules. They apply from app setting `session_labels_retired_start`,
+which is set at first startup to the local date. Earlier days keep the label rules, so their
+numbers never change.
+- A lifting set is a set whose exercise is not conditioning (the per-set flag, or the mapping for
+  older rows). Only rated lifting sets (an RPE above 0, or an RIR) add stress. Unrated ones are
+  left out: there is no estimate from a recent best or the Wendler formula, and no Hypertrophy
+  fallback. A session with any lifting sets is never scored by sRPE × minutes.
+- A session with no lifting sets (run, ride, class, circuit) counts as sRPE × minutes ÷ the
+  conditioning scale (29), once it has both. Until then it counts as nothing: no prompt and no
+  assumed effort. Session RPE is entered through Session Log → Edit. Its exercises' Knee, Hip,
+  Push and Pull mappings spread the stress (Pathway 2). With no pattern share it uses the whole-body
+  30/70 split (Pathway 3).
+- Verification and the label are ignored for these days. The importer marks such sessions
+  verified, and startup (`verify_retired_days`) does the same for pending ones. This keeps them in
+  Exercise Metrics, which reads verified sessions only. The #199 feel check applies only to
+  sessions with lifting sets.
+- Workouts tab: the Verification Queue is gone. Session Log filters are All, Lifting, Cardio and
+  classes, and No session RPE. Rows show no label, status badge or confidence. A chip shows
+  "N of M sets not scored: no RPE" or "Not counted yet: add a session RPE under Edit".
+  Edit has Duration and Session RPE only, and saving a pending older session confirms it, with the
+  old checks. `GET /api/workout-sessions` adds `lifting_sets`, `scored_sets`, `unscored_sets` and
+  `scored_by` (`sets`, `srpe_minutes`, `not_counted`, `before_change`). Session detail adds
+  `scoring` on these days. The verify route accepts a missing `modality`.
+- The dashboard's Recent sessions, the coach's session lines and the coach context preview no
+  longer show a label. The diagnostics snapshot still lists stored values.

@@ -2053,3 +2053,29 @@ passed. The Docker preview used a separate localhost port and disposable data.
   At 1024px the bar stays on one row. `tests/test_review_delete_ui.cjs` checks the phone rule;
   all 48 JavaScript checks passed again after it.
   Docker build/startup was not run. Physical-device and deployed-data checks are pending.
+
+## Scoring sessions by content (2026-12-05, local, #200)
+
+- Session-type labels and the Verification Queue are retired from app setting
+  `session_labels_retired_start` (set at first startup). Unrated lifting sets are left out and
+  shown as "not scored". Runs, rides and classes count once they have a session RPE. Circuits are
+  split by their movements' pattern mappings. The owner approved the decisions and the Session
+  Log mockup before building.
+- The host suite passed 393 tests (15 new in `tests/test_session_scoring.py`). They cover unrated
+  sets left out, no Hypertrophy fallback, no minutes for lifting sessions, a run counted only once
+  rated, the class and circuit splits, labels and verification ignored, and earlier days unchanged.
+  They also cover set counts and `scored_by`, the startup verify being limited to new days and
+  idempotent, feel-check eligibility, the session list fields, edit without a label, older days
+  keeping their checks, and the importer verifying new days without reading `@8` while still
+  reading it before the start. The Rackbook suite passed 549. All 49 JavaScript checks passed,
+  including the new `tests/test_session_log_ui.cjs`: queue and label gone, the four filters,
+  chips, the two edit fields, and what Save sends.
+- Mocked browser check (tools.preview_app, temporary databases, port 18199), seeded with a lift
+  (3 of 18 sets unrated), a run with no RPE, a circuit and an older hypertrophy day. The rows
+  matched the mockup. Adding RPE 6 to the run under Edit changed it to "Counted as session RPE ×
+  minutes" (6 × 32 ÷ 29 = 6.62, split 30/70). The circuit split Knee 25%, Hip 50%, Push 25%. The
+  lift's detail scored 15 sets. At 375px the edit fields and filters fit. There were no errors
+  besides the expected no-check-in 404.
+- Docker: the image built. Startup inside it with throwaway databases wrote
+  `session_labels_retired_start` = 2026-12-05, and the image was removed afterwards. Pending: the
+  hevy-fatigue-dev container on the real-data copy, and physical-device and deployed-data checks.
