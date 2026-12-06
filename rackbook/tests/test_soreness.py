@@ -133,12 +133,11 @@ class SorenessCase(unittest.TestCase):
 
     def test_recent_exposes_editor_only_for_locally_recorded_workouts(self):
         main.soreness.record("mock-workout", self.entry["start_time"], self.entry["soreness"])
-        history = {"page": 1, "page_count": 1, "workouts": [
-            {"id": "mock-workout", "title": "Local", "exercises": []},
-            {"id": "older-hevy-only", "title": "Older", "exercises": []},
-        ]}
-        with patch("rackbook.main._call_hevy", return_value=history):
-            response = self.client.get("/hevy/workouts")
+        from rackbook.tests import local_history
+        host = local_history.register(self)
+        host.items = [{"id": "mock-workout", "title": "Local", "start_time": "2026-10-02T10:00:00Z", "exercises": []},
+                      {"id": "older-hevy-only", "title": "Older", "start_time": "2026-09-01T10:00:00Z", "exercises": []}]
+        response = self.client.get("/hevy/workouts")
         self.assertEqual(response.status_code, 200)
         self.assertEqual([w["soreness_editable"] for w in response.json()["workouts"]], [True, False])
 

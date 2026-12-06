@@ -915,6 +915,12 @@ def _get_calibration_settings(db: Session) -> dict:
 
 # --- Sync Executor (shared by incremental and full sync) ---
 
+def _hevy_import_blocked():
+    """'paused' or 'off' when the Hevy backup switch stops imports (Settings, ADR 0003), else None."""
+    mode = training_integration.hevy_mode()
+    return mode if mode in ("paused", "off") else None
+
+
 def _execute_sync_pipeline(db: Session) -> dict:
     """
     Core sync pipeline: resolve API key, call importer, update status, return response payload.
@@ -951,8 +957,12 @@ def run_incremental_sync(db: Session) -> dict:
       {"status": "already_running"}                      another sync holds the lock
       {"status": "complete", "synced_at": ..., "result": <importer result>}
       {"status": "failed", "error": <message>}
+      {"status": "paused" | "off", "result": {}}         the Hevy backup switch is not On: nothing is imported
     A sync failure is returned, not raised.
     """
+    blocked = _hevy_import_blocked()
+    if blocked:
+        return {"status": blocked, "synced_at": None, "result": {}}
     if not _sync_lock.acquire(blocking=False):
         return {"status": "already_running"}
 
@@ -997,6 +1007,9 @@ def trigger_sync_full(db: Session = Depends(get_db)):
     sRPE/modality/duration/verified details typed in for each session.
     Rejects if a sync is already running.
     """
+    blocked = _hevy_import_blocked()
+    if blocked:
+        return {"status": blocked, "synced_at": None}  # checked before the wipe: nothing is touched
     if not _sync_lock.acquire(blocking=False):
         return {"status": "already_running"}
 

@@ -435,12 +435,14 @@ class TestHistory(ExerciseCase):
         self.assertIsNone(r.json()["history_note"])
         self.hevy.exercise_history.assert_not_called()
 
-    def test_a_linked_exercise_asks_hevy_by_its_hevy_id(self):
+    def test_a_linked_exercise_reads_hevy_only_history_by_both_ids_without_calling_hevy(self):
+        from rackbook.tests import local_history
+        host = local_history.register(self)
         self.make()
         self.run_exercises()
-        self.hevy.exercise_history.return_value = []
         self.history(self.key)
-        self.hevy.exercise_history.assert_called_with("hx-1")
+        self.assertEqual([sorted([self.key, "hx-1"])], host.asked)
+        self.hevy.exercise_history.assert_not_called()
 
 
 if __name__ == "__main__":

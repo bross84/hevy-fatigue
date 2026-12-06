@@ -1,7 +1,7 @@
 # The server saves the workout first and Hevy keeps a backup
 
 Status: accepted 2026-12-05 (issue #145). Phase 1 (workouts) implemented in the working tree; exercises (Phase 2) and the
-exercise picker, history reads and a Hevy switch (Phase 3) follow.
+the picker, history reads and a Hevy switch are Phase 3 (built).
 
 Supersedes the "remote ID before local effects" order of the combined save. Builds on the frozen-payload save journal.
 
@@ -90,3 +90,27 @@ The same rule applies to new exercises: saved here first, usable at once, copied
   is added it must change only this app's name.
 - **Existing creations** are given a backup state once at startup: confirmed ones keep their Hevy ID as the key;
   unconfirmed ones become usable here and are looked up, never reposted.
+
+## Phase 3: local reads and the Hevy switch (2026-12-06, #145)
+
+- **Reads come from this server.** `GET /hevy/workouts` (Recent) and every history read (exercise state, progress, stress,
+  the dashboard stress history) no longer call Hevy. `rackbook/host_reader.py` merges workouts recorded here (read from
+  `logged_sets`, so exact RPEs and warm-ups show) with Hevy-only history. Hevy-only history lives in the host tables;
+  the host registers `host_history.py` with logging at startup (`training_integration.enable`), so logging never imports
+  host internals. Without a host there is no provider and only this app's own saves show. A Hevy copy of a workout
+  recorded here is shown once (its Hevy ID is a link, not a second workout). The host does not import warm-up sets, so
+  a Hevy-only workout shows working sets only.
+- **The picker** reads the local catalog. The worker refreshes it from Hevy every six hours (read-only, only when the
+  switch is On); pages never wait on it. The manual refresh and a search miss still ask, and skip while the switch is
+  not On.
+- **The switch** (`rackbook/hevy_mode.py`, stored in the logging `app_settings` as `hevy_backup_mode`): `on` (default),
+  `paused`, `off`. Paused and Off stop every Hevy call from the worker, the catalog refresh, the athlete's Check Hevy /
+  Send again / link taps (409), the body-weight sync, the RPE-history import and the dashboard's Hevy import
+  (`/api/sync` and `/api/sync/full` return `paused` or `off` before touching or wiping anything; the host reads the mode
+  through `training_integration.hevy_mode`). Saving never depends on it. The queue is kept in both modes and resumes when
+  switched On. Startup recovery still turns an interrupted `sending` into `needs_check` (never reposted).
+- **Counts** for the Settings card: `GET /hevy-backup` returns the mode, queued (including `sending` and `off`),
+  `needs_check`, `rejected` (workouts and new exercises together) and whether writes are enabled on this server.
+- **Still depends on Hevy:** the backup itself, the Hevy-to-dashboard import and its events (edits and deletes made in
+  Hevy), the first sync of a fresh install, the catalog refresh, Check Hevy / Send again, the Test Connection button,
+  and the body-weight and RPE-history imports. Everything the athlete does at the bar does not.

@@ -678,7 +678,7 @@ with TestClient(main.app) as client, patch('rackbook.main.hevy_client.HevyClient
  with patch.object(training.hevy_client,'HevyClient') as reader:
   reader.return_value.list_workouts.return_value={'page':1,'page_count':1,'workouts':[]}
   assert client.get('/training/hevy/workouts').status_code==200
-  reader.return_value.list_workouts.assert_called_once()
+  reader.return_value.list_workouts.assert_not_called()  # Recent reads this server's own data (ADR 0003, Phase 3)
  # Match nested mounts as well as /training and standalone logging.
  nested=FastAPI(); nested.mount('/outer',main.app)
  with TestClient(nested) as nested_client:

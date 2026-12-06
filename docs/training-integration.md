@@ -1058,5 +1058,23 @@ See ADR 0003 (Phase 2). Interface changes, all under `/training`:
   `next_backup_at`, added idempotently at startup; `state` is `complete` for every row. `exercise_backup.recover()`
   turns an interrupted `sending` into `needs_check`.
 - Hevy IDs for an exercise appear only in: `exercise_creations.remote_id` and `local_exercises.hevy_id` (the link),
-  `hevy_backup._hevy_ready` (workout bodies), `main._hevy_exercise_history`, `hevy_links.apply_hevy_update` (translated
+  `hevy_backup._hevy_ready` (workout bodies), `main._local_exercise_history` (no Hevy call), `hevy_links.apply_hevy_update` (translated
   back), and `HevyClient.sync_exercise_cache` (skips Hevy copies of exercises made here). The host database is unchanged.
+
+## Local reads and the Hevy switch (2026-12-06, local; #145 Phase 3)
+
+See ADR 0003 (Phase 3). Interface changes:
+- `GET /training/hevy/workouts` (same shape) reads this server's data and never calls Hevy: `ids` are record keys for
+  workouts recorded here and Hevy IDs for Hevy-only ones. Paging is `page`/`page_size` (at most 10). `page_count` is the
+  current page, or one more when another page exists.
+- History routes (`/hevy/exercise-state`, `/progress/data`, `/movement-stress/...`) merge Hevy-only history with this
+  app's saved sets; `history_note` is always null.
+- `GET /training/hevy-backup` returns `{mode, queued, needs_check, rejected, writes_enabled}`; `PUT /training/hevy-backup`
+  takes `{mode: on|paused|off}`. Stored as `hevy_backup_mode` in the logging `app_settings`.
+- With the mode not `on`: `POST /exercises/sync` and `POST /body-weight/sync` return `{..., skipped: mode}`; the Check Hevy,
+  Send again, link and reconcile routes and `POST /rpe-history/import-bs-bridge` answer 409; the worker does nothing.
+- Host: `training_integration.hevy_mode()` (default `on`); `_execute`-level gates in `run_incremental_sync` and
+  `trigger_sync_full` return `{"status": "paused"|"off"}` before any import or wipe. `host_history.py` (host) is
+  registered with `rackbook.host_reader` by `training_integration.enable()`; it reads `WorkoutSession`/`WorkoutLog`
+  read-only, excludes `source='app'` sessions, and converts pounds to kg.
+- The worker refreshes the picker catalog every six hours (`exercise_catalog_synced_at` in `app_settings`), only when On.

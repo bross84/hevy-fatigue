@@ -50,7 +50,8 @@ class LocalFirstCase(unittest.TestCase):
         self.hevy = self.hevy_cls.return_value
         self.hevy.create_workout.return_value = {"id": "hevy-1"}
         self.hevy.list_workouts.return_value = {"page": 1, "page_count": 1, "workouts": []}
-        self.hevy.exercise_history.return_value = []
+        from rackbook.tests import local_history
+        self.host = local_history.register(self)
 
     def post(self, data=None):
         data = data or entry()
@@ -145,23 +146,24 @@ class TestHistory(LocalFirstCase):
     def test_it_still_shows_once_after_hevy_has_a_copy(self):
         self.post()
         self.backup()
-        self.hevy.exercise_history.return_value = self.hevy_rows("hevy-1")
+        self.host.history = self.hevy_rows("hevy-1")
         previous = self.previous()
         self.assertEqual(2, len(previous))
         self.assertEqual([5.5, 8.0], [p["rpe"] for p in previous])  # exact RPE kept below Hevy's 6 floor
 
-    def test_a_hevy_failure_falls_back_to_this_apps_sets_with_a_note(self):
+    def test_history_needs_nothing_from_hevy(self):
         self.post()
-        self.hevy.exercise_history.side_effect = httpx.ConnectError("down")
+        self.hevy_cls.side_effect = ValueError("No Hevy API key configured.")
         body = self.client.get("/hevy/exercise-state/tpl-squat").json()
         self.assertEqual(2, len(body["previous"]))
-        self.assertEqual("Hevy unavailable; showing this app's saved sets", body["history_note"])
+        self.assertIsNone(body["history_note"])
+        self.hevy.exercise_history.assert_not_called()
 
     def test_stress_history_counts_a_local_workout_once_before_and_after_backup(self):
         self.post()
         before = self.client.get("/movement-stress/tpl-squat/history?days=3650").json()
         self.backup()
-        self.hevy.exercise_history.return_value = self.hevy_rows("hevy-1")
+        self.host.history = self.hevy_rows("hevy-1")
         after = self.client.get("/movement-stress/tpl-squat/history?days=3650").json()
         self.assertEqual(1, before["available_sessions"])
         self.assertEqual(1, after["available_sessions"])

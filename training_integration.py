@@ -13,6 +13,22 @@ _host_started = False
 def enable():
     global _host_started
     _host_started = True
+    # Logging reads Hevy-only history through this provider, never by importing host tables (ADR 0003, Phase 3).
+    import host_history
+    from rackbook import host_reader
+    host_reader.register(host_history)
+
+
+def hevy_mode():
+    """The Hevy backup switch (on, paused, off). Anything but 'on' stops the host importing from Hevy (ADR 0003)."""
+    if not _host_started:
+        return 'on'
+    try:
+        from rackbook import hevy_mode as switch
+        return switch.get()
+    except Exception:
+        logger.error('Could not read the Hevy backup switch; treating it as on')
+        return 'on'
 
 
 def monitoring_visible(workout_id):

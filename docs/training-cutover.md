@@ -1109,3 +1109,15 @@ Prepared and tested locally only. No cutover, service retirement or source-proje
 6. Real-phone checks stay separate from automation: save with the phone offline then online, a
    Needs-check workout (Check Hevy / Send again), delete and restore a workout, and the Archived
    section on the Workouts tab.
+
+## Hevy backup switch (2026-12-06, local; #145 Phase 3)
+
+- Startup adds nothing to either database: the switch is a row in the logging `app_settings` that appears when it is
+  first changed. A missing row means On, so an upgrade behaves as before.
+- To stop all Hevy traffic during a release or an outage, use Settings → Hevy backup → Paused (or Off). Saves keep
+  working; the queue is kept and resumes on On. Paused and Off also stop the dashboard's Hevy import and make Force Full
+  Sync a no-op, so nothing is wiped.
+- Rollback: an older build ignores the row and the new routes. Recent and history then ask Hevy again. Workouts and new
+  exercises still waiting in the queue stay in the logging database; do not delete them.
+- After release, check on a real phone that Recent and history load with the Hevy key removed or the switch Paused, and
+  that Paused → On sends the waiting items once.

@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 from .database import get_db, get_rpe_percentage, init_db
 from . import soreness
 from . import exercise_creation
-from . import local_exercises
+from . import local_exercises, host_reader, hevy_mode
 from . import motivation
 from . import session_rpe
 from .motivation import MotivationInput
@@ -309,19 +309,19 @@ def _call_hevy(call):
 @app.get("/hevy/workouts", response_model=WorkoutsPage)
 def list_hevy_workouts(
     page: int = Query(1, ge=1),
-    page_size: int = Query(10, ge=1, le=10),  # Hevy allows at most 10 workouts per page
+    page_size: int = Query(10, ge=1, le=10),
 ):
-    data = _call_hevy(lambda client: client.list_workouts(page=page, page_size=page_size))
-    raw = data.get("workouts", [])
-    # Local records are filed under the record key; Hevy's list carries Hevy IDs (ADR 0003).
-    keys = hevy_links.record_keys_by_hevy([str(w.get("id") or "") for w in raw])
-    recorded = set_log.for_workouts(list(keys.values()))
+    """Recent workouts from this server's own data (ADR 0003, Phase 3): workouts recorded here plus Hevy-only history
+    the dashboard imported. Never calls Hevy, so the page works with Hevy down, paused or off."""
+    data = host_reader.recent_workouts(page, page_size)
+    raw = data["workouts"]
+    recorded = set_log.for_workouts([str(w.get("id") or "") for w in raw])
     return {
-        "page": int(data.get("page", page)),
-        "page_count": int(data.get("page_count", 1)),
+        "page": data["page"],
+        "page_count": data["page_count"],
         # RPEs Hevy dropped (below 6, or 6.5) come back from our own set record
-        "workouts": [{**set_log.overlay_summary_rpe(summarize_workout(w), recorded.get(keys.get(str(w.get("id") or ""), ""), [])),
-                      "soreness_editable": soreness.editable(keys.get(str(w.get("id") or ""), w["id"]))} for w in raw],
+        "workouts": [{**set_log.overlay_summary_rpe(summarize_workout(w), recorded.get(str(w.get("id") or ""), [])),
+                      "soreness_editable": soreness.editable(str(w.get("id") or ""))} for w in raw],
     }
 
 
@@ -733,38 +733,21 @@ def movement_fatigue(exercise_template_id: str):
     return fatigue.load(exercise_template_id, now=datetime.now(timezone.utc))
 
 
-HISTORY_UNAVAILABLE = "Hevy unavailable; showing this app's saved sets"
-
-
-def _hevy_exercise_history(template_id):
-    """Hevy's history for an exercise record key. An exercise made here that Hevy does not have yet has local
-    history only, so Hevy is not called for it (ADR 0003, Phase 2)."""
-    with get_db() as conn:
-        hevy_id = local_exercises.hevy_id_for_key(conn, template_id)
-    if hevy_id is None:
-        return []
-    return _call_hevy(lambda client: client.exercise_history(hevy_id))
+def _local_exercise_history(template_id):
+    """Hevy-only history for an exercise record key, from the dashboard's imported data. No Hevy call (ADR 0003,
+    Phase 3); this app's own saved sets are merged in by the callers."""
+    return host_reader.hevy_only_history(template_id)
 
 
 def _stress_history(template_id):
-    """Hevy history for stress, or none plus a note when Hevy fails. merge_history adds every locally saved set once,
-    so a workout not backed up yet is included (ADR 0003)."""
-    try:
-        return stress_service.history(template_id, lambda: _hevy_exercise_history(template_id)), None
-    except HTTPException:
-        return [], HISTORY_UNAVAILABLE
+    """Past sets for stress, from local data. merge_history adds every locally saved set once (ADR 0003)."""
+    return stress_service.history(template_id, lambda: _local_exercise_history(template_id)), None
 
 
 def _hevy_history_with_local(template_id):
-    """Hevy history with this app's own not-yet-backed-up sets added and dropped RPEs restored; on a Hevy failure,
-    this app's saved sets alone, with a note (ADR 0003)."""
-    note = None
-    try:
-        entries = _hevy_exercise_history(template_id)
-    except HTTPException:
-        entries, note = [], HISTORY_UNAVAILABLE
-    entries = set_log.with_local_saves(entries, template_id)
-    return set_log.overlay_exact_rpe(entries, set_log.for_exercise(template_id)), note  # RPEs Hevy dropped
+    """Local history: Hevy-only workouts from the dashboard plus this app's own saved sets, with exact RPEs restored."""
+    entries = set_log.with_local_saves(_local_exercise_history(template_id), template_id)
+    return set_log.overlay_exact_rpe(entries, set_log.for_exercise(template_id)), None
 
 
 @app.get("/movement-stress/{exercise_template_id}/history", response_model=StressDashboard)
@@ -1068,6 +1051,7 @@ def get_rpe_chart_assignments():
 
 @app.post("/rpe-history/import-bs-bridge", response_model=RpeImportResult)
 def import_bs_bridge_rpe_history():
+    hevy_mode.require_on("import from Hevy")
     prepared = _call_hevy(rpe_history.fetch_bridge)
     return rpe_history.store_import(prepared)
 
@@ -1157,12 +1141,14 @@ def workout_backup_check(client_workout_id: UUID):
 @app.post('/workout-saves/{client_workout_id}/backup/link', response_model=SavedWorkout, response_model_exclude_unset=True)
 def workout_backup_link(client_workout_id: UUID, data: ReconcileInput):
     """Link an existing Hevy workout to this save; it must fully match the saved workout."""
+    hevy_mode.require_on('link a Hevy workout')
     from . import workout_saves
     return workout_saves.reconcile(client_workout_id, data.hevy_workout_id, hevy_client.HevyClient)
 
 
 @app.post('/workout-saves/{client_workout_id}/reconcile', response_model=SavedWorkout, response_model_exclude_unset=True)
 def workout_save_reconcile(client_workout_id: UUID, data: ReconcileInput):
+    hevy_mode.require_on('link a Hevy workout')
     from . import workout_saves
     return workout_saves.reconcile(client_workout_id, data.hevy_workout_id, hevy_client.HevyClient)
 
@@ -1295,8 +1281,27 @@ def get_local_exercises():
 
 @app.post("/exercises/sync")
 def sync_exercises():
+    """Refresh the catalog from Hevy now. The server also does this in the background; no page needs it to load."""
+    mode = hevy_mode.get()
+    if mode != "on":
+        return {"cached": 0, "skipped": mode}
     count = hevy_client.HevyClient().sync_exercise_cache()
     return {"cached": count}
+
+
+class HevyBackupMode(BaseModel):
+    mode: Literal["on", "paused", "off"]
+
+
+@app.get("/hevy-backup")
+def hevy_backup_status():
+    """The Hevy backup switch and the backup counts (host Settings, ADR 0003 Phase 3)."""
+    return hevy_mode.status()
+
+
+@app.put("/hevy-backup")
+def set_hevy_backup(data: HevyBackupMode):
+    return hevy_mode.set_mode(data.mode)
 
 
 class BodyMeasurementOut(BaseModel):
@@ -1308,6 +1313,9 @@ class BodyMeasurementOut(BaseModel):
 
 @app.post("/body-weight/sync")
 def sync_body_weight():
+    mode = hevy_mode.get()
+    if mode != "on":
+        return {"synced": 0, "skipped": mode}
     count = body_weight.sync_body_measurements(hevy_client.HevyClient())
     return {"synced": count}
 

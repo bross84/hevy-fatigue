@@ -2173,3 +2173,21 @@ host, hold the **record key**. Real Hevy IDs appear only in the places below.
 - Not automated, needs Brian: real phone and real data. A new exercise saved and logged offline; a workout using it
   waiting, then going out after the exercise reaches Hevy; Check Hevy / Send again against real Hevy; the real Hevy reply
   shape for a created exercise; and the one-time startup migration on a copy of the real database.
+
+## Local reads and the Hevy switch (2026-12-06, local; #145 Phase 3)
+
+- Python: `python -X utf8 -m unittest discover -s tests` 412 OK; `python -X utf8 -m unittest discover -s rackbook/tests -t .`
+  635 OK. New: `rackbook/tests/test_hevy_mode.py` (8 cases: default and routes, counts, Paused/Off make no Hevy call and
+  keep the queue, manual taps blocked, startup recovery, catalog refresh timing and failure, manual syncs skipped) and
+  `tests/test_hevy_switch_local_reads.py` (5 combined-host cases in fresh processes: import stops when Paused/Off and
+  resumes, Force Full Sync never wipes, the queue resumes, Recent and history include a Hevy-only workout, a workout
+  saved here is not read back from the dashboard copy). Converted to the new rules (Hevy no longer supplies these
+  reads): `test_hevy_workouts_route.py` (the Hevy 400/502 cases are gone, replaced by "never calls Hevy" and merge, paging
+  and failure cases), `test_progress_route.py`, `test_exercise_refs.py`, `test_stress_route.py`,
+  `test_local_first_saves.py`, `test_exercise_backup.py`, `test_soreness.py`, and one assertion in
+  `test_training_integration.py` (Recent no longer calls Hevy). They feed history through `rackbook/tests/local_history.py`.
+  Temporary SQLite and mocked clients only.
+- JavaScript: every `tests/*.cjs` and `rackbook/tests/*.cjs` passes, including the new `tests/test_hevy_backup_setting_ui.cjs`.
+- Not automated, needs Brian: the Settings card on a real phone; Recent and history with the Hevy key removed; Paused → On
+  against real Hevy; the real database's older Hevy-only workouts showing in Recent (warm-ups are not imported, so only
+  working sets show).

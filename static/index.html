@@ -3265,6 +3265,15 @@ body.ai-open main {
     </div>
   </div>
 
+  <div class="card settings-card settings-card-backup">
+    <div class="trial-card-head"><div class="card-title">Hevy backup</div><span id="hevyBackupState" class="trial-state">Loading…</span></div>
+    <p class="settings-diag-body" id="hevyBackupDescription">Workouts and new exercises save here first. This controls the copy sent to Hevy and what is read back.</p>
+    <div id="hevyBackupModes" role="group" aria-label="Hevy backup" aria-describedby="hevyBackupDescription hevyBackupStatus" style="display:flex;gap:8px;margin:10px 0;"></div>
+    <p class="trial-status" id="hevyBackupStatus" role="status">Loading Hevy backup…</p>
+    <div id="hevyBackupCounts" style="display:flex;gap:8px;margin-top:10px;"></div>
+    <div class="settings-note">Saved here either way. Nothing in the queue is lost when you pause or turn off.</div>
+  </div>
+
   <div class="card settings-card settings-card-sync">
     <div class="card-title">Hevy Sync</div>
     <p style="font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.6;">
@@ -5197,7 +5206,7 @@ async function autoSync({ force = false, first = false } = {}) {
   try {
     const r = await fetch('/api/sync', { method: 'POST' });
     const d = await r.json().catch(() => ({}));
-    if (d.status === 'already_running') { _showSyncNote(); return; }
+    if (d.status === 'already_running' || d.status === 'paused' || d.status === 'off') { _showSyncNote(); return; }
     if (!r.ok || d.error) { _showSyncNote('fail'); return; }
     _markSynced(d.synced_at);
     // Redraw only when something came in, or on the first sync after opening the page.
@@ -5230,6 +5239,8 @@ async function runSync({ silent = false } = {}) {
     if (!silent) {
       if (d.status === 'already_running') {
         statusEl.innerHTML = '<div class="alert alert-info">Sync already in progress…</div>';
+      } else if (d.status === 'paused' || d.status === 'off') {
+        statusEl.innerHTML = `<div class="alert alert-info">Hevy backup is ${d.status}, so nothing was imported. Switch it On in Hevy backup above.</div>`;
       } else if (d.status === 'cooldown') {
         const mins = Math.ceil(d.retry_after_seconds / 60);
         statusEl.innerHTML = `<div class="alert alert-info">Already synced recently — try again in ${mins} min.</div>`;
@@ -5279,6 +5290,8 @@ async function runFullSync() {
 
     if (d.status === 'already_running') {
       statusEl.innerHTML = '<div class="alert alert-info">Sync already in progress…</div>';
+    } else if (d.status === 'paused' || d.status === 'off') {
+      statusEl.innerHTML = `<div class="alert alert-info">Hevy backup is ${d.status}, so nothing was reimported and nothing was deleted.</div>`;
     } else if (r.ok) {
       const syncedLabel = d.synced_at
         ? new Date(d.synced_at).toLocaleString()
@@ -8374,6 +8387,59 @@ async function loadTrialHistory() {
 }
 trialSettingRefs.trialEnabled.addEventListener('click',toggleTrialSetting);
 loadTrialSetting();
+
+/* Hevy backup switch (ADR 0003, Phase 3). Stored by the training app; the dashboard's Hevy import honours it too. */
+const HEVY_BACKUP_MODES=[['on','On','On: copies go to Hevy in the background, and Hevy changes are imported.'],
+  ['paused','Paused','Paused: nothing is sent or imported. The queue is kept and resumes when you switch back to On.'],
+  ['off','Off','Off: no backup and no import. The queue is kept so turning it On again resumes it.']];
+let hevyBackupMode=null;
+function renderHevyBackup(data) {
+  hevyBackupMode=data.mode;
+  const box=document.getElementById('hevyBackupModes');
+  box.replaceChildren(...HEVY_BACKUP_MODES.map(([mode,label])=>{
+    const b=document.createElement('button');
+    b.type='button';b.textContent=label;b.dataset.mode=mode;
+    b.className=mode===data.mode?'btn btn-primary':'btn btn-secondary';
+    b.style.flex='1';b.setAttribute('aria-pressed',String(mode===data.mode));
+    b.addEventListener('click',()=>setHevyBackupMode(mode));
+    return b;
+  }));
+  const state=document.getElementById('hevyBackupState');
+  state.textContent=data.mode==='on'?'On':data.mode==='paused'?'Paused':'Off';
+  state.className=data.mode==='on'?'trial-state is-on':'trial-state';
+  const note=HEVY_BACKUP_MODES.find(m=>m[0]===data.mode)[2];
+  document.getElementById('hevyBackupStatus').textContent=data.mode==='on'&&!data.writes_enabled?note+' Sending to Hevy is switched off on this server, so copies wait in the queue.':note;
+  document.getElementById('hevyBackupCounts').replaceChildren(...[['queued','Waiting to send'],['needs_check','Needs a check'],['rejected','Rejected']].map(([key,label])=>{
+    const cell=document.createElement('div');
+    cell.style.cssText='flex:1;background:var(--surface2,rgba(127,127,127,.12));border-radius:8px;padding:8px 10px;font-size:12px;color:var(--muted);';
+    const n=document.createElement('b');
+    n.textContent=String(data[key]);n.style.cssText='display:block;font-size:20px;font-weight:600;color:var(--text,inherit);';
+    cell.append(n,label);return cell;
+  }));
+}
+async function loadHevyBackup() {
+  try {
+    const response=await fetch(trainingUrl('/hevy-backup'));
+    if(!response.ok)throw Error('Request failed ('+response.status+').');
+    renderHevyBackup(await response.json());
+  } catch(err) {
+    document.getElementById('hevyBackupState').textContent='Unavailable';
+    document.getElementById('hevyBackupStatus').textContent='Could not load Hevy backup. Reload to retry. '+err.message;
+  }
+}
+async function setHevyBackupMode(mode) {
+  if(mode===hevyBackupMode)return;
+  const status=document.getElementById('hevyBackupStatus');
+  status.textContent='Saving…';
+  try {
+    const response=await fetch(trainingUrl('/hevy-backup'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
+    if(!response.ok)throw Error('Request failed ('+response.status+').');
+    renderHevyBackup(await response.json());
+  } catch(err) {
+    status.textContent='Could not save Hevy backup: '+err.message;
+  }
+}
+loadHevyBackup();
 loadTrialHistory();
 </script>
 </body>

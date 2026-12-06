@@ -19,7 +19,7 @@ from fastapi import HTTPException
 
 from .database import get_db
 from .hevy_client import WorkoutNotSent
-from . import workout_saves, local_exercises, exercise_backup
+from . import workout_saves, local_exercises, exercise_backup, hevy_mode
 from .workout_saves import normalized, body_hash, rejection_reason, canonical
 
 logger = logging.getLogger(__name__)
@@ -280,12 +280,37 @@ def _next_lookup(done, now, manual, row):
     return _iso(now + timedelta(minutes=LOOKUP_DELAY_MINUTES[min(done - 1, len(LOOKUP_DELAY_MINUTES) - 1)]))
 
 
+# ── Exercise catalog refresh (background; no page waits on it) ────────────────
+
+CATALOG_SYNC_HOURS = 6
+CATALOG_SYNC_KEY = 'exercise_catalog_synced_at'
+
+
+def _sync_catalog(client_factory, now):
+    """Refresh the picker's Hevy catalog now and then (read-only). A failure or missing key is simply tried later."""
+    if os.environ.get('RACKBOOK_READ_ONLY_PREVIEW') == '1':
+        return
+    try:
+        with closing(get_db()) as conn:
+            row = conn.execute('SELECT value FROM app_settings WHERE key=?', (CATALOG_SYNC_KEY,)).fetchone()
+        if row and _parse(row[0]) > now - timedelta(hours=CATALOG_SYNC_HOURS):
+            return
+        client_factory().sync_exercise_cache()
+        with closing(get_db()) as conn, conn:
+            conn.execute('INSERT INTO app_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                         (CATALOG_SYNC_KEY, _iso(now)))
+    except Exception:
+        logger.error('The background exercise catalog refresh did not complete')
+
+
 # ── The pass ───────────────────────────────────────────────────────────────────
 
 def run_once(client_factory, now=None):
     """One pass over due rows. Returns the outcome of each. Never creates anything from needs_check."""
     now = _now(now)
     outcomes = []
+    if not hevy_mode.is_on():
+        return outcomes  # Paused or Off: nothing is sent or read; the queue is kept (Phase 3)
     # Exercises first, so a workout waiting for a new exercise can go out in the same pass.
     try:
         outcomes.extend(exercise_backup.run_once(client_factory, now))
@@ -322,6 +347,7 @@ def _row(client_id):
 
 def check_now(client_id, client_factory):
     """Look in Hevy now, read-only. Links on exactly one full match."""
+    hevy_mode.require_on('check Hevy')
     row = _row(client_id)
     if row['state'] != 'complete' or row['backup_state'] != 'needs_check' or row['hevy_workout_id']:
         raise HTTPException(409, 'Only a save that needs a check can be looked up.')
@@ -332,6 +358,7 @@ def check_now(client_id, client_factory):
 
 def send_again(client_id, client_factory):
     """The athlete's explicit tap: runs the create flow once for a save that needs a check or was rejected."""
+    hevy_mode.require_on('send again')
     row = _row(client_id)
     if row['state'] != 'complete' or row['backup_state'] not in ('needs_check', 'rejected') or row['archived_at']:
         raise HTTPException(409, 'Only a backup that needs a check or was rejected can be sent again.')
@@ -368,6 +395,8 @@ def start(client_factory, interval=30):
                 run_once(client_factory)
             except Exception:
                 logger.error('Hevy backup worker pass failed')
+            if hevy_mode.is_on():
+                _sync_catalog(client_factory, _now())
 
     _thread = threading.Thread(target=loop, name='hevy-backup', daemon=True)
     _thread.start()

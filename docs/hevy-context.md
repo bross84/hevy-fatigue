@@ -2040,3 +2040,18 @@ immediately; the Hevy copy is added later by the same background worker that bac
 - A new exercise keeps the name given here. Hevy keeps whatever name it was first sent with.
 - Unchanged: Hevy-imported inputs, same-day cutoff, missing-data rules, trial timing, frozen trial records,
   separate host and logging databases, `HEVY_WRITES_ENABLED` defaulting to 0.
+
+## Local-first reads and the Hevy switch (2026-12-06, local; #145 Phase 3)
+
+Owner decision (ADR 0003, Phase 3): the Log page and history work from this server's own data, and Settings has a
+**Hevy backup** switch.
+
+- Recent workouts, exercise state, progress, movement stress and the picker no longer need Hevy to load. Recent shows
+  workouts recorded here (exact RPEs and warm-ups included) and older Hevy-only workouts from the dashboard's imported
+  data (working sets only, as imported).
+- Settings → Hevy backup: **On** (default) backs up and imports; **Paused** and **Off** send and import nothing and keep
+  the queue, which resumes on **On**. The card shows how many backups are waiting, need a check or were rejected.
+  Saving is the same in every mode.
+- While Paused or Off, Sync Now and Force Full Sync say so and change nothing (Force Full Sync never wipes).
+- Unchanged: Hevy-imported inputs, same-day cutoff, missing-data rules, trial timing, frozen trial records, separate
+  host and logging databases, `HEVY_WRITES_ENABLED` defaulting to 0.

@@ -20,7 +20,7 @@ from fastapi import HTTPException
 
 from .database import get_db
 from .hevy_client import CreatedWithoutId, WorkoutNotSent
-from . import local_exercises
+from . import local_exercises, hevy_mode
 from .workout_saves import rejection_reason
 
 logger = logging.getLogger(__name__)
@@ -222,6 +222,8 @@ def run_once(client_factory, now=None):
     """One pass over due exercises. Never creates anything from needs_check."""
     now = _now(now)
     outcomes = []
+    if not hevy_mode.is_on():
+        return outcomes  # Paused or Off: nothing is sent or read; the queue is kept (Phase 3)
     with _lock:
         if writes_enabled():
             with closing(get_db()) as conn, conn:
@@ -253,6 +255,7 @@ def recover():
 
 def check_now(identity, client_factory):
     """Look in Hevy now, read-only. Links on exactly one full match."""
+    hevy_mode.require_on('check Hevy')
     row = _row(identity)
     if row['backup_state'] != 'needs_check' or row['remote_id']:
         raise HTTPException(409, 'Only an exercise that needs a check can be looked up.')
@@ -264,6 +267,7 @@ def check_now(identity, client_factory):
 
 def send_again(identity, client_factory):
     """The athlete's explicit tap: runs the create once for an exercise Hevy rejected or that needs a check."""
+    hevy_mode.require_on('send again')
     row = _row(identity)
     if row['backup_state'] not in ('needs_check', 'rejected') or row['remote_id']:
         raise HTTPException(409, 'Only a backup that needs a check or was rejected can be sent again.')

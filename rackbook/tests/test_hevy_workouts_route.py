@@ -72,108 +72,108 @@ class WorkoutsRouteCase(unittest.TestCase):
         return hevy_backup.run_once(lambda: self.hevy, now=datetime.now(timezone.utc) + timedelta(minutes=minutes))
 
 
-class TestListHevyWorkouts(WorkoutsRouteCase):
+class FakeHost:
+    """Stands in for the dashboard's Hevy-only history (host_history.py): no Hevy, no host tables."""
 
-    def test_returns_summarised_page(self):
+    def __init__(self, workouts=()):
+        self.items = list(workouts)
+        self.history = []
+
+    def workouts(self, limit):
+        import copy
+        return sorted(copy.deepcopy(self.items), key=lambda w: w['start_time'], reverse=True)[:limit]
+
+    def exercise_history(self, ids):
+        return list(self.history)
+
+
+def hevy_only(workout_id="w1", start="2026-09-30T17:00:00+00:00", weight=120, rpe=6):
+    workout = RAW_PAGE["workouts"][0]
+    return {**workout, "id": workout_id, "start_time": start,
+            "exercises": [{**workout["exercises"][0],
+                           "sets": [{"index": 0, "type": "normal", "weight_kg": weight, "reps": 5, "rpe": rpe}]}]}
+
+
+class TestListHevyWorkouts(WorkoutsRouteCase):
+    """Recent reads this server's own data (ADR 0003, Phase 3): workouts recorded here plus Hevy-only history."""
+
+    def setUp(self):
+        super().setUp()
+        from rackbook import host_reader
+        self.host = FakeHost([hevy_only()])
+        host_reader.register(self.host)
+        self.addCleanup(host_reader.register, None)
+
+    def _record(self, reps, rpe, workout_id="app-1", set_type="normal", target_rpe=None, start="2026-10-02T17:00:00+00:00", number=1):
+        from rackbook import set_log
+        set_log.record([{
+            "hevy_workout_id": workout_id, "workout_title": "Day 2", "workout_start": start,
+            "workout_end": None, "exercise_template_id": "tpl-squat", "exercise_title": "Squat (Barbell)",
+            "set_number": number, "set_type": set_type, "weight_kg": 120, "reps": reps, "rpe": rpe, "is_ts": 0,
+            "target_rpe": target_rpe}])
+
+    def test_a_hevy_only_workout_comes_from_the_dashboard_data(self):
         r = self.client.get("/hevy/workouts")
         self.assertEqual(200, r.status_code, r.text)
         body = r.json()
-        self.assertEqual((1, 3), (body["page"], body["page_count"]))
+        self.assertEqual((1, 1), (body["page"], body["page_count"]))
         w = body["workouts"][0]
         self.assertEqual(("w1", "Day 1", 58, 1), (w["id"], w["title"], w["duration_minutes"], w["working_sets"]))
         s = w["exercises"][0]["sets"][0]
         self.assertEqual((120.0, 264.6, 5, 6.0), (s["weight_kg"], s["weight_lb"], s["reps"], s["rpe"]))
 
-    def _record(self, reps, rpe, workout_id="w1", set_type="normal", target_rpe=None):
-        from rackbook import set_log
-        set_log.record([{
-            "hevy_workout_id": workout_id, "workout_title": "Day 1", "workout_start": "2026-09-30T17:00:00+00:00",
-            "workout_end": None, "exercise_template_id": "tpl-squat", "exercise_title": "Squat (Barbell)",
-            "set_number": 1, "set_type": set_type, "weight_kg": 120, "reps": reps, "rpe": rpe, "is_ts": 0,
-            "target_rpe": target_rpe}])
+    def test_it_never_calls_hevy_even_with_no_key(self):
+        self.hevy_cls.side_effect = ValueError("No Hevy API key configured.")
+        self.assertEqual(200, self.client.get("/hevy/workouts").status_code)
+        self.hevy_cls.assert_not_called()
 
-    def test_recent_returns_prescription_alongside_actual_without_changing_hevy_rpe(self):
-        self._record(5, 6, target_rpe=7)
-        s = self.client.get('/hevy/workouts').json()['workouts'][0]['exercises'][0]['sets'][0]
-        self.assertEqual((s['target_rpe'], s['rpe']), (7, 6))
+    def test_a_workout_recorded_here_shows_exact_rpe_warmups_and_the_plan(self):
+        self._record(8, None, set_type="warmup", number=1)
+        self._record(5, 5.5, target_rpe=7, number=2)
+        w = self.client.get("/hevy/workouts").json()["workouts"][0]
+        self.assertEqual("app-1", w["id"])
+        sets = w["exercises"][0]["sets"]
+        self.assertEqual(["warmup", "normal"], [s["type"] for s in sets])
+        self.assertEqual((7, 5.5), (sets[1]["target_rpe"], sets[1]["rpe"]))
 
-    def test_rpe_hevy_dropped_comes_back_from_the_local_record(self):
-        page = {**RAW_PAGE, "workouts": [{**RAW_PAGE["workouts"][0], "exercises": [
-            {**RAW_PAGE["workouts"][0]["exercises"][0], "sets": [{"index": 0, "type": "normal", "weight_kg": 120, "reps": 5}]}]}]}
-        self.hevy.list_workouts.return_value = page
-        self._record(5, 5.5)
-        s = self.client.get("/hevy/workouts").json()["workouts"][0]["exercises"][0]["sets"][0]
-        self.assertEqual(5.5, s["rpe"])
+    def test_recorded_and_hevy_only_workouts_merge_newest_first(self):
+        self._record(5, 7)
+        self.host.items = [hevy_only("w1", "2026-09-30T17:00:00+00:00"), hevy_only("w3", "2026-10-05T17:00:00+00:00")]
+        ids = [w["id"] for w in self.client.get("/hevy/workouts").json()["workouts"]]
+        self.assertEqual(["w3", "app-1", "w1"], ids)
 
-    def test_local_rpe_is_not_used_when_the_sets_do_not_line_up(self):
-        page = {**RAW_PAGE, "workouts": [{**RAW_PAGE["workouts"][0], "exercises": [
-            {**RAW_PAGE["workouts"][0]["exercises"][0], "sets": [{"index": 0, "type": "normal", "weight_kg": 120, "reps": 5}]}]}]}
-        self.hevy.list_workouts.return_value = page
-        self._record(3, 5.5, target_rpe=7)
-        s = self.client.get("/hevy/workouts").json()["workouts"][0]["exercises"][0]["sets"][0]
-        self.assertIsNone(s["rpe"])
-        self.assertIsNone(s['target_rpe'])
+    def test_a_hevy_copy_of_a_recorded_workout_is_shown_once(self):
+        self._record(5, 7, workout_id="w1")
+        self.assertEqual(["w1"], [w["id"] for w in self.client.get("/hevy/workouts").json()["workouts"]])
+        self.assertEqual(7.0, self.client.get("/hevy/workouts").json()["workouts"][0]["exercises"][0]["sets"][0]["rpe"])
 
-    def test_one_movement_that_does_not_line_up_does_not_hide_the_others(self):
-        squat = RAW_PAGE["workouts"][0]["exercises"][0]
-        bench = {**squat, "title": "Bench", "exercise_template_id": "tpl-bench",
-                 "sets": [{"index": 0, "type": "normal", "weight_kg": 90, "reps": 5}]}
-        squat = {**squat, "sets": [{"index": 0, "type": "normal", "weight_kg": 120, "reps": 5}]}
-        self.hevy.list_workouts.return_value = {**RAW_PAGE, "workouts": [{**RAW_PAGE["workouts"][0], "exercises": [squat, bench]}]}
-        self._record(3, 7)  # squat: reps differ from Hevy, so it must stay as Hevy has it
-        from rackbook import set_log
-        set_log.record([{
-            "hevy_workout_id": "w1", "workout_title": "Day 1", "workout_start": "2026-09-30T17:00:00+00:00",
-            "workout_end": None, "exercise_template_id": "tpl-bench", "exercise_title": "Bench",
-            "set_number": 1, "set_type": "normal", "weight_kg": 90, "reps": 5, "rpe": 5, "is_ts": 0}])
-        ex = self.client.get("/hevy/workouts").json()["workouts"][0]["exercises"]
-        self.assertIsNone(ex[0]["sets"][0]["rpe"])
-        self.assertEqual(5.0, ex[1]["sets"][0]["rpe"])
+    def test_paging(self):
+        self.host.items = [hevy_only(f"w{n}", f"2026-09-{10 + n}T17:00:00+00:00") for n in range(3)]
+        first = self.client.get("/hevy/workouts?page=1&page_size=2").json()
+        second = self.client.get("/hevy/workouts?page=2&page_size=2").json()
+        self.assertEqual((["w2", "w1"], 2), ([w["id"] for w in first["workouts"]], first["page_count"]))
+        self.assertEqual((["w0"], 2), ([w["id"] for w in second["workouts"]], second["page"]))
 
-    def test_passes_paging_through_to_hevy(self):
-        self.client.get("/hevy/workouts?page=2&page_size=5")
-        self.hevy.list_workouts.assert_called_once_with(page=2, page_size=5)
-
-    def test_page_size_over_hevy_maximum_is_rejected(self):
+    def test_page_size_over_ten_is_rejected(self):
         self.assertEqual(422, self.client.get("/hevy/workouts?page_size=11").status_code)
 
     def test_page_zero_is_rejected(self):
         self.assertEqual(422, self.client.get("/hevy/workouts?page=0").status_code)
 
-    def test_empty_account(self):
-        self.hevy.list_workouts.return_value = {"page": 1, "page_count": 1, "workouts": []}
-        body = self.client.get("/hevy/workouts").json()
-        self.assertEqual([], body["workouts"])
+    def test_empty(self):
+        self.host.items = []
+        self.assertEqual([], self.client.get("/hevy/workouts").json()["workouts"])
 
-    def test_no_api_key_is_a_400_with_the_reason(self):
-        self.hevy_cls.side_effect = ValueError("No Hevy API key configured.")
-        r = self.client.get("/hevy/workouts")
-        self.assertEqual(400, r.status_code)
-        self.assertIn("No Hevy API key", r.json()["detail"])
+    def test_without_a_dashboard_only_this_apps_saves_show(self):
+        from rackbook import host_reader
+        host_reader.register(None)
+        self._record(5, 7)
+        self.assertEqual(["app-1"], [w["id"] for w in self.client.get("/hevy/workouts").json()["workouts"]])
 
-    def test_undecryptable_stored_key_is_a_400(self):
-        self.hevy_cls.side_effect = InvalidToken()
-        r = self.client.get("/hevy/workouts")
-        self.assertEqual(400, r.status_code)
-        self.assertEqual(main.UNREADABLE_KEY_MESSAGE, r.json()["detail"])
-
-    def test_hevy_rejecting_the_key_is_a_502_that_mentions_the_key(self):
-        self.hevy.list_workouts.side_effect = _status_error(401)
-        r = self.client.get("/hevy/workouts")
-        self.assertEqual(502, r.status_code)
-        self.assertIn("rejected the API key", r.json()["detail"])
-
-    def test_other_hevy_errors_are_a_502_with_the_status(self):
-        self.hevy.list_workouts.side_effect = _status_error(500)
-        r = self.client.get("/hevy/workouts")
-        self.assertEqual(502, r.status_code)
-        self.assertIn("500", r.json()["detail"])
-
-    def test_network_failure_is_a_502(self):
-        self.hevy.list_workouts.side_effect = httpx.ConnectError("down")
-        r = self.client.get("/hevy/workouts")
-        self.assertEqual(502, r.status_code)
-        self.assertIn("reach Hevy", r.json()["detail"])
+    def test_a_dashboard_read_failure_still_shows_this_apps_saves(self):
+        self._record(5, 7)
+        self.host.workouts = mock.Mock(side_effect=RuntimeError("db"))
+        self.assertEqual(["app-1"], [w["id"] for w in self.client.get("/hevy/workouts").json()["workouts"]])
 
 
 class TestRecentPage(WorkoutsRouteCase):
