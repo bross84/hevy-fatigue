@@ -459,6 +459,17 @@ def init_db() -> None:
             FROM hevy_exercise_cache
             WHERE id NOT IN (SELECT hevy_id FROM local_exercises WHERE hevy_id IS NOT NULL)
         """)
+        # ADR 0003, Phase 2: exercise creations keep a backup state of their own. A new exercise is
+        # usable under its local ID before Hevy has it (local_keyed=1).
+        for column in ("local_keyed INTEGER NOT NULL DEFAULT 0", "backup_state TEXT", "backup_error TEXT",
+                       "backup_attempts INTEGER NOT NULL DEFAULT 0", "lookup_attempts INTEGER NOT NULL DEFAULT 0",
+                       "next_backup_at TEXT"):
+            try:
+                conn.execute(f"ALTER TABLE exercise_creations ADD COLUMN {column}")
+            except Exception:
+                pass  # column already exists
+        from .local_exercises import migrate_creations
+        migrate_creations(conn)
         _seed_rpe_chart(conn)
         from .rpe_assignments import migrate_legacy
         migrate_legacy(conn)

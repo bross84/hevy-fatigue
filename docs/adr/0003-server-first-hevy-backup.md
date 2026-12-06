@@ -61,3 +61,32 @@ calls Hevy or matches Hevy's own history needs a real Hevy ID, and it translates
 - A Hevy edit is accepted into the workout's sets, but training maxes, check-ins and microcycle completion are not
   recalculated from it.
 - A full Hevy re-sync re-applies app-saved workouts afterward, so the server copy wins.
+
+## Phase 2: exercises made in the app (2026-12-06, #145)
+
+The same rule applies to new exercises: saved here first, usable at once, copied to Hevy later.
+
+- **Local first.** `exercise_creation.create` commits the creation record, the local exercise, its picker entry and
+  its preferences in one transaction under the **local ID**, with no Hevy call and without `HEVY_WRITES_ENABLED`.
+  The duplicate-name check now runs against the local catalog (which holds a copy of Hevy's catalog from each sync).
+- **Record key for exercises.** An exercise made here (`exercise_creations.local_keyed = 1`) keeps its local ID in every
+  record (sets, training maxes, refs, workouts, plans). Older exercises and the Hevy catalog keep their Hevy ID as the
+  key. Only code that talks to Hevy translates, through `local_exercises.hevy_id_for_key` / `key_for_hevy_id`
+  (workout bodies, `exercise_history`, Hevy edits coming back). A local-only exercise has local history only and Hevy is
+  not asked about it.
+- **Backup of an exercise** (`rackbook/exercise_backup.py`) has the workout backup's states (`queued`, `sending`,
+  `backed_up`, `needs_check`, `rejected`, `off`) and rules. It is create-only: Hevy has no update or delete for
+  templates. The worker reads Hevy's catalog first (read-only, stored as `before_ids`), claims `sending` and commits,
+  then posts. A refused request is `rejected` with Hevy's reason; a name Hevy already has is `rejected` without a post;
+  a lost connection before sending re-queues; anything uncertain is `needs_check`. Lookups are read-only, need exactly
+  one full match that was not in `before_ids`, and never post. Only the athlete's **Check Hevy** or **Send again** tap
+  moves a `needs_check` or `rejected` exercise.
+- **Workouts that use a new exercise** are saved at once and wait in `queued` ("Waiting for the new exercise to reach
+  Hevy") until the exercise has a Hevy ID. At send time the worker maps each exercise key to its Hevy ID, stores the
+  rebuilt body as the new frozen `hevy_payload` (so lookups and the echo check match what was sent), and only then
+  claims `sending`. Exercise backups run before workout backups in each pass.
+- **A catalog sync** never renames an exercise made here (Hevy keeps the name it was given) and does not list its Hevy
+  copy a second time in the picker. There is no rename feature, so the plan's rename item has no code to change; if one
+  is added it must change only this app's name.
+- **Existing creations** are given a backup state once at startup: confirmed ones keep their Hevy ID as the key;
+  unconfirmed ones become usable here and are looked up, never reposted.

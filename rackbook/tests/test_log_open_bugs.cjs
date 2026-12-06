@@ -69,6 +69,7 @@ let hevyList = [{ id: 'a', title: 'Back Squat', cached_at: '2026-11-16 12:00:00'
 const pctx = vm.createContext({
   el: element, $: (id) => ({ results, search, syncnote, picker })[id], say() {}, recentExercises: () => [],
   swapTarget: null, addExercise() {}, swapExercise() {}, Date,
+  ExerciseCreate: { open() {}, chip: () => null, notice: () => null },   // the shared dialog script, not under test here
   api: async (path, opts) => { calls.push((opts && opts.method) || 'GET'); if (path === '/exercises') return hevyList; return {}; },
 });
 vm.runInContext('let catalog = null, refreshTried = false, missRefreshed = false, catalogSyncing = false;\n'

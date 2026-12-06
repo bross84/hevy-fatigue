@@ -1038,3 +1038,25 @@ See "Save contract" above and `docs/adr/0003-server-first-hevy-backup.md`. Host 
 snapshots. Host routes: `GET /api/workouts/archived`, `POST /api/workouts/archived/{key}/restore`,
 `POST /api/workouts/{key}/delete`. The two databases stay separate; the host reaches logging only
 through `training_integration.py`.
+
+## Local-first exercises (2026-12-06, local; #145 Phase 2)
+
+See ADR 0003 (Phase 2). Interface changes, all under `/training`:
+- `POST /exercise-creation` saves the exercise and queues its Hevy copy. It never calls Hevy and works with
+  `HEVY_WRITES_ENABLED=0` and in preview. The reply has `exercise_id` (the record key: the local ID), `hevy_id` (null
+  until Hevy has it), `backup_state` (`queued`, `sending`, `backed_up`, `needs_check`, `rejected`, `off`),
+  `backup_error` and `message`. `state` repeats `backup_state`.
+- `POST /exercise-creation/{id}/reconcile` is the read-only **Check Hevy** look (409 unless a check is needed);
+  `POST /exercise-creation/{id}/send-again` is the athlete's explicit resend (409 unless the backup needs a check or
+  was rejected). Neither is called automatically.
+- `GET /exercise-creation/template/{id}` reads the copy-from details from the local catalog (by record key or Hevy ID);
+  only an exercise missing locally falls back to Hevy.
+- `GET /exercises` lists the picker; each entry adds `made_here`, `in_hevy` (0 while Hevy lacks it), `backup_state` and
+  `backup_error`. An exercise made here is listed under its local ID only. `GET /exercises/local` adds `backup_state`,
+  `backup_error` and `made_here`.
+- `exercise_creations` gained `local_keyed`, `backup_state`, `backup_error`, `backup_attempts`, `lookup_attempts` and
+  `next_backup_at`, added idempotently at startup; `state` is `complete` for every row. `exercise_backup.recover()`
+  turns an interrupted `sending` into `needs_check`.
+- Hevy IDs for an exercise appear only in: `exercise_creations.remote_id` and `local_exercises.hevy_id` (the link),
+  `hevy_backup._hevy_ready` (workout bodies), `main._hevy_exercise_history`, `hevy_links.apply_hevy_update` (translated
+  back), and `HevyClient.sync_exercise_cache` (skips Hevy copies of exercises made here). The host database is unchanged.

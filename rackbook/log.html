@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <script src="/training/static/training.js?v=2"></script>
-  <script src="/training/static/exercise-create.js?v=3"></script>
-  <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
+  <script src="/training/static/exercise-create.js?v=4"></script>
+  <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/save-recovery.js?v=5"></script>
   <script src="/training/static/draft-transfer.js?v=3"></script>
   <script src="/training/static/session-review.js?v=4"></script>
@@ -2585,6 +2585,7 @@
   function squareCard(e, isRecent, muscle) {
     const b = el("button", "sq" + (isRecent ? " recent" : "")); b.type = "button"; b.title = e.title;
     b.append(el("span", "t", e.title), el("span", "m", muscle || ""));
+    const hevyChip = ExerciseCreate.chip(e); if (hevyChip) b.append(hevyChip);
     b.addEventListener("click", () => {
       if (swapTarget?.choose) {
         swapTarget.choose(e); closeExercisePicker();
@@ -2612,6 +2613,8 @@
       actions.append(create);
     }
     box.append(actions);
+    const hevyNotice = ExerciseCreate.notice(catalog, async () => { catalog = await api("/exercises"); renderResults(); });
+    if (hevyNotice) box.append(hevyNotice);
     if (!catalog.length) {
       box.append(el("p", "muted", "No exercises cached yet. Pull your exercise list from Hevy first."));
       const sync = el("button", "wide", "Sync exercises from Hevy"); sync.type = "button";

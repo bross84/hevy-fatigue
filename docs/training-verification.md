@@ -2155,3 +2155,21 @@ host, hold the **record key**. Real Hevy IDs appear only in the places below.
 | importer `event.get("id")` / `workout["id"]` | real Hevy ID | translated by `training_integration` before any local use |
 | every other `hevy_workout_id` / `workout_id` read (set_log, soreness, session_rpe, session_review, motivation, session_advice, mesocycles, fatigue_trial*, rpe_observed, trial_dashboard, host `main.py` sessions/logs/stress, `importer.apply_workout`) | record key | the key is also the Hevy ID for workouts imported from Hevy only |
 | `fatigue_trial.complete(trial_id, hevy_workout_id)` | record key | request field name unchanged |
+
+## Local-first exercises (2026-12-06, local; #145 Phase 2)
+
+- Python: `python -X utf8 -m unittest discover -s tests` 407 OK; `python -X utf8 -m unittest discover -s rackbook/tests -t .`
+  630 OK. New: `rackbook/tests/test_exercise_backup.py` (37 cases: every backup outcome, no repost from a check,
+  full-match lookups, the read-only catalog snapshot, the wait for workouts, ID translation on Hevy edits, local-only
+  history makes no Hevy call, startup recovery, migration of older creations, sync without a second picker entry).
+  `test_exercise_creation.py` was rewritten to the local-first rules (14 cases; saving needs no Hevy and no writes flag).
+  Temporary SQLite and a mocked Hevy client only. HEVY_WRITES_ENABLED stayed 0 outside the tests that set it for a mock.
+- JavaScript: every `tests/*.cjs` and `rackbook/tests/*.cjs` passes, including the new
+  `rackbook/tests/test_exercise_picker_ui.cjs`. `test_log_open_bugs.cjs` gained a stub for the shared dialog script.
+- Mocked browser check (disposable `tools.preview_app` on 127.0.0.1:18127, stopped afterwards; the dev container on 8135
+  was not touched): in read-only preview the New exercise dialog shows the new wording and an enabled "Save exercise";
+  saving closed it and listed "Low Pin Bench" with "Not in Hevy yet"; a forced needs-check state showed the red chip
+  and the note with Check Hevy / Send again. Docker image builds (test tag removed). Container startup was not run.
+- Not automated, needs Brian: real phone and real data. A new exercise saved and logged offline; a workout using it
+  waiting, then going out after the exercise reaches Hevy; Check Hevy / Send again against real Hevy; the real Hevy reply
+  shape for a created exercise; and the one-time startup migration on a copy of the real database.

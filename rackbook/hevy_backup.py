@@ -19,8 +19,8 @@ from fastapi import HTTPException
 
 from .database import get_db
 from .hevy_client import WorkoutNotSent
-from . import workout_saves
-from .workout_saves import normalized, body_hash, rejection_reason
+from . import workout_saves, local_exercises, exercise_backup
+from .workout_saves import normalized, body_hash, rejection_reason, canonical
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +101,39 @@ def link(client_id, hevy_id, workout=None):
     return True
 
 
+# ── Exercises made in the app (Phase 2) ───────────────────────────────────────
+
+WAITING_FOR_EXERCISE = 'Waiting for the new exercise to reach Hevy'
+
+
+def _hevy_ready(row):
+    """Map the workout's exercise record keys to Hevy IDs just before sending. Returns (row, waiting): when every
+    exercise has a Hevy copy the rebuilt body is stored as the new frozen payload (so lookups and echo checks use
+    exactly what is sent) and the row is returned; while any exercise made here is not in Hevy yet, waiting is True."""
+    body = json.loads(row['hevy_payload'])
+    mapped, waiting = False, False
+    with closing(get_db()) as conn:
+        for exercise in (body.get('workout') or {}).get('exercises') or []:
+            hevy_id = local_exercises.hevy_id_for_key(conn, exercise['exercise_template_id'])
+            if hevy_id is None:
+                waiting = True
+            elif hevy_id != exercise['exercise_template_id']:
+                exercise['exercise_template_id'] = hevy_id
+                mapped = True
+    if waiting:
+        return row, True
+    if mapped:
+        frozen = canonical(body)
+        _update(row['client_workout_id'], hevy_payload=frozen)
+        row = {**row, 'hevy_payload': frozen}
+    return row, False
+
+
+def _wait_for_exercise(cid, now):
+    _update(cid, backup_error=WAITING_FOR_EXERCISE, next_backup_at=_iso(now + timedelta(minutes=1)))
+    return 'waiting'
+
+
 # ── Create ─────────────────────────────────────────────────────────────────────
 
 def _create(row, client_factory, now):
@@ -108,6 +141,9 @@ def _create(row, client_factory, now):
     if not writes_enabled():
         _update(cid, backup_state='off', backup_error='Hevy backup is off', next_backup_at=None)
         return 'off'
+    row, waiting = _hevy_ready(row)
+    if waiting:
+        return _wait_for_exercise(cid, now)
     attempts = row['backup_attempts'] + 1
     try:
         client = client_factory()
@@ -157,6 +193,9 @@ def _update_remote(row, client_factory, now):
     if not writes_enabled():
         _update(cid, backup_state='off', backup_error='Hevy backup is off', next_backup_at=None)
         return 'off'
+    row, waiting = _hevy_ready(row)
+    if waiting:
+        return _wait_for_exercise(cid, now)
     attempts = row['backup_attempts'] + 1
     revision = row['local_revision']
     try:
@@ -247,6 +286,11 @@ def run_once(client_factory, now=None):
     """One pass over due rows. Returns the outcome of each. Never creates anything from needs_check."""
     now = _now(now)
     outcomes = []
+    # Exercises first, so a workout waiting for a new exercise can go out in the same pass.
+    try:
+        outcomes.extend(exercise_backup.run_once(client_factory, now))
+    except Exception:
+        logger.error('Hevy backup pass failed for the exercises')
     with _lock:
         if writes_enabled():
             with closing(get_db()) as conn, conn:

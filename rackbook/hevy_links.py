@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 import json
 
 from .database import get_db
-from . import workout_saves
+from . import workout_saves, local_exercises
 from .workout_saves import body_hash, normalized, canonical
 
 
@@ -144,8 +144,12 @@ def apply_hevy_update(record_key, workout):
             return False
         old = [dict(r) for r in conn.execute('SELECT * FROM logged_sets WHERE hevy_workout_id=? ORDER BY id', (record_key,))]
         old_by_position = _occurrences(old, None)
+
+        def key_of(hevy_id):
+            # Exercises made here are filed under their local ID; Hevy's copy speaks Hevy IDs (Phase 2).
+            return local_exercises.key_for_hevy_id(conn, hevy_id)
         try:
-            sent_rows = [{'template': ex['exercise_template_id'], 'number': n, 'rpe': s.get('rpe')}
+            sent_rows = [{'template': key_of(ex['exercise_template_id']), 'number': n, 'rpe': s.get('rpe')}
                          for ex in json.loads(save['hevy_payload'])['workout']['exercises']
                          for n, s in enumerate(ex['sets'], start=1)]
             sent_sets = _occurrences(sent_rows, None)
@@ -154,7 +158,7 @@ def apply_hevy_update(record_key, workout):
         titles = {r['exercise_template_id']: r['exercise_title'] for r in old}
         rows, seen = [], {}
         for ex in workout['exercises']:
-            template = ex['exercise_template_id']
+            template = key_of(ex['exercise_template_id'])
             seen[template] = seen.get(template, 0) + 1
             for number, s in enumerate(ex.get('sets') or [], start=1):
                 position = (template, seen[template], number)

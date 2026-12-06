@@ -6084,7 +6084,8 @@ async function openSessionSoreness(btn) {
 function _renderSessionDetail(detail) {
   const session = detail.session || {};
   const note = session.sync_note ? `<div class="session-detail-note">${escHtml(session.sync_note)}</div>` : '';
-  const problem = (session.backup_state === 'needs_check' || session.backup_state === 'rejected') && session.backup_error
+  const problem = ((session.backup_state === 'needs_check' || session.backup_state === 'rejected')
+    || (session.backup_state === 'queued' && /^Waiting for the new exercise/.test(session.backup_error || ''))) && session.backup_error
     ? `<div class="session-detail-note">${escHtml(session.backup_error)}</div>` : '';
   const remove = session.hevy_workout_id
     ? `<div class="session-detail-delete"><button class="btn btn-secondary" style="width:auto;" onclick="deleteSavedWorkout(this)">Delete workout</button><div class="session-detail-note" style="display:none;"></div></div>` : '';

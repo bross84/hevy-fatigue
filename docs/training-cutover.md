@@ -759,10 +759,13 @@ and rollback material. Before a separately authorized release:
 
 - Back up the logger database with the normal release procedure. Startup adds
   exercise_creations without rewriting existing workout/trial records.
-- Keep the workout write/preview flags unchanged. Exercise creation respects the
-  same flags, including client-layer preview protection.
+- Keep the workout write/preview flags unchanged. Saving an exercise no longer needs
+  them (it is local); the Hevy copy of a new exercise respects the same flags,
+  including client-layer preview protection (ADR 0003, Phase 2).
 - Resolve or retain any sending/uncertain exercise-creation journals before
-  rollback. An older build cannot expose their recovery UI; never delete those
+  rollback. After Phase 2 an exercise made here is filed under its local ID in the
+  workout, set and training-max records, so rolling back to an older build also
+  needs the exercise's Hevy ID mapped back first (`local_exercises.hevy_id`). An older build cannot expose their recovery UI; never delete those
   records or blindly recreate an exercise after rollback. Reconciliation is
   read-only against Hevy and requires a full new-template match.
 - Verify training static assets revalidate, exact kg survives a display-unit

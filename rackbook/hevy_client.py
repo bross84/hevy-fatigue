@@ -115,6 +115,11 @@ class HevyClient:
                 page += 1
 
         with get_db() as conn:
+            # An exercise made here is filed under its local ID, so its Hevy copy must not show up a second
+            # time in the picker. It stays linked in the local catalog (mirror_hevy never renames it).
+            made_here = {r[0] for r in conn.execute(
+                "SELECT l.hevy_id FROM exercise_creations c JOIN local_exercises l ON l.id = c.id "
+                "WHERE c.local_keyed=1 AND l.hevy_id IS NOT NULL")}
             conn.executemany(
                 """
                 INSERT INTO hevy_exercise_cache (id, title, primary_muscle)
@@ -126,7 +131,7 @@ class HevyClient:
                 """,
                 [
                     (e["id"], e["title"], e.get("primary_muscle_group"))
-                    for e in exercises
+                    for e in exercises if str(e["id"]) not in made_here
                 ],
             )
             # Keep the app's own full copy of the catalog (local IDs, Hevy ID as a link).

@@ -1,17 +1,17 @@
-"""Custom exercises: local record first, then a Hevy copy. Frozen intent, no automatic
-repost, independent movement history."""
+"""Custom exercises: saved here first, usable at once; a background worker (exercise_backup)
+adds the Hevy copy later. Frozen intent, no automatic repost, independent movement history."""
 import json
 import os
 import time
+from contextlib import closing
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import local_exercises
 from .database import get_db
-from .hevy_client import CreatedWithoutId, WorkoutNotSent
 
 ExerciseType = Literal['weight_reps', 'reps_only', 'bodyweight_reps', 'bodyweight_assisted_reps', 'duration', 'weight_duration', 'distance_duration', 'short_distance_weight']
 Equipment = Literal['none', 'barbell', 'dumbbell', 'kettlebell', 'machine', 'plate', 'resistance_band', 'suspension', 'other']
@@ -44,128 +44,93 @@ class CreationInput(BaseModel):
 
 
 def writes_enabled():
+    """Whether the Hevy copy can be sent. Saving an exercise here never needs it."""
     return os.environ.get('HEVY_WRITES_ENABLED', '0') == '1' and os.environ.get('RACKBOOK_READ_ONLY_PREVIEW') != '1'
 
 
-def _require_writes():
-    if not writes_enabled():
-        raise PermissionError('Exercise creation is disabled in preview or while Hevy writes are disabled.')
+MESSAGES = {
+    'queued': 'Saved here. The Hevy copy will be added in the background.',
+    'sending': 'Saved here. Adding the Hevy copy now.',
+    'backed_up': 'Saved here and in Hevy.',
+    'needs_check': 'Saved here. Hevy did not confirm the copy; check Hevy before sending again.',
+    'rejected': 'Saved here. Hevy did not accept the copy.',
+    'off': 'Saved here. The Hevy copy is off for now.',
+}
 
 
 def status(identity):
-    with get_db() as conn:
+    with closing(get_db()) as conn:
         row = conn.execute('SELECT * FROM exercise_creations WHERE id=?', (str(identity),)).fetchone()
     if not row:
         raise LookupError('Creation attempt not found.')
-    return {'request_id': row['id'], 'local_id': row['id'], 'state': row['state'], 'exercise_id': row['remote_id'],
+    keyed = bool(row['local_keyed'])
+    return {'request_id': row['id'], 'local_id': row['id'],
+            # The ID every record uses: the local ID for an exercise made here, else the Hevy ID.
+            'exercise_id': row['id'] if keyed else row['remote_id'],
+            'hevy_id': row['remote_id'], 'state': row['backup_state'], 'backup_state': row['backup_state'],
+            'backup_error': row['backup_error'], 'message': MESSAGES.get(row['backup_state'], 'Saved here.'),
             'title': json.loads(row['payload'])['title']}
 
 
-def _finish(identity):
-    with get_db() as conn:
-        conn.execute('BEGIN IMMEDIATE')
-        row = conn.execute('SELECT * FROM exercise_creations WHERE id=?', (identity,)).fetchone()
-        if row['state'] == 'complete':
-            return status(identity)
-        if not row['remote_id']:
-            raise ValueError('No confirmed Hevy exercise ID.')
-        body, prefs = json.loads(row['payload']), json.loads(row['preferences'])
-        local_exercises.save_created(conn, identity, body)
-        local_exercises.link_hevy(conn, identity, row['remote_id'])
-        conn.execute('INSERT INTO hevy_exercise_cache(id,title,primary_muscle) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, primary_muscle=excluded.primary_muscle', (row['remote_id'], body['title'], body['muscle_group']))
-        if prefs:
-            # Only equipment/rest/display increments; strength records and sources are never inherited.
-            conn.execute('INSERT OR IGNORE INTO exercise_refs(exercise_template_id,step_kg,step_lb,bar_kg,chain_kg,rest_sec,weight_unit) VALUES(?,?,?,?,?,?,?)', (row['remote_id'], *[prefs[k] for k in ('step_kg','step_lb','bar_kg','chain_kg','rest_sec','weight_unit')]))
-        conn.execute("UPDATE exercise_creations SET state='complete' WHERE id=?", (identity,))
-    return status(identity)
+def _source(conn, source_id):
+    """The local record of the exercise being duplicated (by record key or Hevy ID), or None."""
+    return conn.execute('SELECT * FROM local_exercises WHERE id=? OR hevy_id=?', (source_id, source_id)).fetchone()
 
 
-def create(data, client):
-    _require_writes()
+def create(data, client=None):
+    """Save the exercise here and queue its Hevy copy. Hevy is never called and writes need not be enabled.
+    `client` is accepted for older callers."""
     identity = str(data.request_id)
     body = data.model_dump(mode='json', exclude={'request_id'})
     payload = json.dumps(body, sort_keys=True)
-    with get_db() as conn:
+    with closing(get_db()) as conn:
         old = conn.execute('SELECT * FROM exercise_creations WHERE id=?', (identity,)).fetchone()
-    resend = False
     if old:
-        if old['remote_id'] or old['state'] != 'rejected':
-            if old['payload'] != payload:
-                raise ValueError('This creation ID already belongs to different exercise details.')
-            return _finish(identity) if old['remote_id'] else status(identity)
-        # Hevy definitely did not create it. The athlete's tap may resend it, edited or not.
-        resend = True
-    # Capture existing identities before the write, so reconciliation cannot claim an older exercise.
-    catalog = client.list_exercise_templates()
-    if any(e['title'].strip().casefold() == data.title.casefold() for e in catalog):
-        raise ValueError('That exercise name already exists. Choose a distinct name or select the existing exercise.')
+        if old['payload'] != payload:
+            raise ValueError('This creation ID already belongs to different exercise details.')
+        return status(identity)
     prefs = {}
-    if data.source_id:
-        source = client.get_exercise_template(data.source_id)
-        if source['title'].strip().casefold() == data.title.casefold():
-            raise ValueError('Give the duplicate a distinct name.')
-        if source.get('type') == data.exercise_type and source.get('equipment') == data.equipment_category:
-            with get_db() as conn:
-                ref = conn.execute('SELECT step_kg,step_lb,bar_kg,chain_kg,rest_sec,weight_unit FROM exercise_refs WHERE exercise_template_id=?', (data.source_id,)).fetchone()
-                prefs = dict(ref) if ref else {}
-    with get_db() as conn:
+    with closing(get_db()) as conn, conn:
         conn.execute('BEGIN IMMEDIATE')
-        # Serializes concurrent tabs even when they supply different UUIDs.
-        old = conn.execute('SELECT id FROM exercise_creations WHERE id != ? AND title_key=? AND state != ?', (identity, data.title.casefold(), 'rejected')).fetchone()
-        if old:
-            raise ValueError('A creation attempt already exists for this name. Reopen it and check its status.')
         if local_exercises.title_taken(conn, data.title, identity):
             raise ValueError('That exercise name already exists. Choose a distinct name or select the existing exercise.')
-        current = conn.execute('SELECT state FROM exercise_creations WHERE id=?', (identity,)).fetchone()
-        before, now = json.dumps([str(e['id']) for e in catalog]), time.time()
-        if resend:
-            if not current or current['state'] != 'rejected':
-                raise ValueError('This exercise is already being sent. Check its status.')
-            conn.execute("UPDATE exercise_creations SET payload=?,title_key=?,state='sending',before_ids=?,preferences=?,created_at=? WHERE id=?",
-                         (payload, data.title.casefold(), before, json.dumps(prefs), now, identity))
-        elif current:
-            raise ValueError('A creation attempt already exists for this name. Reopen it and check its status.')
-        else:
-            conn.execute('INSERT INTO exercise_creations VALUES(?,?,?,?,?,?,?,?)', (identity, payload, data.title.casefold(), 'sending', None, before, json.dumps(prefs), now))
-        # The local record is committed with the journal, before Hevy is contacted.
+        if data.source_id:
+            source = _source(conn, data.source_id)
+            if source is None:
+                raise ValueError('The exercise to copy was not found.')
+            if source['title'].strip().casefold() == data.title.casefold():
+                raise ValueError('Give the duplicate a distinct name.')
+            if source['exercise_type'] == data.exercise_type and source['equipment'] == data.equipment_category:
+                # Only equipment/rest/display increments; strength records and sources are never inherited.
+                ref = conn.execute('SELECT step_kg,step_lb,bar_kg,chain_kg,rest_sec,weight_unit FROM exercise_refs WHERE exercise_template_id=?',
+                                   (data.source_id,)).fetchone()
+                prefs = dict(ref) if ref else {}
+        now, stamp = time.time(), datetime.now(timezone.utc).isoformat()
+        # One transaction: the creation record, the local exercise, its picker entry and its preferences,
+        # all under the local ID. Nothing here waits for Hevy.
+        conn.execute("INSERT INTO exercise_creations(id,payload,title_key,state,remote_id,before_ids,preferences,created_at,local_keyed,"
+                     "backup_state,backup_attempts,lookup_attempts,next_backup_at) VALUES(?,?,?,'complete',NULL,'[]',?,?,1,'queued',0,0,?)",
+                     (identity, payload, data.title.casefold(), json.dumps(prefs), now, stamp))
         local_exercises.save_created(conn, identity, body)
+        conn.execute('INSERT INTO hevy_exercise_cache(id,title,primary_muscle) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET '
+                     'title=excluded.title, primary_muscle=excluded.primary_muscle', (identity, body['title'], body['muscle_group']))
+        if prefs:
+            conn.execute('INSERT OR IGNORE INTO exercise_refs(exercise_template_id,step_kg,step_lb,bar_kg,chain_kg,rest_sec,weight_unit) VALUES(?,?,?,?,?,?,?)',
+                         (identity, *[prefs[k] for k in ('step_kg', 'step_lb', 'bar_kg', 'chain_kg', 'rest_sec', 'weight_unit')]))
     try:
-        remote_id = client.create_exercise_template({k:v for k,v in body.items() if k != 'source_id'})
-    except Exception as exc:
-        rejected = isinstance(exc, WorkoutNotSent) or isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (400,401,403,404,422,429)
-        with get_db() as conn:
-            conn.execute('UPDATE exercise_creations SET state=? WHERE id=?', ('rejected' if rejected else 'uncertain', identity))
-        if isinstance(exc, CreatedWithoutId):
-            # Hevy accepted it, so look for it now with the same read-only full match the
-            # status check uses; anything short of one exact new match stays uncertain.
-            try:
-                return reconcile(identity, client)
-            except Exception:
-                return status(identity)
-        return status(identity)
-    # Persist remote identity before any required local effects.
-    with get_db() as conn:
-        conn.execute("UPDATE exercise_creations SET remote_id=?,state='acknowledged' WHERE id=?", (str(remote_id), identity))
-    return _finish(identity)
+        from . import exercise_backup
+        exercise_backup.wake()
+    except Exception:
+        pass
+    return status(identity)
 
 
-def reconcile(identity, client):
-    identity = str(identity)
-    with get_db() as conn:
-        row = conn.execute('SELECT * FROM exercise_creations WHERE id=?', (identity,)).fetchone()
-    if not row:
-        raise LookupError('Creation attempt not found.')
-    if row['remote_id']:
-        return _finish(identity)
-    if row['state'] == 'rejected' or row['state'] == 'sending' and time.time()-row['created_at'] < 120:
-        return status(identity)
-    body, before = json.loads(row['payload']), set(json.loads(row['before_ids']))
-    matches = [e for e in client.list_exercise_templates() if str(e['id']) not in before and e.get('is_custom') is True
-               and e.get('title') == body['title'] and e.get('type') == body['exercise_type']
-               and e.get('equipment') == body['equipment_category'] and e.get('primary_muscle_group') == body['muscle_group']
-               and sorted(e.get('secondary_muscle_groups') or []) == sorted(body['other_muscles'])]
-    if len(matches) != 1:
-        return status(identity)
-    with get_db() as conn:
-        conn.execute("UPDATE exercise_creations SET remote_id=?,state='acknowledged' WHERE id=? AND remote_id IS NULL", (str(matches[0]['id']), identity))
-    return _finish(identity)
+def reconcile(identity, client_factory):
+    """The athlete's 'Check Hevy' tap: a read-only look, linking only on exactly one full match."""
+    from . import exercise_backup
+    return exercise_backup.check_now(str(identity), client_factory)
+
+
+def send_again(identity, client_factory):
+    from . import exercise_backup
+    return exercise_backup.send_again(str(identity), client_factory)

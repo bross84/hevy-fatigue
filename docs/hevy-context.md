@@ -2024,3 +2024,19 @@ receives every workout, but afterwards, from a background worker.
   workouts exactly once, and falls back to this app's sets when Hevy cannot be reached.
 - Unchanged: same-day cutoff, missing-data rules, trial model timing, frozen trial records, host and
   logging databases kept separate, `HEVY_WRITES_ENABLED` defaulting to 0.
+
+## Local-first exercises: new exercises work before Hevy has them (2026-12-06, local; #145 Phase 2)
+
+Owner decision (ADR 0003, Phase 2): creating an exercise saves it here at once. It can be picked and logged
+immediately; the Hevy copy is added later by the same background worker that backs up workouts.
+
+- Creating an exercise no longer calls Hevy or needs `HEVY_WRITES_ENABLED`. The exercise keeps its **local ID** in every
+  record; older exercises keep their Hevy ID. Hevy is asked about an exercise (its history, a workout that uses it) by
+  its Hevy ID once Hevy has it. Until then a new exercise has local history only.
+- A workout that uses an exercise Hevy does not have yet is saved normally and waits in the queue ("Waiting for the
+  new exercise to reach Hevy"); it goes out right after the exercise does.
+- If Hevy does not confirm an exercise it shows "Hevy needs a check". Nothing is posted again automatically; the
+  athlete's **Check Hevy** (read-only look) or **Send again** tap moves it.
+- A new exercise keeps the name given here. Hevy keeps whatever name it was first sent with.
+- Unchanged: Hevy-imported inputs, same-day cutoff, missing-data rules, trial timing, frozen trial records,
+  separate host and logging databases, `HEVY_WRITES_ENABLED` defaulting to 0.

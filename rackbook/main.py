@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 from .database import get_db, get_rpe_percentage, init_db
 from . import soreness
 from . import exercise_creation
+from . import local_exercises
 from . import motivation
 from . import session_rpe
 from .motivation import MotivationInput
@@ -67,8 +68,9 @@ def initialize():
     mesocycles.migrate_single_week_plans()
     mesocycles.clear_initial_day_placeholders()
     mesocycles.deactivate_completed_plans()
-    from . import workout_saves
+    from . import workout_saves, exercise_backup
     workout_saves.initialize()
+    exercise_backup.recover()
 
 
 app = FastAPI(title="Hevy-Fatigue Training", lifespan=lifespan)
@@ -734,11 +736,21 @@ def movement_fatigue(exercise_template_id: str):
 HISTORY_UNAVAILABLE = "Hevy unavailable; showing this app's saved sets"
 
 
+def _hevy_exercise_history(template_id):
+    """Hevy's history for an exercise record key. An exercise made here that Hevy does not have yet has local
+    history only, so Hevy is not called for it (ADR 0003, Phase 2)."""
+    with get_db() as conn:
+        hevy_id = local_exercises.hevy_id_for_key(conn, template_id)
+    if hevy_id is None:
+        return []
+    return _call_hevy(lambda client: client.exercise_history(hevy_id))
+
+
 def _stress_history(template_id):
     """Hevy history for stress, or none plus a note when Hevy fails. merge_history adds every locally saved set once,
     so a workout not backed up yet is included (ADR 0003)."""
     try:
-        return stress_service.history(template_id, lambda: _call_hevy(lambda client: client.exercise_history(template_id))), None
+        return stress_service.history(template_id, lambda: _hevy_exercise_history(template_id)), None
     except HTTPException:
         return [], HISTORY_UNAVAILABLE
 
@@ -748,7 +760,7 @@ def _hevy_history_with_local(template_id):
     this app's saved sets alone, with a note (ADR 0003)."""
     note = None
     try:
-        entries = _call_hevy(lambda client: client.exercise_history(template_id))
+        entries = _hevy_exercise_history(template_id)
     except HTTPException:
         entries, note = [], HISTORY_UNAVAILABLE
     entries = set_log.with_local_saves(entries, template_id)
@@ -1211,12 +1223,20 @@ def _creation_call(fn, *args):
 
 @app.get('/exercise-creation/template/{template_id}')
 def creation_template(template_id: str):
-    return _creation_call(hevy_client.HevyClient().get_exercise_template, template_id)
+    """The details of an exercise to copy, read from this app's own catalog (no Hevy call). An exercise
+    that is not in the local catalog yet falls back to Hevy."""
+    with get_db() as conn:
+        row = conn.execute('SELECT * FROM local_exercises WHERE id=? OR hevy_id=?', (template_id, template_id)).fetchone()
+    if row is not None and row['exercise_type'] and row['equipment']:
+        return {'id': template_id, 'title': row['title'], 'type': row['exercise_type'], 'equipment': row['equipment'],
+                'primary_muscle_group': row['primary_muscle'], 'secondary_muscle_groups': json.loads(row['other_muscles'] or '[]'),
+                'is_custom': None if row['is_custom'] is None else bool(row['is_custom'])}
+    return _creation_call(lambda: hevy_client.HevyClient().get_exercise_template(template_id))
 
 
 @app.post('/exercise-creation')
 def create_exercise(data: exercise_creation.CreationInput):
-    return _creation_call(exercise_creation.create, data, hevy_client.HevyClient())
+    return _creation_call(exercise_creation.create, data)
 
 
 @app.get('/exercise-creation/{request_id}')
@@ -1226,16 +1246,26 @@ def creation_status(request_id: UUID):
 
 @app.post('/exercise-creation/{request_id}/reconcile')
 def reconcile_exercise_creation(request_id: UUID):
-    return _creation_call(exercise_creation.reconcile, request_id, hevy_client.HevyClient())
+    """Check Hevy (read-only) for the copy of an exercise that needs a check."""
+    return _creation_call(exercise_creation.reconcile, request_id, hevy_client.HevyClient)
+
+
+@app.post('/exercise-creation/{request_id}/send-again')
+def send_exercise_again(request_id: UUID):
+    """The athlete's explicit tap: send the Hevy copy once more (only when it needs a check or was rejected)."""
+    return _creation_call(exercise_creation.send_again, request_id, hevy_client.HevyClient)
 
 @app.get("/exercises")
 def get_exercises():
     with get_db() as conn:
         rows = conn.execute(
             """
-            SELECT c.id, c.title, c.primary_muscle, c.cached_at, l.id AS local_id
+            SELECT c.id, c.title, c.primary_muscle, c.cached_at, l.id AS local_id,
+                   x.backup_state, x.backup_error, COALESCE(x.local_keyed, 0) AS made_here,
+                   CASE WHEN x.local_keyed = 1 AND l.hevy_id IS NULL THEN 0 ELSE 1 END AS in_hevy
             FROM hevy_exercise_cache c
-            LEFT JOIN local_exercises l ON l.hevy_id = c.id
+            LEFT JOIN local_exercises l ON l.hevy_id = c.id OR l.id = c.id
+            LEFT JOIN exercise_creations x ON x.id = l.id AND x.local_keyed = 1
             ORDER BY c.title COLLATE NOCASE ASC
             """
         ).fetchall()
@@ -1248,7 +1278,7 @@ def get_local_exercises():
     with get_db() as conn:
         rows = conn.execute(
             """
-            SELECT l.*, c.state AS creation_state
+            SELECT l.*, c.state AS creation_state, c.backup_state, c.backup_error, COALESCE(c.local_keyed, 0) AS made_here
             FROM local_exercises l LEFT JOIN exercise_creations c ON c.id = l.id
             ORDER BY l.title COLLATE NOCASE ASC
             """
