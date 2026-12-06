@@ -71,3 +71,42 @@ vm.runInContext(save,saveCtx);
   assert.ok(!save.includes('modality'),'save sends no label');
   console.log('session log UI: ok');
 })().catch(e=>{console.error(e);process.exit(1);});
+
+// #198: Show Details absorbs the old Recent page. Sets in the order done; this app's own record when it has one.
+assert.ok(!html.includes('/training/recent'),'no link to the retired Recent page');
+assert.ok(!fs.readFileSync('rackbook/static/app-menu.js','utf8').includes('/training/recent'),'Recent left the shared menu');
+assert.match(fs.readFileSync('rackbook/log.html','utf8'),/<a href="\/#workouts">See it in Workouts<\/a>/);
+assert.ok(!fs.existsSync('rackbook/recent.html'),'Recent page retired');
+assert.match(between('async function toggleSessionDetail','\nfunction '),/trainingUrl\('\/workout-record\/'\)/);
+const detailCtx=vm.createContext({});
+vm.runInContext('function escHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}'+
+  between('// Sets in the order they were done (#198)','async function _sorenessRequest'),detailCtx);
+const hostDetail={exercises:[{exercise_title:'Squat (Barbell)',exercise_id:'sq',notes:'Belt on top set'},
+                             {exercise_title:'Bench Press (Barbell)',exercise_id:'bp',notes:null}],
+  sets:[{exercise_title:'Squat (Barbell)',weight_lbs:314.99,reps:3,rpe:8},{exercise_title:'Squat (Barbell)',weight_lbs:275,reps:5,rpe:null},
+        {exercise_title:'Bench Press (Barbell)',weight_lbs:185,reps:5,rpe:null,rir:2}]};
+// Logged only in Hevy: imported working sets, numbered in order, notes kept.
+let out=detailCtx._sessionSetList({...hostDetail,record:{recorded:false,soreness_editable:false,exercises:[]}});
+assert.ok(out.indexOf('1. Squat')<out.indexOf('2. Bench'),'order done');
+assert.match(out,/Belt on top set/);assert.match(out,/315 × 3 @8/);assert.match(out,/275 × 5 · <span class="unrated">no RPE/);
+assert.match(out,/185 × 5 @8/,'RIR 2 reads as RPE 8');
+assert.ok(!out.includes('warmup'),'no warm-ups without the app record');
+assert.equal(detailCtx._sessionSorenessButton({record:{soreness_editable:false}}),'');
+assert.equal(detailCtx._sessionSorenessButton({}),'');
+// Saved in this app: warm-ups, planned vs exact RPE (including below what Hevy keeps), notes matched by exercise.
+const record={recorded:true,soreness_editable:true,exercises:[
+  {exercise_template_id:'sq',title:'Squat (Barbell)',sets:[{set_type:'warmup',weight_kg:60,reps:5,rpe:null,target_rpe:null},
+    {set_type:'normal',weight_kg:142.88,reps:3,rpe:8,target_rpe:8},{set_type:'normal',weight_kg:124.74,reps:5,rpe:5.5,target_rpe:7}]},
+  {exercise_template_id:'bp',title:'Bench Press (Barbell)',sets:[{set_type:'normal',weight_kg:83.91,reps:5,rpe:null,target_rpe:7}]}]};
+out=detailCtx._sessionSetList({...hostDetail,record});
+assert.ok(out.indexOf('1. Squat')<out.indexOf('2. Bench'));
+assert.match(out,/session-set-chip warmup">W 132.3 × 5</);
+assert.match(out,/315 × 3 · planned 8 · did 8/);
+assert.match(out,/275 × 5 · planned 7 · did 5.5/);
+assert.match(out,/185 × 5 · planned 7 · <span class="unrated">no RPE/);
+assert.match(out,/Belt on top set/);
+assert.match(detailCtx._sessionSorenessButton({record}),/Edit soreness/);
+console.log('session log details: ok');
+const recovery=fs.readFileSync('rackbook/static/save-recovery.js','utf8');
+assert.match(recovery,/recent\.href = '\/#workouts'/,'save recovery points to Workouts');
+assert.ok(!recovery.includes("trainingUrl('/recent')"));

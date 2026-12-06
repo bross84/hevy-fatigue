@@ -7,7 +7,6 @@ const AppMenu = (() => {
     {name: 'Training', items: [
       {label: 'Log Workout', href: '/training/log'},
       {label: 'Microcycles', href: '/training/microcycles', also: ['/training/mesocycles']},
-      {label: 'Recent', href: '/training/recent'},
       {label: 'Progress', href: '/training/progress'},
       {label: 'Stress', href: '/training/stress'},
       {label: 'RPE Charts', href: '/training/rpe-charts'},

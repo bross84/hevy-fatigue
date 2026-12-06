@@ -235,7 +235,7 @@ with (OUT / 'preview.log').open('w', encoding='utf-8') as log:
             assert page.evaluate('navigator.serviceWorker.controller===null')
             workout.click()
             expect(page.locator('h1')).to_contain_text('Log Workout')
-            host_links = ['/', '/training/log', '/training/microcycles', '/training/recent',
+            host_links = ['/', '/training/log', '/training/microcycles',
                           '/training/progress', '/training/stress', '/training/rpe-charts',
                           '/static/docs.html', '/#settings']
             for link in host_links:

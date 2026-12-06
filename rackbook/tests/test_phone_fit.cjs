@@ -11,7 +11,7 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 
 // #120
 for (const page of ['rackbook/log.html', 'rackbook/mesocycles.html', 'rackbook/progress.html',
-  'rackbook/recent.html', 'rackbook/rpe_charts.html', 'rackbook/stress.html', 'rackbook/trial.html',
+  'rackbook/rpe_charts.html', 'rackbook/stress.html', 'rackbook/trial.html',
   'static/index.html', 'static/diagnostic.html', 'static/docs.html']) {
   const tag = read(page).match(/<meta name="viewport" content="([^"]+)"/);
   assert.ok(tag, page + ' has a viewport tag');

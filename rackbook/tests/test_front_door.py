@@ -38,18 +38,19 @@ class TestFrontDoor(unittest.TestCase):
         self.assertEqual("/#settings", r.headers["location"])
         self.assertEqual("no-cache", r.headers["cache-control"])
 
-    def test_recent_page_links_to_the_log_page_and_back(self):
-        # Pages draw their menu from one shared script, which must link both ways.
+    def test_pages_link_to_the_log_page_and_back(self):
+        # Pages draw their menu from one shared script, which must link both ways. Recent is gone (#198).
         menu = self.client.get("/static/app-menu.js").text
-        for page in ("/recent", "/log"):
+        for page in ("/progress", "/log"):
             html = self.client.get(page).text
             self.assertIn('/training/static/app-menu.js', html, page)
             self.assertIn('data-app-menu', html, page)
         self.assertIn("href: '/training/log'", menu)
-        self.assertIn("href: '/training/recent'", menu)
+        self.assertIn("href: '/#workouts'", menu)
+        self.assertNotIn("/training/recent", menu)
 
     def test_pages_tell_browsers_to_recheck_instead_of_reusing_a_stored_copy(self):
-        for path in ("/log", "/recent"):
+        for path in ("/log", "/progress"):
             self.assertEqual("no-cache", self.client.get(path).headers["cache-control"], path)
         self.assertEqual("no-cache", self.client.get("/", follow_redirects=False).headers["cache-control"])
 
@@ -71,7 +72,7 @@ class TestFrontDoor(unittest.TestCase):
             self.assertTrue(r.content.startswith(b"\x89PNG"), icon["src"])
 
     def test_the_pages_point_at_the_manifest_and_the_touch_icon(self):
-        for path in ("/log", "/recent"):
+        for path in ("/log", "/progress"):
             html = self.client.get(path).text
             self.assertIn('rel="manifest" href="/training/manifest.webmanifest"', html, path)
             self.assertIn('rel="apple-touch-icon" href="/training/static/apple-touch-icon.png"', html, path)
@@ -86,7 +87,7 @@ class TestFrontDoor(unittest.TestCase):
         self.assertIn("javascript", r.headers["content-type"])
         self.assertIn("fetch", r.text)
         self.assertEqual("no-cache", r.headers["cache-control"])
-        for path in ("/log", "/recent"):
+        for path in ("/log", "/progress"):
             self.assertIn('serviceWorker.register(trainingUrl("/sw.js"))', self.client.get(path).text, path)
 
 
