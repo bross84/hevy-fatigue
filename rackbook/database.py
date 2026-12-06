@@ -462,6 +462,9 @@ def init_db() -> None:
         _seed_rpe_chart(conn)
         from .rpe_assignments import migrate_legacy
         migrate_legacy(conn)
+        # Logged-set history joins workout_saves for the Hevy link (ADR 0003), so it exists wherever init_db has run.
+        from .workout_saves import ensure_schema
+        ensure_schema(conn)
 
 
 _DATA_DIR = os.path.join(os.path.dirname(__file__), "data")

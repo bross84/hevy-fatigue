@@ -1111,7 +1111,7 @@ storage, routes, 0–3 scale and the unknown-is-not-zero rule are unchanged.
   next working set; each locked set shows "Do today's check-in at the top before working sets."
   with **Go to check-in**, which opens and scrolls to the top check-in.
 - While a save is frozen the soreness panel is inert and ignores taps.
-- The Recent page's soreness edit uses the same Squat/Press/Hinge labels. The Stress page's
+- The Recent page's soreness edit (now in the Session Log's Show Details, #198) uses the same Squat/Press/Hinge labels. The Stress page's
   pattern labels (Bench/Press, Deadlift) are a separate feature and were not changed.
 - Unchanged: the model trial's own per-movement soreness for untracked movements when the trial is
   enabled (trial inputs must not change mid-trial), session advice pain flag, combined-save flow.
@@ -1975,3 +1975,52 @@ numbers never change.
   `scoring` on these days. The verify route accepts a missing `modality`.
 - The dashboard's Recent sessions, the coach's session lines and the coach context preview no
   longer show a label. The diagnostics snapshot still lists stored values.
+
+## One workout list: Recent merged into the Session Log (2026-12-05, local; #198)
+
+Owner decisions (2026-12-05): keep the dashboard's Workouts tab, show warm-ups only for workouts saved
+in this app, start saving workout descriptions, and list everything in the order it was done. The
+owner approved the mockup before building.
+- `/training/recent` and `rackbook/recent.html` are retired. The route redirects to `/#workouts` so old
+  links and home-screen shortcuts still land somewhere useful. "Recent" left the shared menu and the
+  dashboard sidebar. Log's "See it in Recent workouts" became "See it in Workouts", and the save
+  recovery hint now points to the Workouts tab after a sync. `GET /training/hevy/workouts` stays (unused
+  by pages now).
+- Show Details lists exercises and sets in the order done. The detail route orders `workout_logs` by
+  row id, which follows Hevy's order because each import rewrites a workout's sets. Exercise Summary
+  is no longer alphabetical. It shows the workout description at the top, each exercise's notes, and
+  "Sets, in the order done":
+  - A workout saved in this app is drawn from the training app's own record through read-only
+    `GET /training/workout-record/{id}` (`set_log.workout_record`). It shows warm-ups as "W" chips,
+    "planned N · did N" with the exact RPE (including values Hevy drops), and "no RPE" for unrated sets.
+    Notes match by exercise template ID. Nothing is copied into the host database.
+  - A workout logged only in Hevy shows its imported working sets (`@RPE`, RIR read as 10 − RIR, or
+    "no RPE").
+  - Edit soreness appears when the training app reports `soreness_editable`. It reads and patches
+    `/training/workout-soreness/{id}` as Recent did, so ratings stay in the logging database.
+- Import: `workout_sessions.description` (added by `init_db`) stores Hevy's workout description, and
+  `workout_logs.notes` now stores each exercise's notes. Both apply to workouts imported from now on.
+  A full sync fills older ones.
+- Known gap, unchanged by this change: stress reads Hevy's RPEs, so a set rated below 6 (or 6.5) in the
+  app shows "did 5.5" here but still counts as unrated for stress.
+
+## Local-first workouts: this app saves first, Hevy keeps a backup (2026-12-05, local; #145 Phase 1)
+
+Owner decision (ADR 0003): the server is the source of truth for workouts saved here. Hevy still
+receives every workout, but afterwards, from a background worker.
+
+- Saving never waits on Hevy. Finish shows "Saved · backing up to Hevy", then "Saved · backed up to
+  Hevy" (or "Hevy backup is off" while `HEVY_WRITES_ENABLED=0`). A Hevy outage or a missing key leaves
+  the workout saved and queued. Nothing is sent twice: a send that may have reached Hevy becomes
+  "needs a check" and only the athlete's **Check Hevy** or **Send again** tap can move it.
+- Local records are filed under a **record key** (the save's UUID); the Hevy ID is only a link
+  stored with the save. Older workouts keep the Hevy ID as their key. Columns still called
+  `hevy_workout_id` hold the record key.
+- Hevy edits to a workout saved here are accepted unless this app has unsent changes (then this app
+  wins and a note says so). Exact RPEs below Hevy's floor are kept when the set still lines up.
+- Deleting a workout (here or in Hevy) archives it. The Workouts tab has an Archived section with
+  **Restore**. A full sync keeps workouts Hevy does not have yet and never brings back archived ones.
+- History for exercise state, Progress and stress includes this app's own not-yet-backed-up
+  workouts exactly once, and falls back to this app's sets when Hevy cannot be reached.
+- Unchanged: same-day cutoff, missing-data rules, trial model timing, frozen trial records, host and
+  logging databases kept separate, `HEVY_WRITES_ENABLED` defaulting to 0.

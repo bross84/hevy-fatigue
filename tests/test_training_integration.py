@@ -33,15 +33,24 @@ class SaveRecoveryTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        env = patch.dict(os.environ, RACKBOOK_DB_PATH=str(Path(self.tmp.name)/'rack.db'))
+        # Writes are enabled only so the mocked backup worker may call the mocked client; nothing real is reachable.
+        env = patch.dict(os.environ, RACKBOOK_DB_PATH=str(Path(self.tmp.name)/'rack.db'), HEVY_WRITES_ENABLED='1')
         env.start(); self.addCleanup(env.stop)
         training.initialize()
-        sync = patch('training_integration.request_monitoring_refresh', return_value='pending')
-        self.sync = sync.start(); self.addCleanup(sync.stop)
         self.remote = Mock()
         self.remote.create_workout.return_value = {'id': 'remote-1'}
+        self.remote.list_workouts.return_value = {'workouts': [], 'page_count': 1}
         self.factory = Mock(return_value=self.remote)
         self.data = entry()
+
+    def key(self, data=None):
+        return str((data or self.data).client_workout_id)
+
+    def backup(self, minutes=0, factory=None):
+        """One backup-worker pass (the server copy is already saved), as if `minutes` had passed."""
+        from datetime import datetime, timedelta, timezone
+        from rackbook import hevy_backup
+        return hevy_backup.run_once(factory or self.factory, now=datetime.now(timezone.utc) + timedelta(minutes=minutes))
 
     def counts(self):
         with closing(get_db()) as db:
@@ -54,10 +63,12 @@ class SaveRecoveryTests(unittest.TestCase):
         with patch('rackbook.hevy_client.HevyClient',self.factory):
             self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
             self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
+        self.remote.create_workout.assert_not_called()  # the save never waits on Hevy
+        self.backup()
         self.assertEqual(self.remote.create_workout.call_count,1)
         self.assertNotIn('session_rpe',json.dumps(self.remote.create_workout.call_args.args[0]))
         from rackbook import session_rpe
-        self.assertEqual(session_rpe.read('remote-1'),8.5)
+        self.assertEqual(session_rpe.read(self.key()),8.5)
         self.assertIn('"session_rpe":8.5',saves.read(self.data.client_workout_id)['request_payload'])
 
     def test_session_rpe_uses_the_set_rpe_values(self):
@@ -77,30 +88,34 @@ class SaveRecoveryTests(unittest.TestCase):
             second=saves.save(self.data,self.factory)
         self.assertEqual(first['state'],'complete')
         self.assertEqual(second['state'],'complete')
+        self.backup()
         self.assertEqual(self.remote.create_workout.call_count,1)
         sent=self.remote.create_workout.call_args.args[0]
         self.assertNotIn('motivation',json.dumps(sent))
         self.assertNotIn('Same movements since August',json.dumps(sent))
-        saved=motivation.read('remote-1')
+        saved=motivation.read(self.key())
         self.assertEqual(saved['level'],3)
         self.assertEqual(saved['reason'],'stale')
         self.assertEqual(saved['timing'],'before_working_sets')
         with closing(get_db()) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM session_motivation').fetchone()[0],1)
-        self.assertEqual(training.get_session_review('remote-1')['motivation']['note'],'Same movements since August')
+        self.assertEqual(training.get_session_review(self.key())['motivation']['note'],'Same movements since August')
 
-    def test_motivation_failure_rolls_back_and_finalizes_without_remote_repost(self):
+    def test_motivation_failure_rolls_back_and_a_retry_saves_without_any_hevy_call(self):
+        # ADR 0003: a failed local commit saves nothing (no half-saved workout); the same UUID can be saved again.
         from rackbook import motivation
         self.data.motivation=motivation.MotivationInput(level=0)
         with patch('rackbook.motivation.record',side_effect=RuntimeError('mock local failure')):
-            result=saves.save(self.data,self.factory)
-        self.assertEqual(result['state'],'remote_saved')
+            with self.assertLogs('rackbook.workout_saves',level='ERROR'):
+                with self.assertRaises(HTTPException) as failed:saves.save(self.data,self.factory)
+        self.assertEqual(failed.exception.status_code,500)
         self.assertEqual(self.counts(),(0,0,0,0))
-        self.assertIsNone(motivation.read('remote-1'))
-        result=saves.finalize(self.data.client_workout_id)
+        self.assertIsNone(motivation.read(self.key()))
+        self.assertEqual(saves.read(self.data.client_workout_id)['state'],'prepared')
+        result=saves.save(self.data,self.factory)
         self.assertEqual(result['state'],'complete')
-        self.assertEqual(motivation.read('remote-1')['level'],0)
-        self.assertEqual(self.remote.create_workout.call_count,1)
+        self.assertEqual(motivation.read(self.key())['level'],0)
+        self.remote.create_workout.assert_not_called()
 
     def test_unanswered_motivation_stays_unknown_and_frozen_change_conflicts(self):
         from rackbook import motivation
@@ -130,8 +145,9 @@ class SaveRecoveryTests(unittest.TestCase):
         result=saves.save(self.data,self.factory)
         self.assertEqual(result['state'],'complete')
         with closing(get_db()) as conn:
-            self.assertEqual(conn.execute('SELECT linked_workout_id FROM session_checkins WHERE session_id=?',(str(self.data.client_workout_id),)).fetchone()[0],'remote-1')
+            self.assertEqual(conn.execute('SELECT linked_workout_id FROM session_checkins WHERE session_id=?',(str(self.data.client_workout_id),)).fetchone()[0],self.key())
         with self.assertRaises(ValueError):session_checkins.record(check)
+        self.backup()
         self.assertNotIn('checkin_required',json.dumps(self.remote.create_workout.call_args.args[0]))
 
     def test_changed_checkin_must_be_confirmed_and_frozen_legacy_still_matches(self):
@@ -173,6 +189,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertEqual(outcome['actual']['working_sets'],2)
         self.assertFalse(outcome['matched_intended_sets'])
         self.assertFalse(outcome['actual']['decision_after_recorded_set'])
+        self.backup()
         sent=self.remote.create_workout.call_args.args[0]
         self.assertNotIn('advisory_links',sent)
         self.assertNotIn('advisory_links',sent['workout'])
@@ -183,13 +200,14 @@ class SaveRecoveryTests(unittest.TestCase):
         data,row,decision=self.advised_workout('modify')
         with patch('rackbook.session_advice.record_outcomes',side_effect=RuntimeError('disk')):
             with self.assertLogs('rackbook.workout_saves',level='ERROR'):
-                self.assertEqual(saves.save(data,self.factory)['state'],'remote_saved')
+                with self.assertRaises(HTTPException):saves.save(data,self.factory)
         self.assertEqual(self.counts(),(0,0,0,0))
         with closing(get_db()) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM advisory_outcomes').fetchone()[0],0)
             self.assertEqual(db.execute('SELECT COUNT(*) FROM session_reviews').fetchone()[0],0)
         self.assertEqual(saves.save(data,self.factory)['state'],'complete')
         self.assertEqual(saves.save(data,self.factory)['state'],'complete')
+        self.backup()
         self.remote.create_workout.assert_called_once()
         with closing(get_db()) as db:
             rows=db.execute('SELECT outcome FROM advisory_outcomes').fetchall()
@@ -220,15 +238,16 @@ class SaveRecoveryTests(unittest.TestCase):
         data=training.WorkoutEntry(**payload)
         with patch('rackbook.training_max.record',side_effect=RuntimeError('disk')):
             with self.assertLogs('rackbook.workout_saves',level='ERROR'):
-                self.assertEqual(saves.save(data,self.factory)['state'],'remote_saved')
+                with self.assertRaises(HTTPException):saves.save(data,self.factory)
         self.assertEqual(self.counts(),(0,0,0,0))
         with closing(get_db()) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM session_reviews').fetchone()[0],0)
         self.assertEqual(saves.save(data,self.factory)['state'],'complete')
         self.assertEqual(saves.save(data,self.factory)['state'],'complete')
+        self.backup()
         self.remote.create_workout.assert_called_once()
         from rackbook.session_review import read
-        review=read('remote-1')
+        review=read(self.key(data))
         self.assertTrue(review['available'])
         self.assertEqual(review['prescription']['plan_revision'],3)
         self.assertEqual(review['review']['movements'][0]['omitted_sets'],1)
@@ -246,10 +265,10 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertFalse(missing['available'])
         data=training.WorkoutEntry(client_workout_id=uuid4(),**captured_payload())
         saves.save(data,self.factory)
-        first=client.get('/session-reviews/remote-1')
+        first=client.get('/session-reviews/'+self.key(data))
         self.assertEqual(first.status_code,200,first.text)
-        self.assertEqual(first.json(),client.get('/session-reviews/remote-1').json())
-        self.remote.create_workout.assert_called_once()
+        self.assertEqual(first.json(),client.get('/session-reviews/'+self.key(data)).json())
+        self.remote.create_workout.assert_not_called()  # reading a review never touches Hevy
 
     def test_ambiguous_snapshot_links_rejected_before_remote_io(self):
         from rackbook.tests.test_session_review import captured_payload
@@ -264,10 +283,11 @@ class SaveRecoveryTests(unittest.TestCase):
         self.data.exercises[0].sets[1].target_rpe = 6
         with patch('rackbook.set_log.record', side_effect=RuntimeError('disk')):
             with self.assertLogs('rackbook.workout_saves', level='ERROR'):
-                self.assertEqual(saves.save(self.data, self.factory)['state'], 'remote_saved')
+                with self.assertRaises(HTTPException):saves.save(self.data, self.factory)
         self.assertEqual(self.counts(), (0, 0, 0, 0))
         self.assertEqual(saves.save(self.data, self.factory)['state'], 'complete')
         self.assertEqual(saves.save(self.data, self.factory)['state'], 'complete')
+        self.backup()
         self.remote.create_workout.assert_called_once()
         with closing(get_db()) as db:
             rows = db.execute('SELECT target_rpe, rpe FROM logged_sets ORDER BY id').fetchall()
@@ -324,6 +344,7 @@ class SaveRecoveryTests(unittest.TestCase):
     def test_freeform_retry_and_conflicting_payload(self):
         first = saves.save(self.data, self.factory)
         self.assertEqual(first['state'], 'complete')
+        self.backup()
         self.assertEqual(saves.save(self.data, self.factory)['id'], 'remote-1')
         self.remote.create_workout.assert_called_once()
         self.assertEqual(self.counts(), (2,1,1,0))
@@ -346,6 +367,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertEqual(conflict.exception.status_code,409)
         corrected.client_workout_id=uuid4()
         self.assertEqual(saves.save(corrected,self.factory)['state'],'complete')
+        self.backup()
         self.remote.create_workout.assert_called_once()
         self.assertEqual(self.counts(),(2,1,1,0))
 
@@ -376,60 +398,69 @@ class SaveRecoveryTests(unittest.TestCase):
         request=httpx.Request('POST','https://example.invalid')
         self.remote.create_workout.side_effect=httpx.HTTPStatusError('rejected',request=request,
             response=httpx.Response(422,request=request,json={'error':'Invalid exercise_template_id; fake-private-key'}))
-        result=saves.save(self.data,self.factory)
-        self.assertIn('Invalid exercise_template_id',result['failure_reason'])
-        self.assertNotIn('fake-private-key',result['failure_reason'])
+        self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')  # saved here regardless of Hevy
+        self.backup()
+        result=saves.status(self.data.client_workout_id)
+        self.assertEqual(result['backup_state'],'rejected')
+        self.assertIn('Invalid exercise_template_id',result['backup_error'])
+        self.assertNotIn('fake-private-key',result['backup_error'])
 
-    def test_disabled_writes_remain_prepared_and_resume_with_same_identity(self):
+    def test_disabled_writes_save_here_show_backup_off_and_resume_when_enabled(self):
         from rackbook.hevy_client import HevyClient
         with patch.dict(os.environ,HEVY_WRITES_ENABLED='0'),patch('rackbook.hevy_client.httpx.Client') as http:
             result=saves.save(self.data,lambda:HevyClient(api_key='test-fake'))
-        self.assertEqual(result['state'],'prepared')
-        self.assertIn('disabled',result['failure_reason'])
+            self.assertEqual(result['state'],'complete')
+            self.assertEqual(result['backup_state'],'queued')
+            self.backup(factory=lambda:HevyClient(api_key='test-fake'))
         http.assert_not_called()
+        self.assertEqual(saves.status(self.data.client_workout_id)['backup_state'],'off')
+        self.assertEqual(self.counts(),(2,1,1,0))
         frozen=saves.read(self.data.client_workout_id)['hevy_payload']
-        with patch.dict(os.environ,HEVY_WRITES_ENABLED='1'):
-            self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
+        self.backup()  # writes enabled again (setUp): the queue resumes with the same frozen payload
         self.remote.create_workout.assert_called_once_with(json.loads(frozen))
+        self.assertEqual(saves.status(self.data.client_workout_id)['backup_state'],'backed_up')
 
-    def test_missing_credential_is_preflight_failure_not_ambiguous_delivery(self):
+    def test_missing_credential_saves_here_and_stays_queued_not_ambiguous(self):
         from rackbook.hevy_client import HevyClient
         client=HevyClient.__new__(HevyClient);client.api_key=None
         with patch.dict(os.environ,HEVY_WRITES_ENABLED='1'),patch('rackbook.hevy_client.httpx.Client') as http:
-            result=saves.save(self.data,lambda:client)
-        self.assertEqual(result['state'],'prepared')
-        self.assertIn('credential',result['failure_reason'])
+            self.assertEqual(saves.save(self.data,lambda:client)['state'],'complete')
+            self.backup(factory=lambda:client)
         http.assert_not_called()
-        self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
+        status=saves.status(self.data.client_workout_id)
+        self.assertEqual(status['backup_state'],'queued')
+        self.assertIn('credential',status['backup_error'])
+        self.backup(minutes=10)
         self.remote.create_workout.assert_called_once()
 
     def test_generic_value_error_remains_uncertain_and_cannot_be_reposted(self):
         self.remote.create_workout.side_effect=ValueError('malformed response after POST')
-        self.assertEqual(saves.save(self.data,self.factory)['state'],'uncertain')
-        self.assertEqual(saves.save(self.data,self.factory)['state'],'uncertain')
+        self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
+        self.backup()
+        self.assertEqual(saves.status(self.data.client_workout_id)['backup_state'],'needs_check')
+        self.backup(minutes=5)  # a later pass only looks (read-only); it never creates
+        self.assertEqual(saves.status(self.data.client_workout_id)['backup_state'],'needs_check')
         self.remote.create_workout.assert_called_once()
 
-    def test_legacy_callers_get_http_errors_unless_a_remote_save_is_known(self):
+    def test_legacy_callers_save_here_whatever_hevy_does_and_get_http_errors_only_for_local_failures(self):
         from fastapi import FastAPI
-        from rackbook.hevy_client import WorkoutNotSent
         mounted=FastAPI();mounted.mount('/training',training.app)
         client=TestClient(mounted);self.addCleanup(client.close)
         payload=self.data.model_dump(mode='json');payload.pop('client_workout_id')
-        request=httpx.Request('POST','https://example.invalid')
-        cases=[(httpx.HTTPStatusError('rejected',request=request,response=httpx.Response(422,request=request)),502),
-               (httpx.ReadTimeout('lost response'),502),(WorkoutNotSent('Writes disabled'),400)]
-        for error,expected in cases:
-            self.remote.create_workout.side_effect=error
-            with patch('rackbook.hevy_client.HevyClient',return_value=self.remote):
-                response=client.post('/training/hevy/workouts',json=payload)
-            self.assertEqual(response.status_code,expected,response.text)
-            self.assertIn('detail',response.json())
-        self.remote.create_workout.side_effect=None
-        with patch('rackbook.hevy_client.HevyClient',return_value=self.remote),patch('rackbook.set_log.record',side_effect=RuntimeError('disk')):
+        # Hevy is not called by the save, so no Hevy failure can reach an older logger.
+        self.remote.create_workout.side_effect=httpx.ReadTimeout('lost response')
+        with patch('rackbook.hevy_client.HevyClient',return_value=self.remote):
             response=client.post('/training/hevy/workouts',json=payload)
-        self.assertEqual(response.status_code,200)
-        self.assertEqual(response.json()['id'],'remote-1')
-        self.assertEqual(response.json()['state'],'remote_saved')
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual(response.json()['state'],'complete')
+        self.assertEqual(response.json()['backup_state'],'queued')
+        self.remote.create_workout.assert_not_called()
+        # A failed local commit is still an HTTP error, so an older logger cannot clear its draft as a success.
+        payload['title']='Second'
+        with patch('rackbook.set_log.record',side_effect=RuntimeError('disk')),self.assertLogs('rackbook.workout_saves',level='ERROR'):
+            response=client.post('/training/hevy/workouts',json=payload)
+        self.assertEqual(response.status_code,500)
+        self.assertIn('detail',response.json())
 
     def test_repeated_finalize_releases_lock_before_refresh_status_update(self):
         self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
@@ -442,51 +473,61 @@ class SaveRecoveryTests(unittest.TestCase):
             self.assertEqual(saves.finalize(self.data.client_workout_id)['monitoring_refresh'],'complete')
         self.assertEqual(saves.read(self.data.client_workout_id)['monitoring_refresh'],'complete')
         self.assertEqual(self.counts(),(2,1,1,0))
-        self.remote.create_workout.assert_called_once()
+        self.remote.create_workout.assert_not_called()
 
-    def test_concurrent_claim_produces_one_post(self):
+    def test_concurrent_saves_write_one_set_of_records_and_concurrent_passes_make_one_post(self):
+        with ThreadPoolExecutor(2) as pool:
+            results=[f.result(10) for f in [pool.submit(saves.save,self.data,self.factory) for _ in range(2)]]
+        self.assertEqual([r['state'] for r in results],['complete','complete'])
+        self.assertEqual(self.counts(),(2,1,1,0))
         started, release = threading.Event(), threading.Event()
         def slow(body):
             started.set(); self.assertTrue(release.wait(5)); return {'id':'remote-1'}
         self.remote.create_workout.side_effect=slow
         with ThreadPoolExecutor(2) as pool:
-            first=pool.submit(saves.save,self.data,self.factory)
+            first=pool.submit(self.backup)
             self.assertTrue(started.wait(5))
-            second=pool.submit(saves.save,self.data,self.factory).result(5)
-            self.assertEqual(second['state'],'sending')
-            release.set(); self.assertEqual(first.result(5)['state'],'complete')
+            second=pool.submit(self.backup)
+            release.set(); first.result(5); second.result(5)
         self.remote.create_workout.assert_called_once()
-        self.assertEqual(self.counts(),(2,1,1,0))
+        self.assertEqual(saves.status(self.data.client_workout_id)['backup_state'],'backed_up')
 
     def test_timeout_and_restart_never_repost(self):
         self.remote.create_workout.side_effect=httpx.ReadTimeout('lost response')
-        self.assertEqual(saves.save(self.data,self.factory)['state'],'uncertain')
+        self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
+        self.backup()
+        self.assertEqual(saves.status(self.data.client_workout_id)['backup_state'],'needs_check')
         training.initialize()
-        self.assertEqual(saves.save(self.data,self.factory)['state'],'uncertain')
+        self.assertEqual(saves.save(self.data,self.factory)['backup_state'],'needs_check')
+        self.backup(minutes=5)
         self.remote.create_workout.assert_called_once()
-        self.assertEqual(self.counts(),(0,0,0,0))
+        self.assertEqual(self.counts(),(2,1,1,0))  # the server copy is whole even though Hevy never confirmed
 
-    def test_interrupted_sending_is_uncertain_at_restart(self):
+    def test_interrupted_sending_needs_a_check_at_restart_and_never_reposts(self):
+        # A row left sending by a crash (or a pre-upgrade sending/uncertain row) gets its local records and a check.
         client_id=saves.prepare(self.data)
-        saves.transition(client_id,'sending')
+        with closing(get_db()) as db, db:
+            db.execute("UPDATE workout_saves SET state='sending',record_key=NULL WHERE client_workout_id=?",(client_id,))
         training.initialize()
-        self.assertEqual(saves.save(self.data,self.factory)['state'],'uncertain')
+        status=saves.status(client_id)
+        self.assertEqual((status['state'],status['backup_state']),('complete','needs_check'))
+        self.assertEqual(self.counts(),(2,1,1,0))
+        self.backup(minutes=5)
         self.remote.create_workout.assert_not_called()
 
-    def test_remote_id_committed_and_local_transaction_rolls_back(self):
-        with patch('rackbook.training_max.record', side_effect=RuntimeError('disk full')):
-            result=saves.save(self.data,self.factory)
-        self.assertEqual(result['state'],'remote_saved')
-        self.assertEqual(result['id'],'remote-1')
+    def test_local_transaction_failure_saves_nothing_and_a_retry_completes(self):
+        with patch('rackbook.training_max.record', side_effect=RuntimeError('disk full')),self.assertLogs('rackbook.workout_saves',level='ERROR'):
+            with self.assertRaises(HTTPException):saves.save(self.data,self.factory)
         self.assertEqual(self.counts(),(0,0,0,0))
         self.assertEqual(saves.finalize(self.data.client_workout_id)['state'],'complete')
         saves.finalize(self.data.client_workout_id)
         self.assertEqual(self.counts(),(2,1,1,0))
-        self.remote.create_workout.assert_called_once()
+        self.remote.create_workout.assert_not_called()
 
     def test_reconcile_normalized_rounding_omitted_rpe_and_mismatch(self):
         self.remote.create_workout.side_effect=httpx.ReadTimeout('lost')
         saves.save(self.data,self.factory)
+        self.backup()
         row=saves.read(self.data.client_workout_id)
         actual=json.loads(row['hevy_payload'])['workout']
         actual['id']='verified'
@@ -497,52 +538,60 @@ class SaveRecoveryTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as caught:
             saves.reconcile(self.data.client_workout_id,'verified',self.factory)
         self.assertEqual(caught.exception.status_code,409)
-        self.assertEqual(self.counts(),(0,0,0,0))
+        self.assertIsNone(saves.read(self.data.client_workout_id)['hevy_workout_id'])  # nothing was linked
+        self.assertEqual(self.counts(),(2,1,1,0))
         self.remote.get_workout.return_value=actual
-        self.assertEqual(saves.reconcile(self.data.client_workout_id,'verified',self.factory)['state'],'complete')
+        linked=saves.reconcile(self.data.client_workout_id,'verified',self.factory)
+        self.assertEqual((linked['state'],linked['backup_state'],linked['hevy_workout_id']),('complete','backed_up','verified'))
         self.remote.create_workout.assert_called_once()
         self.assertEqual(self.counts(),(2,1,1,0))
 
     def test_rejected_is_retained_and_not_reposted(self):
         request=httpx.Request('POST','https://example.invalid')
         self.remote.create_workout.side_effect=httpx.HTTPStatusError('invalid',request=request,response=httpx.Response(422,request=request))
-        self.assertEqual(saves.save(self.data,self.factory)['state'],'rejected')
-        self.assertEqual(saves.save(self.data,self.factory)['state'],'rejected')
+        self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
+        self.backup()
+        self.assertEqual(saves.status(self.data.client_workout_id)['backup_state'],'rejected')
+        self.backup(minutes=120)
+        self.assertEqual(saves.save(self.data,self.factory)['backup_state'],'rejected')
         self.remote.create_workout.assert_called_once()
 
     def test_optional_failures_leave_required_records_complete(self):
-        self.sync.side_effect=RuntimeError('sync unavailable')
-        with patch('rackbook.fatigue_trial.complete_workout',side_effect=RuntimeError('trial unavailable')):
+        with patch('training_integration.record_local_workout',side_effect=RuntimeError('dashboard unavailable')), \
+             self.assertLogs('rackbook.workout_saves',level='ERROR'), \
+             patch('rackbook.fatigue_trial.complete_workout',side_effect=RuntimeError('trial unavailable')):
             result=saves.save(self.data,self.factory)
         self.assertEqual(result['state'],'complete')
         self.assertEqual(result['monitoring_refresh'],'failed')
         self.assertEqual(self.counts(),(2,1,1,0))
 
     def test_late_results_and_optional_status_failure_never_reopen_completion(self):
-        self.sync.side_effect=RuntimeError('sync unavailable')
-        with patch('rackbook.workout_saves.monitoring_status',side_effect=RuntimeError('status unavailable')):
+        with patch('training_integration.record_local_workout',side_effect=RuntimeError('dashboard unavailable')), \
+             self.assertLogs('rackbook.workout_saves',level='ERROR'), \
+             patch('rackbook.workout_saves.monitoring_status',side_effect=RuntimeError('status unavailable')):
             result=saves.save(self.data,self.factory)
         self.assertEqual(result['state'],'complete')
         saves.transition(self.data.client_workout_id,'uncertain','late failure')
-        saves.transition(self.data.client_workout_id,'remote_saved',remote_id='remote-1')
+        saves.transition(self.data.client_workout_id,'remote_saved')
         self.assertEqual(saves.status(self.data.client_workout_id)['state'],'complete')
         saves.finalize(self.data.client_workout_id)
         self.assertEqual(self.counts(),(2,1,1,0))
 
-    def test_mounted_recovery_api_only_finalizes_known_remote_id(self):
+    def test_mounted_recovery_api_finalizes_a_save_that_failed_locally(self):
         from fastapi import FastAPI
         mounted=FastAPI();mounted.mount('/training',training.app)
         client=TestClient(mounted)
         self.addCleanup(client.close)
         client_id=str(self.data.client_workout_id)
         self.assertEqual(client.get('/training/workout-saves/'+client_id).status_code,404)
-        with patch('rackbook.hevy_client.HevyClient',return_value=self.remote), patch('rackbook.set_log.record',side_effect=RuntimeError('disk full')):
+        with patch('rackbook.hevy_client.HevyClient',return_value=self.remote), patch('rackbook.set_log.record',side_effect=RuntimeError('disk full')), \
+             self.assertLogs('rackbook.workout_saves',level='ERROR'):
             result=client.post('/training/hevy/workouts',json=self.data.model_dump(mode='json'))
-        self.assertEqual(result.json()['state'],'remote_saved')
-        self.assertEqual(client.get('/training/workout-saves/'+client_id).json()['hevy_workout_id'],'remote-1')
+        self.assertEqual(result.status_code,500)
+        self.assertEqual(client.get('/training/workout-saves/'+client_id).json()['state'],'prepared')
         self.assertEqual(client.post('/training/workout-saves/'+client_id+'/finalize').json()['state'],'complete')
         self.assertEqual(client.post('/training/workout-saves/'+client_id+'/finalize').json()['state'],'complete')
-        self.remote.create_workout.assert_called_once()
+        self.remote.create_workout.assert_not_called()
         self.assertEqual(self.counts(),(2,1,1,0))
 
     def test_consistent_wal_backup_and_existing_trial_copy_startup(self):
@@ -717,19 +766,21 @@ with TestClient(main.app) as client, patch('rackbook.main.hevy_client.HevyClient
     def test_normal_and_full_sync_cannot_replace_exact_local_rpe(self):
         with tempfile.TemporaryDirectory() as folder:
             env={**os.environ,'DB_PATH':str(Path(folder)/'host.db'),'RACKBOOK_DB_PATH':str(Path(folder)/'rack.db'),
-                 'PYTHONIOENCODING':'utf-8','FERNET_KEY_PATH':str(Path(folder)/'key')}
+                 'PYTHONIOENCODING':'utf-8','FERNET_KEY_PATH':str(Path(folder)/'key'),
+                 'HEVY_WRITES_ENABLED':'1','HEVY_BACKUP_WORKER':'0'}  # a mocked client only; no worker thread
             script='''
 from unittest.mock import Mock,patch
 from uuid import uuid4
 import main
 from database import SessionLocal, WorkoutLog
-from rackbook import main as training, workout_saves
+from rackbook import main as training, workout_saves, hevy_backup
 from rackbook.database import get_db
 main.startup()
 remote=Mock();remote.create_workout.return_value={'id':'saved'}
 entry=training.WorkoutEntry(client_workout_id=uuid4(),title='ST Test',start_time='2026-10-29T10:00:00Z',end_time='2026-10-29T11:00:00Z',exercises=[dict(exercise_template_id='sq',title='Squat',sets=[dict(weight_kg=80,reps=5,rpe=5)])])
-with patch('training_integration.request_monitoring_refresh',return_value='pending'):
- assert workout_saves.save(entry,lambda:remote)['state']=='complete'
+assert workout_saves.save(entry)['state']=='complete'
+hevy_backup.run_once(lambda:remote)
+assert workout_saves.status(entry.client_workout_id)['backup_state']=='backed_up'
 raw={**entry.model_dump(),'id':'saved'}
 raw['exercises'][0]['sets'][0]['rpe']=None
 client=Mock();client.test_connection.return_value=True
@@ -757,7 +808,7 @@ from fastapi.testclient import TestClient
 import main, sqlite3, os
 for i in range(2):
  with TestClient(main.app) as c:
-  for path in ('/','/training/log','/training/microcycles','/training/mesocycles','/training/recent','/training/progress','/training/rpe-charts','/training/stress','/training/stress/details','/training/trial'):
+  for path in ('/','/training/log','/training/microcycles','/training/mesocycles','/training/progress','/training/rpe-charts','/training/stress','/training/stress/details','/training/trial'):
    r=c.get(path); assert r.status_code==200,(path,r.status_code)
   for path in ('/training/static/training.js','/training/static/draft-transfer.js','/training/static/save-recovery.js','/training/static/vendor/chart-4.4.0.umd.js','/training/sw.js'):
    assert c.get(path).status_code==200,path
@@ -765,6 +816,7 @@ for i in range(2):
   assert manifest['scope']=='/training/' and manifest['start_url']=='/training/log'
   for icon in manifest['icons']: assert c.get(icon['src']).status_code==200
   assert '/training/log' in c.get('/').text and 'Check-in History' in c.get('/').text
+  recent=c.get('/training/recent',follow_redirects=False); assert recent.status_code in (302,307) and recent.headers['location']=='/#workouts'
   legacy=c.get('/training/legacy',follow_redirects=False); assert legacy.status_code in (302,307) and legacy.headers['location']=='/#settings'
   home=c.get('/').text; assert 'id="trialEnabled"' in home and '/training/legacy' not in home
   assert '/training/static/app-menu.js' in c.get('/training/log').text

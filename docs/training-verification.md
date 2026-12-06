@@ -2079,3 +2079,79 @@ passed. The Docker preview used a separate localhost port and disposable data.
 - Docker: the image built. Startup inside it with throwaway databases wrote
   `session_labels_retired_start` = 2026-12-05, and the image was removed afterwards. Pending: the
   hevy-fatigue-dev container on the real-data copy, and physical-device and deployed-data checks.
+
+## One workout list: Recent merged into the Session Log (2026-12-05, local, #198)
+
+- The Recent page is retired into the dashboard's Session Log. Show Details now has the workout
+  description, exercise notes, sets in the order done and Edit soreness. Workouts saved in this app
+  also show warm-ups and planned vs exact RPE. The owner chose the options and approved the mockup.
+- The host suite passed 396 tests, with 3 new in `tests/test_session_log_detail.py`: order done with
+  notes and description, startup adding `description` to an existing table, and import keeping the
+  description and exercise notes. The Rackbook suite passed 552, with 3 new `workout_record` tests
+  (order, warm-ups, exact and planned RPE, soreness flag, Hevy-only empty, an exercise repeated apart)
+  and the Recent route now checked as a redirect. All 49 JavaScript checks passed. In
+  `tests/test_session_log_ui.cjs`, Hevy-only and app-saved set lists, the soreness button, and links
+  and menu without Recent are new. The suite caught a broken quote in the save-recovery hint, which
+  was fixed before the rerun.
+- Mocked browser check (tools.preview_app, temporary databases, port 18199), seeded with an app-saved
+  "Lower A" (warm-ups, a 5.5 RPE Hevy would drop, unrated RDLs) and a Hevy-only "Upper B". Both matched
+  the mockup. Edit soreness saved Squat Moderate and Hinge pain, and the training app read them back.
+  The Hevy-only workout had no soreness button. `/training/recent` opened the Workouts tab, and the
+  menu had no Recent. At 375px nothing scrolled sideways. The only error was the expected no-check-in
+  404.
+- Docker: the image built. Inside it with throwaway databases, `/training/recent` returned 307 to
+  `/#workouts`, `/training/workout-record/none` returned an empty record, and startup added the
+  `description` column. The image was removed afterwards.
+- Pending: the hevy-fatigue-dev container on the real-data copy, a full sync to fill older
+  descriptions and notes, and physical-device and deployed-data checks.
+
+## Local-first workouts verification (2026-12-05, local; #145 Phase 1)
+
+Automation (temporary SQLite and mocked Hevy clients only; `HEVY_WRITES_ENABLED` stays 0 outside tests that
+use a mocked client):
+
+- Host suite 407 passed; logging suite 600 passed; 51 JavaScript files passed. No baseline failures existed.
+- New: `rackbook/tests/test_hevy_backup.py` (every worker outcome: link, re-queue with back-off, rejected with
+  Hevy's reason, timeout/5xx to needs-check, never creating from needs-check, crash while sending, one-match
+  lookup links, none or two matches do not, five automatic lookups, PUT retry, 404 to needs-check),
+  `rackbook/tests/test_local_first_saves.py` (save with Hevy down or no key, same UUID twice, record key and Hevy
+  link, history once before and after backup, local fallback with a note, archive and restore on the logging
+  side, importer decisions, migration of each legacy state run twice), `tests/test_local_first_import.py`
+  (host: record key on the dashboard, echo skipped, Hevy edit accepted with low exact RPEs kept, server wins,
+  pending match not duplicated, delete archives and restore re-queues, full sync keeps unsent saves and does
+  not resurrect archived ones), `tests/test_backup_status_ui.cjs`, `tests/test_workouts_archive_ui.cjs`.
+- Old-order tests rewritten to the new rules (assertions kept, expectations moved): `test_hevy_workouts_route`
+  (create now follows the worker; Hevy errors become backup states), `test_exercise_refs`, `test_progress_route`,
+  `test_stress_route` (a Hevy failure now shows this app's saved sets with `history_note` instead of 502/400),
+  `test_set_log` (sets filed under the record key; a failed local write saves nothing), `test_soreness`,
+  `test_mesocycles`, `test_training_max`, `test_fatigue_trial` (a Hevy failure no longer stops local records;
+  required local failures return 500 and are safe to retry), and 29 cases in `test_training_integration.py`.
+  `test_save_recovery_ui.cjs` only gained a `backup` stub for the log page's done screen.
+- Mocked browser check (disposable `tools.preview_app` on 127.0.0.1:18127, stopped afterwards; the dev
+  container on 8135 was not touched): a mocked save reached the dashboard under its record key with backup
+  "off"; Show Details showed Delete workout; Delete moved it to Archived workouts; Restore brought it back.
+  The needs-check card was drawn on the Log done screen at 375 px wide. Docker image builds. Container
+  startup was not run (no new containers; the existing dev container holds a real-data copy).
+- Not automated, needs Brian: real phone and real data. A save with the phone offline then online, Check
+  Hevy / Send again against real Hevy, a Hevy edit and delete of a real workout, and the one open risk that
+  legacy rows whose sent fingerprint was computed from the frozen payload could look like a Hevy edit if
+  Hevy rounds weights differently.
+
+### Record key versus Hevy ID inventory (#145 step 1.8)
+
+Columns named `hevy_workout_id` in logging tables, and `workout_id` / `WorkoutSession.hevy_workout_id` on the
+host, hold the **record key**. Real Hevy IDs appear only in the places below.
+
+| Where | Holds | Notes |
+| --- | --- | --- |
+| `workout_saves.hevy_workout_id` | real Hevy ID | the link; set after Hevy confirms |
+| `workout_saves.previous_hevy_ids`, `sent_hash` | Hevy IDs / hash | restore bookkeeping |
+| `hevy_backup.py` create/update/lookup | real Hevy ID | translates via `hevy_links` |
+| `hevy_links.py` | both | the only translator (`record_key_for_hevy`, `hevy_id_for`, `record_keys_by_hevy`) |
+| `main.py` `SavedWorkout.hevy_workout_id`, `/reconcile` body | real Hevy ID | status and manual link |
+| `set_log.for_exercise` `hevy_link` | real Hevy ID | LEFT JOIN `workout_saves`; Hevy history matching |
+| `stress_index.merge_history`, `rpe_history` | link for Hevy matching, key for local rows | translated, see code |
+| `workout_repair.py` | record key | translates the Hevy ID first |
+| importer `event.get("id")` / `workout["id"]` | real Hevy ID | translated by `training_integration` before any local use |
+| every other `hevy_workout_id` / `workout_id` read (set_log, soreness, session_rpe, session_review, motivation, session_advice, mesocycles, fatigue_trial*, rpe_observed, trial_dashboard, host `main.py` sessions/logs/stress, `importer.apply_workout`) | record key | the key is also the Hevy ID for workouts imported from Hevy only |
+| `fatigue_trial.complete(trial_id, hevy_workout_id)` | record key | request field name unchanged |

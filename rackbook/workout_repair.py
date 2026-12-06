@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .database import get_db
+from . import hevy_links
 from .set_log import rows_from_entry
 from .workout_payload import build_hevy_workout
 
@@ -33,7 +34,8 @@ def missing_rows(workout, existing):
     ids = [ex["exercise_template_id"] for ex in exercises]
     if len(ids) != len(set(ids)):
         raise ValueError("Ambiguous repeated movement in Hevy workout.")
-    rows = rows_from_entry(workout, workout_id)
+    record_key = existing[0]["hevy_workout_id"]  # the key the local records are filed under (ADR 0003)
+    rows = rows_from_entry(workout, record_key)
     for row in rows:
         row["is_ts"] = 0  # Hevy has no Rackbook TS marker; never infer one.
         if row["set_type"] not in ("normal", "failure", "dropset", "warmup"):
@@ -46,7 +48,7 @@ def missing_rows(workout, existing):
         if key in seen or remote is None:
             raise ValueError("Ambiguous or missing set position.")
         seen.add(key)
-        if (local["hevy_workout_id"] != workout_id
+        if (local["hevy_workout_id"] != record_key
                 or _time(local["workout_start"]) != _time(workout["start_time"])
                 or local["workout_title"] != workout["title"]
                 or local["reps"] != remote["reps"]
@@ -78,8 +80,9 @@ def repair(workout_id, client, *, backup=None):
         raise ValueError("Hevy returned a different workout ID.")
     with closing(get_db()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
+        key = hevy_links.record_key_for_hevy(workout_id)
         existing = [dict(r) for r in conn.execute(
-            "SELECT * FROM logged_sets WHERE hevy_workout_id = ? ORDER BY id", (workout_id,))]
+            "SELECT * FROM logged_sets WHERE hevy_workout_id = ? ORDER BY id", (key,))]
         additions = missing_rows(workout, existing)
         if backup is None or not additions:
             return additions
@@ -99,7 +102,7 @@ def repair(workout_id, client, *, backup=None):
             ":exercise_template_id, :exercise_title, :set_number, :set_type, :weight_kg, :reps, :rpe, :is_ts)",
             additions)
         repaired = [dict(r) for r in conn.execute(
-            "SELECT * FROM logged_sets WHERE hevy_workout_id = ? ORDER BY id", (workout_id,))]
+            "SELECT * FROM logged_sets WHERE hevy_workout_id = ? ORDER BY id", (key,))]
         if missing_rows(workout, repaired):
             raise ValueError("Repair verification failed.")
         if repaired[:len(existing)] != existing:

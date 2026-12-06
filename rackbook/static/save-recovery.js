@@ -143,11 +143,11 @@ const WorkoutSave = (() => {
       await request();
     });
     const corrected = button('Correct rejected draft', '', () => { if (correct(draft)) location.reload(); });
-    const recent = node('a', 'Recent workouts');
-    recent.href = trainingUrl('/recent');
-    const lookup = node('p', 'Look for this workout in Hevy or ');
+    const recent = node('a', 'Workouts');
+    recent.href = '/#workouts';  // Recent merged into the dashboard's Workouts tab (#198)
+    const lookup = node('p', "Look for this workout in Hevy, or on the dashboard's ");
     lookup.className = 'recovery-hint';
-    lookup.append(recent, '.');
+    lookup.append(recent, ' tab after a sync.');
 
     const reconcile = node('details');
     reconcile.append(node('summary', 'I found the workout in Hevy'));
@@ -200,5 +200,50 @@ const WorkoutSave = (() => {
     check.addEventListener('click',async()=>{check.disabled=true;try{const response=await fetch(trainingUrl('/workout-saves/'+saved.client_workout_id));if(!response.ok)throw Error();show((await response.json()).monitoring_refresh);}catch(e){show('unavailable');}finally{check.disabled=false;}});
     box.append(status,settings,check);document.getElementById('done').append(box);
   }
-  return {freeze,panel,dismiss,monitoring,noteFailure,correct};
+  // The server copy is already saved; this shows how the Hevy backup is going and offers the two explicit taps.
+  function backup(saved, {delay=5000, attempts=60} = {}) {
+    document.getElementById('backupStatus')?.remove();
+    const box=document.createElement('section');box.id='backupStatus';box.setAttribute('aria-live','polite');box.setAttribute('style','margin:12px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center');
+    const status=document.createElement('p');status.className='backup-line';
+    const detail=document.createElement('p');detail.className='hint';detail.setAttribute('style','flex-basis:100%;margin:0');
+    const check=document.createElement('button');check.type='button';check.textContent='Check Hevy';
+    const again=document.createElement('button');again.type='button';again.textContent='Send again';
+    const id=saved.client_workout_id;let state=saved.backup_state,busy=false;
+    function show(s){
+      state=s.backup_state||state;
+      const rejected=state==='rejected';
+      status.textContent=rejected?'Saved here. Hevy said: '+(s.backup_error||'it could not take this workout'):(s.status||'Saved');
+      box.setAttribute('data-backup-state',state);
+      detail.textContent=state==='needs_check'?"Your workout is safe. Hevy didn't confirm its copy."
+        :state==='queued'&&s.backup_error?s.backup_error:'';
+      check.hidden=state!=='needs_check';again.hidden=!(state==='needs_check'||rejected);
+    }
+    async function act(button,suffix,ask){
+      if(busy)return;
+      if(ask&&!confirm(ask))return;
+      busy=true;check.disabled=again.disabled=true;
+      try{
+        const response=await fetch(trainingUrl('/workout-saves/'+id+suffix),{method:'POST'});
+        const result=await response.json();
+        if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'That did not work.');
+        show(result);
+      }catch(error){detail.textContent=error instanceof TypeError?'Connection unavailable. Try again when you’re connected.':error.message;}
+      finally{busy=false;check.disabled=again.disabled=false;}
+    }
+    check.addEventListener('click',()=>act(check,'/backup/check'));
+    again.addEventListener('click',()=>act(again,'/backup/send-again',
+      state==='needs_check'?"Only if this workout isn't already in Hevy. Send it again?":''));
+    box.append(status,detail,check,again);
+    show(saved);
+    document.getElementById('done').append(box);
+    let tries=0;
+    (function poll(){
+      if(!box.isConnected||!['queued','sending'].includes(state)||tries++>=attempts)return;
+      setTimeout(async()=>{
+        try{const response=await fetch(trainingUrl('/workout-saves/'+id));if(response.ok&&box.isConnected)show(await response.json());}catch(_){}
+        poll();
+      },delay);
+    })();
+  }
+  return {freeze,panel,dismiss,monitoring,backup,noteFailure,correct};
 })();

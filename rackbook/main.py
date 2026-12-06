@@ -42,6 +42,7 @@ from . import rpe_observed
 from . import rpe_history
 from . import rpe_assignments
 from . import set_log
+from . import hevy_links
 from . import session_review
 from . import session_advice
 from . import stress_index
@@ -245,7 +246,34 @@ class WorkoutsPage(BaseModel):
 
 @app.get("/recent")
 def recent_page():
-    return FileResponse(PACKAGE_DIR / "recent.html", headers=NO_CACHE)
+    # Recent merged into the dashboard's Workouts tab (#198); old links and home-screen shortcuts land there.
+    return RedirectResponse("/#workouts", headers=NO_CACHE)
+
+
+class RecordedSet(BaseModel):
+    set_type: str
+    weight_kg: float | None = None
+    reps: int | None = None
+    rpe: float | None = None
+    target_rpe: float | None = None
+
+
+class RecordedExercise(BaseModel):
+    exercise_template_id: str
+    title: str | None = None
+    sets: list[RecordedSet]
+
+
+class WorkoutRecord(BaseModel):
+    recorded: bool
+    soreness_editable: bool
+    exercises: list[RecordedExercise]
+
+
+@app.get("/workout-record/{workout_id}", response_model=WorkoutRecord)
+def workout_record(workout_id: str):
+    """Read-only: a saved workout as this app recorded it, for the dashboard's Session Log (#198)."""
+    return {**set_log.workout_record(workout_id), "soreness_editable": soreness.editable(workout_id)}
 
 
 def _call_hevy(call):
@@ -283,13 +311,15 @@ def list_hevy_workouts(
 ):
     data = _call_hevy(lambda client: client.list_workouts(page=page, page_size=page_size))
     raw = data.get("workouts", [])
-    recorded = set_log.for_workouts([str(w.get("id") or "") for w in raw])
+    # Local records are filed under the record key; Hevy's list carries Hevy IDs (ADR 0003).
+    keys = hevy_links.record_keys_by_hevy([str(w.get("id") or "") for w in raw])
+    recorded = set_log.for_workouts(list(keys.values()))
     return {
         "page": int(data.get("page", page)),
         "page_count": int(data.get("page_count", 1)),
         # RPEs Hevy dropped (below 6, or 6.5) come back from our own set record
-        "workouts": [{**set_log.overlay_summary_rpe(summarize_workout(w), recorded.get(str(w.get("id") or ""), [])),
-                      "soreness_editable": soreness.editable(w["id"])} for w in raw],
+        "workouts": [{**set_log.overlay_summary_rpe(summarize_workout(w), recorded.get(keys.get(str(w.get("id") or ""), ""), [])),
+                      "soreness_editable": soreness.editable(keys.get(str(w.get("id") or ""), w["id"]))} for w in raw],
     }
 
 
@@ -433,6 +463,12 @@ class SavedWorkout(BaseModel):
     trial_results: list = []
     id: str | None = None
     plan_warning: str | None = None
+    record_key: str | None = None
+    backup_state: str | None = None
+    backup_error: str | None = None
+    sync_note: str | None = None
+    archived: bool | None = None
+    send_outcome: str | None = None
 
 
 class TrainingMax(BaseModel):
@@ -474,6 +510,7 @@ class PreviousSet(BaseModel):
 
 
 class ExerciseState(BaseModel):
+    history_note: str | None = None
     previous: list[PreviousSet] = []
     previous_workout_start_time: str | None = None
     found: bool
@@ -550,6 +587,7 @@ class HistoricalStress(BaseModel):
 
 
 class StressDashboard(BaseModel):
+    history_note: str | None = None
     exercise_template_id: str
     model_version: str
     as_of: str
@@ -693,12 +731,35 @@ def movement_fatigue(exercise_template_id: str):
     return fatigue.load(exercise_template_id, now=datetime.now(timezone.utc))
 
 
+HISTORY_UNAVAILABLE = "Hevy unavailable; showing this app's saved sets"
+
+
+def _stress_history(template_id):
+    """Hevy history for stress, or none plus a note when Hevy fails. merge_history adds every locally saved set once,
+    so a workout not backed up yet is included (ADR 0003)."""
+    try:
+        return stress_service.history(template_id, lambda: _call_hevy(lambda client: client.exercise_history(template_id))), None
+    except HTTPException:
+        return [], HISTORY_UNAVAILABLE
+
+
+def _hevy_history_with_local(template_id):
+    """Hevy history with this app's own not-yet-backed-up sets added and dropped RPEs restored; on a Hevy failure,
+    this app's saved sets alone, with a note (ADR 0003)."""
+    note = None
+    try:
+        entries = _call_hevy(lambda client: client.exercise_history(template_id))
+    except HTTPException:
+        entries, note = [], HISTORY_UNAVAILABLE
+    entries = set_log.with_local_saves(entries, template_id)
+    return set_log.overlay_exact_rpe(entries, set_log.for_exercise(template_id)), note  # RPEs Hevy dropped
+
+
 @app.get("/movement-stress/{exercise_template_id}/history", response_model=StressDashboard)
 def movement_stress_history(exercise_template_id: str, days: int = Query(56, ge=0, le=3650)):
-    entries = stress_service.history(exercise_template_id, lambda: _call_hevy(
-        lambda client: client.exercise_history(exercise_template_id)))
+    entries, note = _stress_history(exercise_template_id)
     merged = stress_index.merge_history(entries, set_log.for_exercise(exercise_template_id))
-    return {"exercise_template_id": exercise_template_id,
+    return {"exercise_template_id": exercise_template_id, "history_note": note,
             **stress_index.build_dashboard(merged, now=datetime.now(timezone.utc), days=days)}
 
 
@@ -707,8 +768,7 @@ def preview_movement_stress(exercise_template_id: str, data: StressInput):
     """Read-only preview: completed draft sets plus history, never a Hevy write."""
     if data.session_start is not None and data.session_start.tzinfo is None:
         raise HTTPException(status_code=422, detail="Session start must include a timezone.")
-    entries = stress_service.history(exercise_template_id, lambda: _call_hevy(
-        lambda client: client.exercise_history(exercise_template_id)))
+    entries, _note = _stress_history(exercise_template_id)
     merged = stress_index.merge_history(entries, set_log.for_exercise(exercise_template_id))
     return stress_index.build_summary(merged, [s.model_dump() for s in data.sets],
         now=datetime.now(timezone.utc), session_start=data.session_start,
@@ -1029,9 +1089,9 @@ def put_exercise_ref(exercise_template_id: str, data: ExerciseRefInput):
 @app.get("/hevy/exercise-state/{exercise_template_id}", response_model=ExerciseState)
 def get_exercise_state(exercise_template_id: str):
     """A movement's current e1RM, worked out from its last session in Hevy with the user's RPE table."""
-    entries = _call_hevy(lambda client: client.exercise_history(exercise_template_id))
-    entries = set_log.overlay_exact_rpe(entries, set_log.for_exercise(exercise_template_id))  # RPEs Hevy dropped
-    return exercise_state.build_exercise_state(entries, get_rpe_percentage, as_of=datetime.now(timezone.utc))
+    entries, note = _hevy_history_with_local(exercise_template_id)
+    state = exercise_state.build_exercise_state(entries, get_rpe_percentage, as_of=datetime.now(timezone.utc))
+    return {**state, "history_note": note}
 
 
 @app.get("/training-max/{exercise_template_id}", response_model=TrainingMax)
@@ -1043,10 +1103,10 @@ def get_training_max(exercise_template_id: str):
 @app.post("/hevy/workouts", response_model=SavedWorkout, response_model_exclude_unset=True)
 def create_hevy_workout(entry: WorkoutEntry):
     from . import workout_saves
-    saved = workout_saves.save(entry, hevy_client.HevyClient)
-    if entry.client_workout_id is None and saved['state'] not in ('complete', 'remote_saved'):
+    # The server copy comes first; Hevy is not called here (ADR 0003).
+    saved = workout_saves.save(entry)
+    if entry.client_workout_id is None and saved['state'] != 'complete':
         # The old logger only checks HTTP success before clearing its draft.
-        # Preserve non-success responses whenever no remote save is known.
         raise HTTPException(400 if saved['state'] == 'prepared' else 502,
                             saved['failure_reason'] or saved['status'])
     return saved
@@ -1065,7 +1125,28 @@ def workout_save_status(client_workout_id: UUID):
 @app.post('/workout-saves/{client_workout_id}/finalize', response_model=SavedWorkout, response_model_exclude_unset=True)
 def workout_save_finalize(client_workout_id: UUID):
     from . import workout_saves
-    return workout_saves.finish_or_pending(client_workout_id)
+    return workout_saves.finalize(client_workout_id)
+
+
+@app.post('/workout-saves/{client_workout_id}/backup/send-again', response_model=SavedWorkout, response_model_exclude_unset=True)
+def workout_backup_send_again(client_workout_id: UUID):
+    """The athlete's explicit tap: send the Hevy copy once more (only when it needs a check or was rejected)."""
+    from . import hevy_backup
+    return hevy_backup.send_again(str(client_workout_id), hevy_client.HevyClient)
+
+
+@app.post('/workout-saves/{client_workout_id}/backup/check', response_model=SavedWorkout, response_model_exclude_unset=True)
+def workout_backup_check(client_workout_id: UUID):
+    """Look in Hevy now (read-only) for the copy of a save that needs a check."""
+    from . import hevy_backup
+    return hevy_backup.check_now(str(client_workout_id), hevy_client.HevyClient)
+
+
+@app.post('/workout-saves/{client_workout_id}/backup/link', response_model=SavedWorkout, response_model_exclude_unset=True)
+def workout_backup_link(client_workout_id: UUID, data: ReconcileInput):
+    """Link an existing Hevy workout to this save; it must fully match the saved workout."""
+    from . import workout_saves
+    return workout_saves.reconcile(client_workout_id, data.hevy_workout_id, hevy_client.HevyClient)
 
 
 @app.post('/workout-saves/{client_workout_id}/reconcile', response_model=SavedWorkout, response_model_exclude_unset=True)
@@ -1220,6 +1301,7 @@ class ProgressData(BaseModel):
     lift: str
     title: str
     series: list[ProgressPoint]
+    history_note: str | None = None
 
 
 @app.get("/progress")
@@ -1235,11 +1317,10 @@ def get_progress_data(lift: Literal["squat", "bench", "deadlift", "press"]):
         row = conn.execute("SELECT id FROM hevy_exercise_cache WHERE title = ?", (title,)).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail=f"'{title}' isn't in the exercise cache. Sync exercises first.")
-    entries = _call_hevy(lambda client: client.exercise_history(row["id"]))
-    entries = set_log.overlay_exact_rpe(entries, set_log.for_exercise(row["id"]))  # RPEs Hevy dropped
+    entries, note = _hevy_history_with_local(row["id"])
     sessions = progress.e1rm_by_session(entries, get_rpe_percentage)
     sex = "female" if os.getenv("DOTS_SEX", "male").lower() == "female" else "male"
     series = progress.build_series(sessions, body_weight.list_body_measurements(), sex)
-    return {"lift": lift, "title": title, "series": series}
+    return {"lift": lift, "title": title, "series": series, "history_note": note}
 
 

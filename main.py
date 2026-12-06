@@ -26,6 +26,7 @@ import daily_coaching
 import database as host_database
 import joint_baseline
 import srpe_modifier
+import training_integration
 import session_scoring
 import joint_coaching
 from rackbook.local_day import local_today
@@ -534,8 +535,11 @@ def startup():
 
     from rackbook.main import initialize
     initialize()
-    import training_integration
     training_integration.enable()
+    if os.environ.get("HEVY_BACKUP_WORKER", "1") != "0":
+        # The Hevy backup runs in the background; saving never waits on it (ADR 0003).
+        from rackbook import hevy_backup, hevy_client as training_hevy_client
+        hevy_backup.start(training_hevy_client.HevyClient)
 
 # --- Sync state (prevents concurrent imports and rate-limits manual triggers) ---
 _sync_lock = threading.Lock()
@@ -2727,6 +2731,32 @@ def delete_readiness(entry_date: date_type, db: Session = Depends(get_db)):
     db.commit()
     return {"message": "Entry deleted", "date": str(entry_date)}
 
+class ArchivedRestoreResult(BaseModel):
+    restored: bool
+
+
+@app.get("/api/workouts/archived")
+def list_archived_workouts(db: Session = Depends(get_db)):
+    """Archived workouts (deleted in Hevy or here), newest first. They are hidden from lists, charts and stress."""
+    return training_integration.list_archived(db)
+
+
+@app.post("/api/workouts/archived/{workout_key}/restore", response_model=ArchivedRestoreResult)
+def restore_archived_workout(workout_key: str, db: Session = Depends(get_db)):
+    if not training_integration.restore_workout(db, workout_key):
+        raise HTTPException(status_code=404, detail="No archived workout with that key.")
+    return {"restored": True}
+
+
+@app.post("/api/workouts/{workout_key}/delete")
+def delete_saved_workout(workout_key: str, db: Session = Depends(get_db)):
+    """Archive a workout (restorable). Hevy's API cannot delete, so the answer says when to delete the Hevy copy by hand."""
+    result = training_integration.delete_workout(db, workout_key)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Workout not found.")
+    return result
+
+
 @app.get("/api/workouts/recent")
 def get_recent_workouts(count: int = 12, db: Session = Depends(get_db)):
     """Return the N most recent workouts with per-workout stress calculations."""
@@ -2847,9 +2877,13 @@ def get_workout_sessions(
         .all()
     )
     labels_start = session_scoring.start_date(db, host_database)
+    backups = training_integration.backup_info([row.hevy_workout_id for row in rows])
 
     return [
         {
+            # Where the Hevy backup stands, for workouts saved here (ADR 0003).
+            **backups.get(row.hevy_workout_id, {}),
+            "source": row.source,
             # How the session is counted and its lifting/scored/unscored set counts (#200).
             **session_scoring.session_summary(db, host_database, row, labels_start),
             "hevy_workout_id": row.hevy_workout_id,
@@ -2922,10 +2956,11 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
     if not session_row:
         raise HTTPException(status_code=404, detail=f"Workout session {hevy_workout_id} not found")
 
+    # In the order they were done (#198): each import rewrites a workout's sets in Hevy's order.
     workout_sets = (
         db.query(WorkoutLog)
         .filter(WorkoutLog.workout_id == hevy_workout_id)
-        .order_by(WorkoutLog.exercise_title.asc(), WorkoutLog.set_number.asc())
+        .order_by(WorkoutLog.id.asc())
         .all()
     )
 
@@ -2944,6 +2979,8 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
         title = s.exercise_title or "Unknown exercise"
         agg = exercise_rollup.setdefault(title, {
             "exercise_title": title,
+            "exercise_id": s.exercise_id,
+            "notes": s.notes,
             "set_count": 0,
             "total_reps": 0,
             "total_volume": 0.0,
@@ -2968,13 +3005,15 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
         })
 
     exercises = []
-    for title in sorted(exercise_rollup.keys()):
+    for title in exercise_rollup:  # first-done order, not alphabetical (#198)
         agg = exercise_rollup[title]
         avg_rpe = None
         if agg["rpe_values"]:
             avg_rpe = round(sum(agg["rpe_values"]) / len(agg["rpe_values"]), 1)
         exercises.append({
             "exercise_title": agg["exercise_title"],
+            "exercise_id": agg["exercise_id"],
+            "notes": agg["notes"],
             "set_count": agg["set_count"],
             "total_reps": agg["total_reps"],
             "total_volume": round(float(agg["total_volume"]), 0),
@@ -3014,6 +3053,9 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
             "verified_at": session_row.verified_at,
             "srpe": session_row.srpe,
             "needs_manual_duration": session_row.duration_minutes is None,
+            "description": session_row.description,
+            "source": session_row.source,
+            **training_integration.backup_info([session_row.hevy_workout_id]).get(session_row.hevy_workout_id, {}),
         },
         "summary": {
             "set_count": len(workout_sets),

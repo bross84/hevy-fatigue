@@ -4,6 +4,7 @@ import re
 
 import database
 import session_scoring
+import training_integration
 from database import SessionLocal, WorkoutLog, WorkoutSession, ExerciseMapping, ExerciseCanonical, ExerciseConflict, AppSetting, init_db
 from hevy_client import HevyClient
 from rpe_table import calculate_e1rm, seed_rpe_table
@@ -395,12 +396,29 @@ def _get_import_context(db) -> dict:
 
 
 def _process_workout(db, workout, canonical_map):
+    """Import one Hevy workout. Workouts this app saved, or archived, are handled per ADR 0003: an echo of our own
+    backup is skipped, a Hevy edit is accepted unless the server has unsent changes (server wins), and an archived
+    workout stays archived."""
+    hevy_id = workout.get('id')
+    if hevy_id and training_integration.host_archived(db, hevy_id):
+        return
+    action, key = training_integration.hevy_decision(workout)
+    if action in ('archived', 'echo', 'server_wins', 'pending_match'):
+        return
+    if action == 'accepted':
+        apply_workout(db, workout, canonical_map, workout_key=key, source='app')
+        return
+    apply_workout(db, workout, canonical_map, workout_key=hevy_id, source='hevy')
+
+
+def apply_workout(db, workout, canonical_map, *, workout_key, source):
+    """Write one workout's session and working sets under workout_key (the record key; a Hevy ID for imports)."""
     context = _get_import_context(db)
     auto_verify_confidence_threshold = context["auto_verify_confidence_threshold"]
     exercise_conditioning_cache = context["exercise_conditioning_cache"]
     stats = context["stats"]
 
-    workout_id = workout.get('id')
+    workout_id = workout_key
     workout_title = workout.get('title')
     raw_start = workout.get('start_time')
     raw_end = workout.get('end_time')
@@ -444,6 +462,7 @@ def _process_workout(db, workout, canonical_map):
         conditioning_cache=exercise_conditioning_cache,
     )
     duration_minutes = _compute_duration_minutes(start_dt, end_dt)
+    description = (workout.get('description') or '').strip() or None  # Hevy's workout note (#198)
     if session_scoring.applies(workout_date, session_scoring.start_date(db, database)):
         # Labels retired (#200): no verification step and no @N title tags. Marking the session
         # verified keeps it in exercise metrics, which read verified sessions only.
@@ -480,6 +499,8 @@ def _process_workout(db, workout, canonical_map):
             verification_status=existing_session.verification_status,
             verified_at=existing_session.verified_at,
             srpe=existing_session.srpe,
+            description=description,
+            source=source,
             updated_at=datetime.utcnow(),
         ).on_conflict_do_update(
             index_elements=[WorkoutSession.hevy_workout_id],
@@ -489,6 +510,8 @@ def _process_workout(db, workout, canonical_map):
                 "start_time": start_dt,
                 "end_time": end_dt,
                 "duration_minutes": duration_minutes,
+                "description": description,
+                "source": source,
                 "updated_at": datetime.utcnow(),
             },
         )
@@ -506,6 +529,8 @@ def _process_workout(db, workout, canonical_map):
             verification_status=verification_status,
             verified_at=verified_at,
             srpe=srpe_from_title,
+            description=description,
+            source=source,
             updated_at=datetime.utcnow(),
         ).on_conflict_do_update(
             index_elements=[WorkoutSession.hevy_workout_id],
@@ -521,6 +546,8 @@ def _process_workout(db, workout, canonical_map):
                 "verification_status": verification_status,
                 "verified_at": verified_at,
                 "srpe": existing_session.srpe if existing_session and existing_session.srpe is not None else srpe_from_title,
+                "description": description,
+                "source": source,
                 "updated_at": datetime.utcnow(),
             },
         )
@@ -539,6 +566,7 @@ def _process_workout(db, workout, canonical_map):
         )
 
         is_conditioning = exercise_conditioning_cache.get(exercise.get('title'), False)
+        exercise_notes = (exercise.get('notes') or '').strip() or None  # shown in the Session Log (#198)
 
         for set_data in exercise.get('sets', []):
             if set_data.get('type') == 'warmup':
@@ -577,6 +605,7 @@ def _process_workout(db, workout, canonical_map):
                 rir=rir,
                 estimated_1rm=e1rm,
                 is_conditioning=is_conditioning,
+                notes=exercise_notes,
             ).on_conflict_do_update(
                 index_elements=[
                     WorkoutLog.workout_id,
@@ -586,11 +615,31 @@ def _process_workout(db, workout, canonical_map):
                 set_={
                     "exercise_title": title,
                     "workout_title": workout_title,
+                    "notes": exercise_notes,
                 },
             )
             result = db.execute(stmt)
             if result.rowcount:
                 stats["new_sets"] += 1
+
+
+def apply_local_workout(db, workout, *, workout_key, canonical_map=None):
+    """Write a workout saved on this server to the dashboard tables, without any Hevy client (ADR 0003)."""
+    prior = db.info.get(_IMPORT_CONTEXT_KEY)
+    db.info[_IMPORT_CONTEXT_KEY] = {
+        "client": None,
+        "auto_verify_confidence_threshold": _get_auto_verify_confidence_threshold(db),
+        "exercise_conditioning_cache": {},
+        "stats": {"new_sets": 0, "skipped_workouts_missing_date": 0},
+    }
+    try:
+        apply_workout(db, workout, canonical_map if canonical_map is not None else load_canonical_map(db),
+                      workout_key=workout_key, source='app')
+    finally:
+        if prior is None:
+            db.info.pop(_IMPORT_CONTEXT_KEY, None)
+        else:
+            db.info[_IMPORT_CONTEXT_KEY] = prior
 
 
 def reclassify_existing_sessions(db, force_all=False):
@@ -772,6 +821,8 @@ def initial_import(db, canonical_map):
             break
         page += 1
 
+    # The wipe above removed workouts saved here that Hevy does not have yet; the server copy wins (ADR 0003).
+    training_integration.replay_local_workouts(db, canonical_map)
     _restore_session_user_fields(db, preserved_session_state)
     db.query(AppSetting).filter(
         AppSetting.key.in_([_PRESERVED_SESSIONS_SETTING_KEY, _FULL_SYNC_ERROR_SETTING_KEY])
@@ -798,10 +849,8 @@ def incremental_sync(db, last_sync: str, canonical_map):
                 workout_id = event.get("id")
                 if workout_id is None:
                     continue
-                db.query(WorkoutSession).filter(
-                    WorkoutSession.hevy_workout_id == workout_id
-                ).delete(synchronize_session=False)
-                db.query(WorkoutLog).filter(WorkoutLog.workout_id == workout_id).delete(synchronize_session=False)
+                # ADR 0003: a deleted workout is archived (restorable), never just removed.
+                training_integration.hevy_deleted(db, workout_id)
             elif event_type == "updated":
                 workout = event.get("workout")
                 if workout:

@@ -84,10 +84,12 @@ class TestProgressData(ProgressRouteCase):
         for key in ["bodyweight_source_date", "bodyweight_age_days", "bodyweight_weigh_in_count"]:
             self.assertIsNone(point[key])
 
-    def test_no_api_key_is_a_400(self):
+    def test_no_api_key_shows_this_apps_saved_sets_with_a_note(self):
         self.cache_exercise("DL1", progress.LIFT_TITLES["deadlift"])
         self.hevy_cls.side_effect = ValueError("No Hevy API key configured.")
-        self.assertEqual(400, self.client.get("/progress/data?lift=deadlift").status_code)
+        r = self.client.get("/progress/data?lift=deadlift")
+        self.assertEqual(200, r.status_code, r.text)
+        self.assertEqual("Hevy unavailable; showing this app's saved sets", r.json()["history_note"])
 
 
 class TestProgressPage(ProgressRouteCase):

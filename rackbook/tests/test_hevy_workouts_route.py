@@ -61,6 +61,15 @@ class WorkoutsRouteCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.hevy = self.hevy_cls.return_value
         self.hevy.list_workouts.return_value = RAW_PAGE
+        env = mock.patch.dict(os.environ, {"HEVY_WRITES_ENABLED": "1"})  # mocked client only
+        env.start()
+        self.addCleanup(env.stop)
+
+    def backup(self, minutes=0):
+        """One pass of the Hevy backup worker against the mocked client, as if `minutes` had passed."""
+        from datetime import datetime, timedelta, timezone
+        from rackbook import hevy_backup
+        return hevy_backup.run_once(lambda: self.hevy, now=datetime.now(timezone.utc) + timedelta(minutes=minutes))
 
 
 class TestListHevyWorkouts(WorkoutsRouteCase):
@@ -169,10 +178,12 @@ class TestListHevyWorkouts(WorkoutsRouteCase):
 
 class TestRecentPage(WorkoutsRouteCase):
 
-    def test_recent_page_is_served(self):
-        r = self.client.get("/recent")
-        self.assertEqual(200, r.status_code)
-        self.assertIn("Recent workouts", r.text)
+    def test_recent_now_opens_the_dashboards_workouts_tab(self):
+        # #198: Recent merged into the dashboard's Session Log; old links and shortcuts land there.
+        r = self.client.get("/recent", follow_redirects=False)
+        self.assertIn(r.status_code, (302, 307))
+        self.assertEqual("/#workouts", r.headers["location"])
+        self.assertEqual("no-cache", r.headers["cache-control"])
 
 
 ENTRY = {
@@ -194,6 +205,7 @@ ENTRY = {
 
 
 class TestCreateHevyWorkout(WorkoutsRouteCase):
+    """Saving is local first (ADR 0003): the save never calls Hevy; the backup worker sends the copy afterwards."""
 
     def setUp(self):
         super().setUp()
@@ -202,13 +214,29 @@ class TestCreateHevyWorkout(WorkoutsRouteCase):
     def _post(self, **overrides):
         return self.client.post("/hevy/workouts", json={**ENTRY, **overrides})
 
-    def test_saves_and_returns_the_new_id(self):
+    def _save_and_back_up(self, **overrides):
+        r = self._post(**overrides)
+        self.assertEqual(200, r.status_code, r.text)
+        self.backup()
+        return r
+
+    def test_saves_without_calling_hevy_and_returns_the_record_key(self):
         r = self._post()
         self.assertEqual(200, r.status_code, r.text)
-        self.assertEqual("new-1", r.json()["id"])
+        self.assertEqual("complete", r.json()["state"])
+        self.assertEqual("queued", r.json()["backup_state"])
+        self.assertEqual(r.json()["record_key"], r.json()["client_workout_id"])
+        self.hevy.create_workout.assert_not_called()
+
+    def test_the_worker_links_the_hevy_copy_afterwards(self):
+        r = self._post()
+        self.backup()
+        status = self.client.get(f"/workout-saves/{r.json()['client_workout_id']}").json()
+        self.assertEqual("backed_up", status["backup_state"])
+        self.assertEqual("new-1", status["hevy_workout_id"])
 
     def test_sends_hevys_body_with_kg_and_wrapped_in_workout(self):
-        self._post()
+        self._save_and_back_up()
         (body,), _ = self.hevy.create_workout.call_args
         w = body["workout"]
         self.assertEqual("BS-Bridge 1.3.3", w["title"])
@@ -217,8 +245,7 @@ class TestCreateHevyWorkout(WorkoutsRouteCase):
         self.assertEqual("tpl-squat", w["exercises"][0]["exercise_template_id"])
 
     def test_unstorable_rpe_is_left_blank(self):
-        r = self._post()
-        self.assertEqual("new-1", r.json()["id"])
+        r = self._save_and_back_up()
         self.assertEqual("complete", r.json()["state"])
         (body,), _ = self.hevy.create_workout.call_args
         self.assertIsNone(body["workout"]["exercises"][0]["sets"][2]["rpe"])
@@ -226,8 +253,7 @@ class TestCreateHevyWorkout(WorkoutsRouteCase):
     def test_rounds_upload_in_pounds_and_preserves_exact_local_weights(self):
         factor=2.20462262185
         weights=[132.34/factor,132.51/factor]
-        response=self._post(weight_unit='lb',exercises=[{'exercise_template_id':'t','sets':[{'weight_kg':kg,'reps':5} for kg in weights]}])
-        self.assertEqual(200,response.status_code,response.text)
+        self._save_and_back_up(weight_unit='lb',exercises=[{'exercise_template_id':'t','sets':[{'weight_kg':kg,'reps':5} for kg in weights]}])
         body=self.hevy.create_workout.call_args.args[0]
         sent=body['workout']['exercises'][0]['sets']
         self.assertAlmostEqual(132,sent[0]['weight_kg']*factor)
@@ -237,16 +263,15 @@ class TestCreateHevyWorkout(WorkoutsRouteCase):
         self.assertEqual(weights,[row['weight_kg'] for row in stored])
 
     def test_unstorable_rpe_adds_no_note(self):
-        self._post()
+        self._save_and_back_up()
         (body,), _ = self.hevy.create_workout.call_args
         self.assertNotIn("notes", body["workout"]["exercises"][0])
 
     def test_mixed_unit_exercises_preserve_exact_local_weights(self):
         factor = 2.20462262185
-        response = self._post(weight_unit='lb', exercises=[
+        self._save_and_back_up(weight_unit='lb', exercises=[
             {'exercise_template_id': 'curl', 'weight_unit': 'lb', 'sets': [{'weight_kg': 22.5/factor, 'reps': 10}]},
             {'exercise_template_id': 'squat', 'weight_unit': 'kg', 'sets': [{'weight_kg': 62.5, 'reps': 5}]}])
-        self.assertEqual(200, response.status_code, response.text)
         sent = self.hevy.create_workout.call_args.args[0]['workout']['exercises']
         self.assertAlmostEqual(sent[0]['sets'][0]['weight_kg']*factor, 23)
         self.assertEqual(sent[1]['sets'][0]['weight_kg'], 62.5)
@@ -262,27 +287,50 @@ class TestCreateHevyWorkout(WorkoutsRouteCase):
         for bad in ({"exercises": []}, {"title": " "}, {"end_time": "2026-10-09T16:00:00Z"}):
             r = self._post(**bad)
             self.assertEqual(422, r.status_code, bad)
+        self.backup()
         self.hevy.create_workout.assert_not_called()
 
     def test_unknown_set_type_is_rejected(self):
         entry = {**ENTRY, "exercises": [{"exercise_template_id": "t", "sets": [{"type": "amrap", "reps": 5}]}]}
         self.assertEqual(422, self.client.post("/hevy/workouts", json=entry).status_code)
 
-    def test_no_api_key_is_a_400(self):
+    def test_no_api_key_still_saves_and_waits_for_a_key(self):
         self.hevy_cls.side_effect = ValueError("No Hevy API key configured.")
-        self.assertEqual(400, self._post().status_code)
+        r = self._post()
+        self.assertEqual(200, r.status_code, r.text)
+        from datetime import datetime, timezone
+        from rackbook import hevy_backup
+        def no_key():
+            raise ValueError("No Hevy API key configured.")
+        hevy_backup.run_once(no_key, now=datetime.now(timezone.utc))
+        status = self.client.get(f"/workout-saves/{r.json()['client_workout_id']}").json()
+        self.assertEqual("queued", status["backup_state"])
+        self.assertIn("key", status["backup_error"].lower())
 
-    def test_hevy_validation_error_message_is_passed_along(self):
+    def test_hevy_validation_error_marks_the_backup_rejected_with_hevys_reason(self):
         request = httpx.Request("POST", "https://api.hevyapp.com/v1/workouts")
         response = httpx.Response(400, request=request, json={"error": "Invalid exercise_template_id"})
         self.hevy.create_workout.side_effect = httpx.HTTPStatusError("bad", request=request, response=response)
         r = self._post()
-        self.assertEqual(502, r.status_code)
-        self.assertIn("Invalid exercise_template_id", r.json()["detail"])
+        self.assertEqual(200, r.status_code)
+        self.backup()
+        status = self.client.get(f"/workout-saves/{r.json()['client_workout_id']}").json()
+        self.assertEqual("rejected", status["backup_state"])
+        self.assertIn("Invalid exercise_template_id", status["backup_error"])
+        self.assertEqual(1, self.hevy.create_workout.call_count)
 
-    def test_hevy_unreachable_is_a_502(self):
+    def test_hevy_unreachable_keeps_the_save_and_tries_again_later(self):
         self.hevy.create_workout.side_effect = httpx.ConnectError("down")
-        self.assertEqual(502, self._post().status_code)
+        r = self._post()
+        self.assertEqual(200, r.status_code)
+        self.backup()
+        status = self.client.get(f"/workout-saves/{r.json()['client_workout_id']}").json()
+        self.assertEqual("complete", status["state"])
+        self.assertEqual("queued", status["backup_state"])
+        self.hevy.create_workout.side_effect = None
+        self.backup(minutes=2)
+        status = self.client.get(f"/workout-saves/{r.json()['client_workout_id']}").json()
+        self.assertEqual("backed_up", status["backup_state"])
 
 
 class TestLogPage(WorkoutsRouteCase):

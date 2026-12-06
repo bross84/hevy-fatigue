@@ -189,3 +189,19 @@ class HevyClient:
         if isinstance(created, list):
             created = created[0] if created else {}
         return created or {}
+
+    def update_workout(self, workout_id: str, body: dict) -> dict:
+        """Replace one workout in Hevy (PUT replaces the whole workout, so a retry is safe).
+        Same write gate as create_workout."""
+        from urllib.parse import quote
+        if os.environ.get('HEVY_WRITES_ENABLED', '0') != '1' or os.environ.get('RACKBOOK_READ_ONLY_PREVIEW') == '1':
+            raise WorkoutNotSent('Hevy writes are disabled. Enable HEVY_WRITES_ENABLED only at controlled cutover.')
+        if not self.api_key:
+            raise WorkoutNotSent('Configure the Hevy credential in Settings before saving.')
+        with httpx.Client(timeout=30) as client:
+            resp = client.put(f"{_BASE_URL}/workouts/{quote(workout_id, safe='')}", headers=self._headers(), json=body)
+            resp.raise_for_status()
+            updated = resp.json().get("workout")
+        if isinstance(updated, list):
+            updated = updated[0] if updated else {}
+        return updated or {}

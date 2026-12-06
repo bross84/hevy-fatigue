@@ -7,7 +7,7 @@ import math
 import re
 
 from .database import get_db
-from . import rpe_assignments
+from . import hevy_links, rpe_assignments, set_log
 from . import rpe_observed
 BRIDGE = re.compile(r"^\s*bs[\s-]*bridge(?=$|[\d\s._:-])", re.IGNORECASE)
 
@@ -72,10 +72,13 @@ def store_import(prepared):
     added = sets_added = preserved = existing = 0
     with closing(get_db()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
+        keys = hevy_links.record_keys_by_hevy([i["hevy_workout_id"] for i in prepared["sessions"]])
         for item in prepared["sessions"]:
             identity = (item["hevy_workout_id"], item["exercise_template_id"])
+            # Local records are filed under the record key, which is not the Hevy ID for app-saved workouts.
             if conn.execute("""SELECT 1 FROM logged_sets WHERE hevy_workout_id = ?
-                               AND exercise_template_id = ? LIMIT 1""", identity).fetchone():
+                               AND exercise_template_id = ? LIMIT 1""",
+                            (keys.get(item["hevy_workout_id"], item["hevy_workout_id"]), item["exercise_template_id"])).fetchone():
                 preserved += 1
                 continue
             cursor = conn.execute("""INSERT INTO rpe_history_imports
@@ -95,10 +98,13 @@ def store_import(prepared):
 def chart_sets():
     """Exact local movement snapshots always win; imported sets stay isolated from other features."""
     with closing(get_db()) as conn:
-        local = [dict(r) for r in conn.execute("SELECT * FROM logged_sets ORDER BY workout_start, id")]
+        local = [dict(r) for r in conn.execute(
+            f"SELECT ls.*, {set_log.HEVY_LINK_SQL} AS hevy_link FROM logged_sets ls "
+            "LEFT JOIN workout_saves ws ON ws.record_key = ls.hevy_workout_id ORDER BY ls.workout_start, ls.id")]
         imported = [dict(r) for r in conn.execute("SELECT * FROM rpe_history_imports ORDER BY workout_start, exercise_template_id")]
     # Check all local rows, even if renamed or unrated, before using an imported snapshot.
-    identities = {(r["hevy_workout_id"], r["exercise_template_id"]) for r in local}
+    # Imported Hevy history carries Hevy IDs, so compare by each local row's Hevy link (ADR 0003).
+    identities = {(r["hevy_link"] or r["hevy_workout_id"], r["exercise_template_id"]) for r in local}
     assignments = rpe_assignments.all_assignments()
     out = {key: [] for key in rpe_assignments.LABELS}
     for row in local:

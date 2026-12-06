@@ -1,5 +1,11 @@
-"""Host adapters; logging never imports monitoring calculation internals."""
+"""Host adapters; logging never imports monitoring calculation internals.
+
+Host code reaches the logging database only through this module (ADR 0003: record keys, Hevy links, archive).
+"""
+import logging
 import threading
+
+logger = logging.getLogger(__name__)
 
 _host_started = False
 
@@ -54,3 +60,187 @@ def request_monitoring_refresh(workout_id):
                     pass
     threading.Thread(target=refresh, daemon=True).start()
     return 'pending'
+
+
+# ── ADR 0003: record keys, Hevy links, archive ────────────────────────────────
+
+def hevy_decision(workout):
+    """What the importer does with a Hevy workout: (action, record_key). See rackbook.hevy_links.handle_hevy_workout."""
+    if not _host_started:
+        return 'import', workout.get('id')
+    try:
+        from rackbook import hevy_links
+        return hevy_links.handle_hevy_workout(workout)
+    except Exception:
+        logger.error('Could not check a Hevy workout against local saves; importing it under its Hevy ID')
+        return 'import', workout.get('id')
+
+
+def record_key_for_hevy(hevy_id):
+    if not _host_started:
+        return hevy_id
+    from rackbook import hevy_links
+    return hevy_links.record_key_for_hevy(hevy_id)
+
+
+def link_for_hevy(hevy_id):
+    if not _host_started:
+        return None
+    from rackbook import hevy_links
+    return hevy_links.link_for_hevy(hevy_id)
+
+
+def pending_match(workout):
+    if not _host_started:
+        return None
+    from rackbook import hevy_links
+    return hevy_links.pending_match(workout)
+
+
+def apply_hevy_update(record_key, workout):
+    from rackbook import hevy_links
+    return hevy_links.apply_hevy_update(record_key, workout)
+
+
+def host_archived(db, hevy_id):
+    import host_archive
+    return host_archive.is_archived(db, hevy_id)
+
+
+def record_local_workout(record_key, workout):
+    """Write a workout saved on this server to the dashboard (host tables), without waiting on Hevy."""
+    if not _host_started:
+        return 'pending'
+    from database import SessionLocal
+    import importer
+    from rackbook.workout_saves import monitoring_status
+    with SessionLocal() as db:
+        try:
+            importer.apply_local_workout(db, workout, workout_key=record_key)
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.error('The dashboard copy of a saved workout could not be written')
+            monitoring_status(record_key, 'failed')
+            return 'failed'
+    monitoring_status(record_key, 'complete')
+    return 'complete'
+
+
+def relink(hevy_id, record_key):
+    """Hevy now has a copy of a saved workout: drop any dashboard rows filed under the Hevy ID (a duplicate import)
+    and make sure the local copy is on the dashboard under the record key."""
+    if not _host_started:
+        return
+    from database import SessionLocal, WorkoutLog, WorkoutSession
+    from rackbook import hevy_links
+    import importer
+    with SessionLocal() as db:
+        if hevy_id != record_key:
+            db.query(WorkoutLog).filter(WorkoutLog.workout_id == hevy_id).delete(synchronize_session=False)
+            db.query(WorkoutSession).filter(WorkoutSession.hevy_workout_id == hevy_id).delete(synchronize_session=False)
+        if db.query(WorkoutSession).filter(WorkoutSession.hevy_workout_id == record_key).first() is None:
+            workout = hevy_links.local_workout(record_key)
+            if workout:
+                importer.apply_local_workout(db, workout, workout_key=record_key)
+        db.commit()
+
+
+def replay_local_workouts(db, canonical_map=None):
+    """After a full re-import, re-apply every non-archived app-saved workout from local records (server wins)."""
+    if not _host_started:
+        return 0
+    from rackbook import hevy_links
+    import importer
+    count = 0
+    for key, workout in hevy_links.local_workouts():
+        try:
+            importer.apply_local_workout(db, workout, workout_key=key, canonical_map=canonical_map)
+            count += 1
+        except Exception:
+            logger.error('A saved workout could not be re-applied after the full sync')
+    return count
+
+
+def hevy_deleted(db, hevy_id):
+    """Hevy says a workout was deleted: archive it (restorable) instead of removing it."""
+    import host_archive
+    action, key = 'unlinked', hevy_id
+    if _host_started:
+        try:
+            from rackbook import hevy_links
+            action, key = hevy_links.handle_deleted(hevy_id)
+        except Exception:
+            logger.error('Could not archive the logging side of a workout Hevy deleted')
+    if action == 'cleared':
+        return  # already archived here; the Hevy copy is now gone too
+    host_archive.archive(db, key, 'deleted_in_hevy', hevy_id)
+
+
+def delete_workout(db, key):
+    """The athlete deletes a workout here: archive it (restorable). Hevy's API cannot delete, so say so.
+    Returns None if there is no such workout, else {title, date, hevy_delete_pending, message}."""
+    from database import WorkoutSession
+    import host_archive
+    session = db.query(WorkoutSession).filter(WorkoutSession.hevy_workout_id == key).first()
+    row = None
+    if _host_started:
+        from rackbook import workout_archive
+        row = workout_archive.archive(key, 'deleted_here')
+    if session is None and row is None:
+        return None
+    title = session.workout_title if session is not None else workout_archive.title_of(row)
+    day = session.workout_date.isoformat() if session is not None else ''
+    if row is not None:
+        hevy_id = row['hevy_workout_id']
+    else:
+        hevy_id = key  # a Hevy-only workout is filed under its Hevy ID
+    host_archive.archive(db, key, 'deleted_here', hevy_id)
+    db.commit()
+    pending = bool(hevy_id)
+    message = (f"Hevy's API can't delete workouts. Open Hevy and delete '{title}' from {day} by hand." if pending else None)
+    return {'key': key, 'title': title, 'date': day, 'hevy_delete_pending': pending, 'message': message}
+
+
+def restore_workout(db, key):
+    """Bring an archived workout back on both sides. Returns False if nothing is archived under the key."""
+    import host_archive
+    restored = host_archive.restore(db, key)
+    logged = False
+    if _host_started:
+        from rackbook import workout_archive
+        try:
+            workout_archive.restore(key)
+            logged = True
+        except Exception as exc:
+            if getattr(exc, 'status_code', None) != 404:
+                raise
+    db.commit()
+    return restored is not None or logged
+
+
+def list_archived(db):
+    """Archived workouts, newest first: the dashboard's copies plus app saves whose dashboard copy never existed."""
+    import host_archive
+    items = host_archive.list_archived(db)
+    pending = {}
+    if _host_started:
+        from rackbook import workout_archive
+        logged = workout_archive.list_archived()
+        pending = {i['key']: i['hevy_delete_pending'] for i in logged}
+        known = {i['key'] for i in items}
+        items += [i for i in logged if i['key'] not in known]
+    for item in items:
+        item['hevy_delete_pending'] = bool(pending.get(item['key'], item.get('reason') == 'deleted_here' and bool(item.get('hevy_workout_id'))))
+    return items
+
+
+def backup_info(record_keys):
+    """{record_key: {backup_state, backup_error, sync_note, hevy_delete_pending}} for workouts saved here."""
+    if not _host_started or not record_keys:
+        return {}
+    try:
+        from rackbook import hevy_links
+        return hevy_links.backup_info(record_keys)
+    except Exception:
+        return {}

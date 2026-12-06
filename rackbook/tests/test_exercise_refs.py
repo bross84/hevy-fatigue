@@ -224,13 +224,29 @@ class TestExerciseStateEndpoint(RefsCase):
         self.assertEqual(200, r.status_code)
         self.assertEqual((False, None), (r.json()["found"], r.json()["e1rm_lb"]))
 
-    def test_no_api_key_is_a_400(self):
+    def test_no_api_key_falls_back_to_this_apps_saved_sets_with_a_note(self):
         self.hevy_cls.side_effect = ValueError("No Hevy API key configured.")
-        self.assertEqual(400, self.client.get("/hevy/exercise-state/x").status_code)
+        r = self.client.get("/hevy/exercise-state/x")
+        self.assertEqual(200, r.status_code, r.text)
+        self.assertFalse(r.json()["found"])
+        self.assertEqual("Hevy unavailable; showing this app's saved sets", r.json()["history_note"])
 
-    def test_hevy_failure_is_a_502(self):
+    def test_hevy_failure_falls_back_to_this_apps_saved_sets_with_a_note(self):
         self.hevy.exercise_history.side_effect = httpx.ConnectError("down")
-        self.assertEqual(502, self.client.get("/hevy/exercise-state/x").status_code)
+        r = self.client.get("/hevy/exercise-state/x")
+        self.assertEqual(200, r.status_code, r.text)
+        self.assertEqual("Hevy unavailable; showing this app's saved sets", r.json()["history_note"])
+
+    def test_hevy_failure_still_shows_a_saved_workout(self):
+        from rackbook import set_log
+        entry = {"title": "Local", "start_time": "2026-10-01T17:00:00+00:00", "exercises": [
+            {"exercise_template_id": "tpl-x", "title": "X", "sets": [{"type": "normal", "weight_kg": 100.0, "reps": 5, "rpe": 8.0}]}]}
+        set_log.record(set_log.rows_from_entry(entry, "uuid-1"))
+        self.hevy.exercise_history.side_effect = httpx.ConnectError("down")
+        r = self.client.get("/hevy/exercise-state/tpl-x")
+        self.assertEqual(200, r.status_code, r.text)
+        self.assertTrue(r.json()["found"])
+        self.assertEqual(8.0, r.json()["set_rpe"])
 
 
 if __name__ == "__main__":

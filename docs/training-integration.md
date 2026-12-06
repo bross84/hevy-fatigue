@@ -85,14 +85,15 @@ models, except additive save-recovery fields and the retired 5/3/1 designer rout
 | `/training/api/plan-proposals/preview`, `/save` | AI Coach week proposals: read-only preview, explicit save as an inactive draft (`docs/adr/0001-ai-proposals-become-drafts.md`) |
 | `/training/api/plan-changes/preview`, `/accept`, `/{change_id}/undo` | AI Coach plan changes to an existing microcycle: read-only preview, applied only on the athlete's Accept tap, one-tap undo (`docs/adr/0002-coach-plan-changes-need-a-tap.md`) |
 | `/training/api/weekly-call`, `/{plan_id}`, `/preview`, `/next-week`, `/run-it-back`, `/undo` | Weekly coaching call: which finished microcycle is due, Accept as next week (creates and activates it on the athlete's tap), Run it back, and Undo while the new week is untouched (ADR 0002) |
-| `/training/recent` | Hevy history with exact local RPE overlay and soreness edits |
+| `/training/recent` | Retired (2026-12-05, #198): redirects to host `/#workouts`, whose Session Log took over its history and soreness edits |
+| `/training/workout-record/{hevy_workout_id}` | Read-only: one saved workout as recorded here (order, warm-ups, planned and exact RPE) and whether soreness is editable, for the host Session Log |
 | `/training/progress` | Bodyweight, e1RM and strength score |
 | `/training/rpe-charts` | General and observed charts, assignments and historical chart import |
 | `/training/stress`, `/training/stress/details` | Existing stress model, history and relationships |
 | `/training/trial` | Stored prospective observations and frozen shadows |
 | `/training/legacy` | Retired (2026-11-26): redirects to host `/#settings`, where the trial toggle now lives |
 
-Packaged assets include all seven HTML pages, both RPE CSVs,
+Packaged assets include all six HTML pages, both RPE CSVs,
 Chart.js/Hammer/zoom vendors, stress-chart helper, PWA icons, manifest and worker.
 The worker remains network-only and its default scope is `/training/`.
 
@@ -109,39 +110,67 @@ the combined app persists editor drafts. Only the current `mesocycleEditor`
 shape is imported, never an unvalidated retired migration backup. Combined keys
 use `training.` prefixes. Legacy theme/unit preferences are also namespaced.
 
-## Save contract
+## Save contract (server first; ADR 0003, #145 Phase 1)
 
-The combined UI persists a UUID before save and freezes the payload (including
-end time) before the request. The journal stores canonical hash, validated input,
-Hevy-normalized payload, TS rows, state, remote ID, timestamps and safe errors.
-Database claims prevent concurrent POSTs with the same ID. An interrupted
-`sending` becomes `uncertain` at initialization and never automatically reposts.
+The server saves a workout first. Hevy gets a backup copy afterwards from a background worker.
+Hevy being slow, down or unconfigured never delays, blocks or loses a save.
 
-Required local records and `complete` commit in one transaction. Local failures
-leave the acknowledged remote ID in `remote_saved`; retries only finalize.
-Reconciliation reads Hevy and verifies title, timezone-normalized times,
-description, ordered movements, notes and normalized sets, including upload
-rounding and dropped RPE. There is no force-link path.
+The combined UI persists a UUID before save and freezes the payload (including end time) before the
+request. `prepare` writes the frozen journal row (canonical hash, validated input, Hevy-normalized
+payload, TS rows). `save` then writes every required local record in one `BEGIN IMMEDIATE`
+transaction, filed under the **record key** (the save's UUID for new saves; the Hevy ID for older
+workouts), and marks the row `complete` with `backup_state='queued'`. If that commit fails nothing is
+saved (HTTP 500) and the same UUID is safe to retry. Optional steps run after the commit and never
+change the result: stress invalidate, trial skips/completion, the host dashboard write and a worker
+wake. `save` never calls Hevy.
 
-Recovery routes: `GET /training/workout-saves/{UUID}`,
-`POST .../{UUID}/finalize`, `POST .../{UUID}/reconcile` with
-`{"hevy_workout_id":"existing-id"}`. Pending/uncertain drafts stay frozen;
-rejections can explicitly unlock a corrected draft with a new identity.
-Old API callers may omit the UUID; their calls get individual journal entries
-but cannot rely on draft retry deduplication. They retain HTTP error responses
-when no remote save is known, so older loggers cannot clear failed drafts as
-successes. This does not promise exactly-once remote delivery.
+Record key and Hevy link: `workout_saves.record_key` is the key every local table uses (the columns
+still called `hevy_workout_id` hold it). `workout_saves.hevy_workout_id` is the real Hevy ID, set only
+once Hevy has a copy. Code that calls Hevy, or matches Hevy history, translates through
+`rackbook/hevy_links.py`.
 
-Deterministic plan/TS/payload validation failures for UUID callers are journaled
-as `rejected` before any remote call. Field-level request validation occurs
-before route execution; the UI records that explicit rejection and offers
-correction after confirming there is no journal entry. A missing journal alone,
-timeout or unknown response never permits correction of an ambiguous identity.
-Correction is explicit, persists a new UUID, and removes the frozen payload only
-after storage succeeds. Known local write-policy and missing-credential failures
-remain `prepared`, allowing the same frozen request to resume after configuration.
-Generic response errors remain `uncertain`; old uncertain records are never
-automatically reclassified based on their error text.
+Backup states: `queued`, `sending`, `backed_up`, `needs_check`, `rejected`, `off`.
+`rackbook/hevy_backup.py` (`run_once`, started by host `startup()` unless `HEVY_BACKUP_WORKER=0`):
+
+- Create: claim `sending` and commit before Hevy is called. Success links the Hevy ID. A write that
+  was never sent, or a connection failure, re-queues with back-off (1, 5, 15, then 60 minutes).
+  HTTP 400/401/403/404/405/413/415/422 is `rejected` with Hevy's reason and is not retried. Anything
+  else (timeout, 5xx, unreadable reply) is `needs_check`. A `sending` row left by a crash becomes
+  `needs_check` at startup. Nothing is ever created from `needs_check`.
+- Needs check: read-only lookups at 1, 10, 60, 60 minutes (at most 5 automatic), matching the full
+  normalized body. Exactly one match links; none or several do not. **Check Hevy** looks now
+  (`POST .../{UUID}/backup/check`). **Send again** (`POST .../{UUID}/backup/send-again`) is the
+  athlete's explicit tap and is the only way a create happens after `needs_check` or `rejected`.
+- Update: a changed local copy is sent as a full `PUT` (safe to retry). A 404 means the Hevy copy is
+  gone: `needs_check` with "Hevy copy not found".
+- `HEVY_WRITES_ENABLED=0` marks new saves `off`; turning it on queues them.
+- `python -m rackbook.hevy_backup --report` prints counts by state (no workout content).
+
+Importer rules for a workout that comes back from Hevy (`hevy_links.handle_hevy_workout`): archived
+workouts are skipped; our own echo (hash equals `sent_hash`) is skipped; when the server has unsent
+changes the server wins, a PUT is re-queued and `sync_note` says so; otherwise a Hevy edit is
+accepted (exact RPEs kept when position, reps and type match and Hevy's RPE is empty or the one we
+sent); a body matching a `sending`/`needs_check` save is skipped and a lookup is requested; anything
+else imports under its Hevy ID. A delete in Hevy archives the workout. A full sync wipes and
+re-imports, then `replay_local_workouts` re-applies every app-saved workout that is not archived
+(the server copy wins). Archived workouts are moved out of the live tables on both sides so no query
+changes; **Restore** brings them back (after a Hevy delete it queues a new create and remembers the
+old ID in `previous_hevy_ids`). Hevy's API cannot delete, so deleting here archives and tells the
+athlete to delete the Hevy copy by hand.
+
+History reads (exercise state, progress, stress) merge Hevy history with this app's own saved sets,
+each workout once. If Hevy fails they use this app's sets alone and return `history_note`
+("Hevy unavailable; showing this app's saved sets").
+
+Recovery routes: `GET /training/workout-saves/{UUID}`, `POST .../{UUID}/finalize`,
+`POST .../{UUID}/reconcile` with `{"hevy_workout_id":"existing-id"}` (manual full-match link),
+`POST .../{UUID}/backup/send-again`, `POST .../{UUID}/backup/check`. Pending drafts stay frozen;
+rejections can explicitly unlock a corrected draft with a new identity. Old API callers may omit the
+UUID; they get an individual journal entry and a normal 200 once saved here.
+
+Deterministic plan/TS/payload validation failures for UUID callers are journaled as `rejected` before
+the local commit. Field-level request validation occurs before route execution. Missing credentials
+no longer block a save; the backup waits as `queued` ("Add the Hevy key in Settings").
 
 ## Verification commands
 
@@ -998,3 +1027,14 @@ The calculation uses Rackbook's existing stress scores without changing the host
 readiness, pattern or trial models. Session capture and the read-only review
 endpoint remain available for saved evidence. Log and Recent no longer render
 the separate review.
+
+## Local-first workouts (2026-12-05, local; #145 Phase 1)
+
+See "Save contract" above and `docs/adr/0003-server-first-hevy-backup.md`. Host side:
+`training_integration.py` gained `hevy_decision`, `record_key_for_hevy`, `link_for_hevy`,
+`pending_match`, `apply_hevy_update`, `record_local_workout`, `relink`, `replay_local_workouts`,
+`hevy_deleted`, `delete_workout`, `restore_workout`, `list_archived`, `backup_info`. Host
+`WorkoutSession.source` is `hevy` (default), `app` or `hevy_deleted`; `archived_workouts` holds
+snapshots. Host routes: `GET /api/workouts/archived`, `POST /api/workouts/archived/{key}/restore`,
+`POST /api/workouts/{key}/delete`. The two databases stay separate; the host reaches logging only
+through `training_integration.py`.

@@ -202,16 +202,21 @@ class TrialCase(unittest.TestCase):
     def test_optional_failure_does_not_fail_hevy_save(self):
         entry=dict(title="Test",start_time=NOW.isoformat(),end_time=(NOW+timedelta(hours=1)).isoformat(),
             exercises=[dict(exercise_template_id="squat",title="Squat",sets=[dict(type="normal",weight_kg=100,reps=5,rpe=8)])])
-        with patch("rackbook.main.hevy_client.HevyClient") as cls, patch.object(trial,"complete_workout",side_effect=RuntimeError("trial down")):
-            cls.return_value.__enter__.return_value.create_workout.return_value={"id":"saved"}
-            # _call_hevy uses the client directly rather than a context manager.
-            cls.return_value.create_workout.return_value={"id":"saved"}
+        with patch.object(trial,"complete_workout",side_effect=RuntimeError("trial down")):
             response=self.client.post("/hevy/workouts",json=entry)
             self.assertEqual(response.status_code,200,response.text)
             self.assertIn("Do not save the workout again",response.json()["plan_warning"])
-            cls.return_value.create_workout.assert_called_once()
+        key=response.json()["record_key"]
         with closing(get_db()) as conn:
-            self.assertEqual(conn.execute("SELECT COUNT(*) FROM logged_sets WHERE hevy_workout_id='saved'").fetchone()[0],1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM logged_sets WHERE hevy_workout_id=?",(key,)).fetchone()[0],1)
+        # The optional trial step failing does not stop the Hevy backup.
+        with patch.dict(os.environ,{"HEVY_WRITES_ENABLED":"1"}):  # mocked client only
+            from datetime import datetime,timezone
+            from unittest.mock import Mock
+            from rackbook import hevy_backup
+            remote=Mock(); remote.create_workout.return_value={"id":"saved"}
+            hevy_backup.run_once(lambda:remote,now=datetime.now(timezone.utc))
+            remote.create_workout.assert_called_once()
 
     def test_isolated_local_preview_rejects_remote_workout_write(self):
         with patch.dict(os.environ,{"RACKBOOK_READ_ONLY_PREVIEW":"1"}), patch("rackbook.main.hevy_client.HevyClient") as hevy:

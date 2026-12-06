@@ -49,7 +49,9 @@ class TestStressRoute(unittest.TestCase):
         import httpx
         self.hevy.exercise_history.side_effect=httpx.ConnectError('offline')
         result=self.client.post('/movement-stress/new',json={'sets':[]})
-        self.assertEqual(502,result.status_code)
+        self.assertEqual(200,result.status_code,result.text)  # falls back to this app's saved sets
+        history=self.client.get('/movement-stress/new/history')
+        self.assertEqual("Hevy unavailable; showing this app's saved sets",history.json()['history_note'])
         self.hevy.create_workout.assert_not_called()
 
     def test_live_preview_exposes_aligned_rows_without_committing_unchecked_sets(self):

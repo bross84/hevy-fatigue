@@ -54,18 +54,49 @@ def record(rows: list[dict[str, Any]], connection=None) -> None:
         )
 
 
+# The real Hevy ID of a logged set's workout (ADR 0003). Logged sets are filed under the record key; an app save
+# links to Hevy through workout_saves, and an older workout's record key already is its Hevy ID.
+HEVY_LINK_SQL = "COALESCE(ws.hevy_workout_id, CASE WHEN ws.record_key IS NULL THEN ls.hevy_workout_id END)"
+
+
 def for_exercise(exercise_template_id: str) -> list[dict[str, Any]]:
-    """Every recorded set of one movement, oldest first."""
+    """Every recorded set of one movement, oldest first. `hevy_link` is the workout's real Hevy ID (None if not backed up)."""
     with get_db() as conn:
         found = conn.execute(
-            "SELECT * FROM logged_sets WHERE exercise_template_id = ? ORDER BY workout_start, id",
+            f"SELECT ls.*, {HEVY_LINK_SQL} AS hevy_link FROM logged_sets ls "
+            "LEFT JOIN workout_saves ws ON ws.record_key = ls.hevy_workout_id "
+            "WHERE ls.exercise_template_id = ? ORDER BY ls.workout_start, ls.id",
             (exercise_template_id,),
         ).fetchall()
     return [dict(r) for r in found]
 
 
+def with_local_saves(entries: list[dict[str, Any]], exercise_template_id: str) -> list[dict[str, Any]]:
+    """
+    Hevy history plus this app's own saved sets that Hevy history does not show yet (not backed up, or not in the page
+    Hevy returned), shaped like Hevy history entries. A workout already in `entries` is never added twice. Newest first.
+    """
+    present = {e.get("workout_id") for e in entries if e.get("workout_id")}
+    extra = [{"workout_id": r["hevy_workout_id"], "workout_title": r.get("workout_title"),
+              "workout_start_time": r.get("workout_start"), "workout_end_time": r.get("workout_end"),
+              "exercise_template_id": r["exercise_template_id"], "set_type": r.get("set_type") or "normal",
+              "weight_kg": r.get("weight_kg"), "reps": r.get("reps"), "rpe": r.get("rpe")}
+             for r in for_exercise(exercise_template_id)
+             if r.get("hevy_link") not in present and r["hevy_workout_id"] not in present]
+    if not extra:
+        return entries
+    from .stress_index import parse_time
+    from datetime import datetime, timezone
+    floor = datetime.min.replace(tzinfo=timezone.utc)
+
+    def started(entry):
+        value = parse_time(entry.get("workout_start_time"))
+        return value if value is not None and value.tzinfo is not None else floor
+    return sorted([dict(e) for e in entries] + extra, key=started, reverse=True)
+
+
 def for_workouts(hevy_workout_ids: list[str]) -> dict[str, list[dict[str, Any]]]:
-    """Recorded sets grouped by Hevy workout id, in the order they were logged."""
+    """Recorded sets grouped by record key, in the order they were logged (pass record keys; see hevy_links)."""
     ids = [i for i in hevy_workout_ids if i]
     if not ids:
         return {}
@@ -77,6 +108,21 @@ def for_workouts(hevy_workout_ids: list[str]) -> dict[str, list[dict[str, Any]]]
     for r in found:
         grouped.setdefault(r["hevy_workout_id"], []).append(dict(r))
     return grouped
+
+
+def workout_record(hevy_workout_id: str) -> dict[str, Any]:
+    """
+    One saved workout as this app recorded it, for the dashboard's Session Log (#198): exercises in the order they
+    were done, each with its sets in order, warm-ups included, with the planned and exact RPE. Read-only; an exercise
+    done in two separate places stays two entries so the order is kept.
+    """
+    exercises: list[dict[str, Any]] = []
+    for row in for_workouts([hevy_workout_id]).get(hevy_workout_id, []):
+        if not exercises or exercises[-1]["exercise_template_id"] != row["exercise_template_id"]:
+            exercises.append({"exercise_template_id": row["exercise_template_id"],
+                              "title": row["exercise_title"], "sets": []})
+        exercises[-1]["sets"].append({key: row[key] for key in ("set_type", "weight_kg", "reps", "rpe", "target_rpe")})
+    return {"recorded": bool(exercises), "exercises": exercises}
 
 
 def overlay_summary_rpe(summary: dict[str, Any], local_rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -114,8 +160,10 @@ def overlay_exact_rpe(entries: list[dict[str, Any]], local_rows: list[dict[str, 
     """
     mine: dict[str, list[dict[str, Any]]] = {}
     for row in local_rows:
-        if row.get("hevy_workout_id"):
-            mine.setdefault(row["hevy_workout_id"], []).append(row)
+        # Match by the Hevy link: new rows are filed under the record key, not the Hevy ID.
+        link = row["hevy_link"] if "hevy_link" in row else row.get("hevy_workout_id")
+        if link:
+            mine.setdefault(link, []).append(row)
     theirs: dict[str, list[int]] = {}
     for index, entry in enumerate(entries):
         if entry.get("workout_id") in mine:

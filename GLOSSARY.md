@@ -84,6 +84,22 @@ _Avoid_: Repeat week, copy plan
 An inactive saved week, created from a plan proposal or by hand, that the athlete reviews and activates.
 _Avoid_: Pending plan, AI-applied plan
 
+**Record key**:
+The ID that every local record of one workout is filed under. For workouts saved after ADR 0003 it is the save's `client_workout_id` (a UUID); for everything saved or imported before, it stays the Hevy workout ID. Columns still named `hevy_workout_id` hold it.
+_Avoid_: Workout ID (unqualified), Hevy ID (it is only a Hevy ID for older workouts)
+
+**Hevy link**:
+The real Hevy workout ID stored next to a record key once Hevy has a copy. Only code that calls Hevy or matches Hevy's own history needs it.
+_Avoid_: Remote ID
+
+**Backup state**:
+Where a workout's Hevy copy stands: `queued`, `sending`, `backed_up`, `needs_check`, `rejected` or `off` (writes disabled).
+_Avoid_: Sync status, upload state
+
+**Archived workout**:
+A workout deleted in Hevy or here. It leaves lists, charts and stress, but a hidden copy is kept so it can be restored.
+_Avoid_: Deleted workout, soft-deleted workout
+
 ## Two apps in one repo
 
 The repo holds two applications served by one FastAPI host, and several file names repeat between them. The root file belongs to the host; the `rackbook/` file belongs to the training app.
