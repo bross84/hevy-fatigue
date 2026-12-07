@@ -2856,7 +2856,7 @@ def _compute_session_pattern_summary(hevy_workout_id: str, db: Session) -> dict:
 
 @app.get("/api/workout-sessions")
 def get_workout_sessions(
-    days: int = 30,
+    days: Optional[int] = None,
     status: Optional[str] = None,
     limit: int = 50,
     offset: int = 0,
@@ -2867,15 +2867,18 @@ def get_workout_sessions(
     limit = max(1, min(int(limit), 200))
     offset = max(0, int(offset))
 
+    # No range asked for means all history (#234); the page pages through it with limit/offset.
+    window = date_type.today() - timedelta(days=max(1, days) - 1) if days is not None else None
+    since = window
     if start_date:
         try:
             since = date_type.fromisoformat(start_date)
         except ValueError:
-            since = date_type.today() - timedelta(days=max(1, days) - 1)
-    else:
-        since = date_type.today() - timedelta(days=max(1, days) - 1)
+            since = window
 
-    q = db.query(WorkoutSession).filter(WorkoutSession.workout_date >= since)
+    q = db.query(WorkoutSession)
+    if since is not None:
+        q = q.filter(WorkoutSession.workout_date >= since)
 
     if status:
         status_normalized = status.strip().lower()
