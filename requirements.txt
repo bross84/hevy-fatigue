@@ -9,6 +9,6 @@ requests==2.34.2
 SQLAlchemy==2.1.9
 typing_extensions==4.16.0
 urllib3==2.8.0
-uvicorn==0.54.0
+uvicorn==0.55.0
 httpx==0.29.0
 pywebpush==2.5.0
