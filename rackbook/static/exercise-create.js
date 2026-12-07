@@ -24,7 +24,7 @@ const ExerciseCreate = (() => {
     close.type='button'; close.addEventListener('click',closeDialog);
     const message=node('p'); message.setAttribute('role','status');
     head.append(title,close);
-    form.append(head,node('p','Saves the exercise in this app first, then adds a copy to Hevy. New movements start with their own history and strength reference.'));
+    form.append(head,node('p','Saves the exercise in this app now, so you can log it right away. A copy is added to Hevy in the background. New movements start with their own history and strength reference.'));
     const fields={};
     function field(key,label,values) {
       const wrap=node('label',label), input=node(values?'select':'input'); input.name=key;
@@ -59,32 +59,30 @@ const ExerciseCreate = (() => {
         results.append(button);
       }
     }
-    const submit=node('button','Save and add to Hevy'); submit.type='submit';submit.disabled=true;
-    const check=node('button','Check creation status');check.type='button';check.hidden=true;
-    const reset=node('button','Edit and try again');reset.type='button';reset.hidden=true;
+    const submit=node('button','Save exercise'); submit.type='submit';submit.disabled=true;
     dialog.append(form);document.body.append(dialog);dialog.showModal();
     dialog.addEventListener('close',cleanup,{once:true});
     dialog.addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
-    let options, saved=null, busy=false, enabled=false;
+    let options, saved=null, busy=false, enabled=true;
     const persist=()=>localStorage.setItem(KEY,JSON.stringify(saved));
     const lock=value=>{for(const input of Object.values(fields))input.disabled=value;search.disabled=value;if(value)results.replaceChildren();};
     try {
-      options=await request('/exercise-creation/options');enabled=options.enabled;
+      options=await request('/exercise-creation/options');
       field('title','Exercise name');field('exercise_type','Exercise type',options.types);
       field('equipment_category','Equipment',options.equipment);field('muscle_group','Primary muscle',options.muscles);
       const secondary=field('other_muscles','Secondary muscles (optional)',options.muscles);secondary.multiple=true;secondary.required=false;secondary.size=5;
       for(const option of secondary.options)option.selected=false;
-      form.append(message,submit,check,reset);
+      form.append(message,submit);
       try {saved=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){message.textContent='Could not read the saved creation form.';}
+      if(saved)saved.sent=false; // saving is local and safe to repeat with the same ID
       // A pending remote attempt must be recovered from either entry point.
       // An unsent form from the other action must not turn Create into Duplicate.
       if(saved?.sent)setMode(!!saved.body?.source_id);
       else if(saved?.body && (saved.duplicate??!!saved.body.source_id)!==duplicate)saved=null;
       const fill=body=>{for(const [key,input] of Object.entries(fields)){if(key==='other_muscles'){for(const o of input.options)o.selected=(body[key]||[]).includes(o.value);}else input.value=body[key]??'';}search.value=catalog.find(ex=>String(ex.id)===String(body.source_id))?.title||'';};
-      if(saved?.body){fill(saved.body);lock(saved.sent);check.hidden=!saved.sent;if(saved.sent)message.textContent='A previous creation is awaiting confirmation. Check its status before creating another exercise.';}
+      if(saved?.body){fill(saved.body);}
       else if(duplicate){title.textContent='Duplicate exercise';message.textContent='Search under Start from and choose an exercise to copy its details.';search.focus();}
-      submit.disabled=!enabled||!!saved?.sent;
-      if(!enabled)message.textContent='Creating exercises is disabled in this preview or while Hevy writes are disabled.';
+      submit.disabled=false;
       search.addEventListener('input',()=>{
         source.value='';search.setCustomValidity('Choose an exercise from the search results.');showResults();remember();
       });
@@ -101,34 +99,52 @@ const ExerciseCreate = (() => {
       function remember(){if(saved?.sent)return; saved={body:{...read(),request_id:saved?.body?.request_id||trainingUUID()},duplicate,sent:false};try{persist();}catch(e){submit.disabled=true;message.textContent='Browser storage is unavailable. Creation is blocked so a network interruption cannot lose its identity.';}}
       form.addEventListener('input',remember);form.addEventListener('change',remember);
       async function outcome(result){
-        if(result.state==='complete'){
-          localStorage.removeItem(KEY);message.textContent='Exercise created. It is now available in the picker.';
-          await onCreated?.(result);closeDialog();return;
-        }
-        check.hidden=false;lock(true);submit.disabled=true;
-        reset.hidden=result.state!=='rejected';
-        message.textContent=result.state==='rejected'?'The exercise is saved in this app, but Hevy did not accept it. Check your key, account limits and exercise details, then edit and try again.'
-          :'Creation is '+result.state+'. Check status to look for the matching exercise; nothing will be posted again.';
+        // Saved here. Whether Hevy has its copy yet shows on the picker, never here.
+        localStorage.removeItem(KEY);message.textContent='Exercise saved. It is in the picker now.';
+        await onCreated?.(result);closeDialog();
       }
       form.addEventListener('submit',async e=>{
         if(duplicate&&!source.value)search.setCustomValidity('Choose an exercise from the search results.');
         e.preventDefault();if(busy||!enabled||saved?.sent||!form.reportValidity())return;
         remember();if(!saved)return;
         saved.sent=true;try{persist();}catch(e){saved.sent=false;message.textContent='Could not save the creation identity. Nothing was sent.';return;}
-        busy=true;lock(true);submit.disabled=true;message.textContent='Creating exercise…';
+        busy=true;lock(true);submit.disabled=true;message.textContent='Saving exercise…';
         try{await outcome(await request('/exercise-creation',saved.body));}
-        catch(e){message.textContent=e.message;check.hidden=false;if([400,403,422].includes(e.status)){saved.sent=false;persist();lock(false);submit.disabled=!enabled;}}
+        catch(e){message.textContent=e.message;saved.sent=false;persist();lock(false);submit.disabled=false;}
         finally{busy=false;}
       });
-      check.addEventListener('click',async()=>{
-        if(busy||!saved)return;busy=true;check.disabled=true;
-        try{await outcome(await request('/exercise-creation/'+saved.body.request_id+'/reconcile',{}));}
-        catch(e){message.textContent=e.message;if(e.status===404){saved.sent=false;persist();lock(false);submit.disabled=!enabled;message.textContent='No attempt was recorded. You can submit again using the same creation ID.';}}
-        finally{busy=false;check.disabled=false;}
-      });
-      reset.addEventListener('click',()=>{// Same ID: the app's saved copy is updated and resent, not duplicated.
-        saved.sent=false;persist();lock(false);submit.disabled=!enabled;check.hidden=reset.hidden=true;});
     }catch(e){form.append(message);message.textContent=e.message;}
   }
-  return {open};
+  // The picker's chip for an exercise made here that Hevy does not have yet (or has not confirmed).
+  function chip(ex) {
+    if (!ex || !ex.made_here || ex.in_hevy) return null;
+    const bad = ex.backup_state === 'needs_check' || ex.backup_state === 'rejected';
+    const c = node('span', bad ? 'Hevy needs a check' : 'Not in Hevy yet');
+    c.className = 'hevy-chip' + (bad ? ' check' : '');
+    return c;
+  }
+  // A note above the picker for exercises Hevy did not confirm: only the athlete's taps move them.
+  function notice(catalog, refresh) {
+    const bad = (catalog || []).filter(ex => ex.made_here && (ex.backup_state === 'needs_check' || ex.backup_state === 'rejected'));
+    if (!bad.length) return null;
+    const box = node('div'); box.className = 'hevy-notice'; box.setAttribute('role', 'status');
+    for (const ex of bad) {
+      const row = node('div'), text = node('span', 'Hevy needs a check for ' + ex.title + '. ');
+      row.append(text);
+      const act = (label, path) => {
+        const b = node('button', label); b.type = 'button';
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          try { await request('/exercise-creation/' + encodeURIComponent(ex.local_id || ex.id) + path, {}); }
+          catch (e) { text.textContent = e.message + ' '; }
+          await refresh?.();
+        });
+        return b;
+      };
+      row.append(act('Check Hevy', '/reconcile'), act('Send again', '/send-again'));
+      box.append(row);
+    }
+    return box;
+  }
+  return {open, chip, notice};
 })();

@@ -759,10 +759,13 @@ and rollback material. Before a separately authorized release:
 
 - Back up the logger database with the normal release procedure. Startup adds
   exercise_creations without rewriting existing workout/trial records.
-- Keep the workout write/preview flags unchanged. Exercise creation respects the
-  same flags, including client-layer preview protection.
+- Keep the workout write/preview flags unchanged. Saving an exercise no longer needs
+  them (it is local); the Hevy copy of a new exercise respects the same flags,
+  including client-layer preview protection (ADR 0003, Phase 2).
 - Resolve or retain any sending/uncertain exercise-creation journals before
-  rollback. An older build cannot expose their recovery UI; never delete those
+  rollback. After Phase 2 an exercise made here is filed under its local ID in the
+  workout, set and training-max records, so rolling back to an older build also
+  needs the exercise's Hevy ID mapped back first (`local_exercises.hevy_id`). An older build cannot expose their recovery UI; never delete those
   records or blindly recreate an exercise after rollback. Reconciliation is
   read-only against Hevy and requires a full new-template match.
 - Verify training static assets revalidate, exact kg survives a display-unit
@@ -1062,3 +1065,59 @@ a separate review button. Use disposable data to test save and recovery.
 
 No migration is required. Rollback to the prior image restores the prior Finish
 display and Recent review.
+
+## Scoring sessions by content release checks (2026-12-05, #200)
+
+The first startup of this build writes app setting `session_labels_retired_start` with that
+day's local date and marks pending sessions on or after it verified. Nothing else in either
+database changes, and no logging data is touched. Days before that date keep their label-based
+numbers. After an authorized update, open Workouts. Check that the Verification Queue is gone,
+that the four filters work and that the next lifting session shows its not-scored count. Then
+give a run a session RPE under Edit and confirm the dashboard load rises the next day.
+
+Rollback to the prior image ignores the setting and scores every day by labels again. Sessions
+imported meanwhile keep their inferred label, are verified, and have no `@N` session RPE. Keep
+the setting on rollback: re-releasing then resumes from the original date. Deleting it would move
+the start to the re-release day.
+
+## One workout list release checks (2026-12-05, #198)
+
+Startup adds the nullable `workout_sessions.description` column. No logging table changes. After an
+authorized update, run one full sync so older workouts get their descriptions and exercise notes.
+Then open Workouts and check Show Details on a workout saved in the app (warm-ups, planned vs did, Edit
+soreness) and on one logged only in Hevy. Check that an old `/training/recent` bookmark opens Workouts
+and that Log's "See it in Workouts" link works after a save. Rollback to the prior image restores the
+Recent page. The extra column is ignored, and soreness saved from either screen is the same record.
+
+## Local-first workouts release checks (2026-12-05, pending; #145 Phase 1)
+
+Prepared and tested locally only. No cutover, service retirement or source-project edit is part of this.
+
+1. Before deploying, back up both databases and the key file: the host database (`DB_PATH`), the
+   logging database (`RACKBOOK_DB_PATH`) and the host key file. Keep the old image and these backups
+   untouched; they are the rollback material. The first start migrates `workout_saves` in place (new
+   columns, record keys, backup states). It is repeatable and keeps every existing row.
+2. Start with `HEVY_WRITES_ENABLED=0`. Saves complete and show "Hevy backup is off"; nothing is sent.
+3. Turn on `HEVY_WRITES_ENABLED=1` only at Brian's cutover. Save one real workout and check that it
+   shows "backed up to Hevy", appears **once** in Hevy and **once** on the dashboard (not twice).
+4. Check `python -m rackbook.hevy_backup --report` shows no `needs_check` or `rejected` rows you did
+   not expect.
+5. Rollback: run `python -m rackbook.hevy_backup --report` first and note anything not yet backed up
+   (those workouts exist only in the new databases). Then restore the pre-cutover backups of both
+   databases and the key file and start the previous image. Workouts saved after the cutover are in
+   the backup copy of the new database if you need them.
+6. Real-phone checks stay separate from automation: save with the phone offline then online, a
+   Needs-check workout (Check Hevy / Send again), delete and restore a workout, and the Archived
+   section on the Workouts tab.
+
+## Hevy backup switch (2026-12-06, local; #145 Phase 3)
+
+- Startup adds nothing to either database: the switch is a row in the logging `app_settings` that appears when it is
+  first changed. A missing row means On, so an upgrade behaves as before.
+- To stop all Hevy traffic during a release or an outage, use Settings → Hevy backup → Paused (or Off). Saves keep
+  working; the queue is kept and resumes on On. Paused and Off also stop the dashboard's Hevy import and make Force Full
+  Sync a no-op, so nothing is wiped.
+- Rollback: an older build ignores the row and the new routes. Recent and history then ask Hevy again. Workouts and new
+  exercises still waiting in the queue stay in the logging database; do not delete them.
+- After release, check on a real phone that Recent and history load with the Hevy key removed or the switch Paused, and
+  that Paused → On sends the waiting items once.

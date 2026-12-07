@@ -61,10 +61,19 @@ def start_date(db, models):
         return None
 
 
-def _eligible(session, start):
-    return (start is not None and session.srpe is not None and session.workout_date is not None
-            and session.workout_date >= start
-            and (session.modality or '') not in SRPE_LOAD_MODALITIES)
+def _eligible(session, start, db=None, models=None):
+    if not (start is not None and session.srpe is not None and session.workout_date is not None
+            and session.workout_date >= start):
+        return False
+    if db is not None:
+        # Once labels are retired (#200) the session's own sets decide, not its label: only a
+        # session with lifting sets is set-scored, so only it is nudged or counts as "usual".
+        import session_scoring
+        if session_scoring.applies(session.workout_date, session_scoring.start_date(db, models)):
+            rows = db.query(models.WorkoutLog).filter(models.WorkoutLog.workout_id == session.hevy_workout_id).all()
+            cond = session_scoring.conditioning_titles(db, models, {r.exercise_title for r in rows})
+            return any(session_scoring.is_lifting(r, cond) for r in rows)
+    return (session.modality or '') not in SRPE_LOAD_MODALITIES
 
 
 def _rpes(db, models, workout_id):
@@ -74,7 +83,7 @@ def _rpes(db, models, workout_id):
 def session_adjustment(db, models, session):
     """The feel-check result for one monitoring session, with what the note needs, or None."""
     start = start_date(db, models)
-    if not _eligible(session, start):
+    if not _eligible(session, start, db, models):
         return None
     rpes = _rpes(db, models, session.hevy_workout_id)
     today_gap = gap(session.srpe, rpes)
@@ -90,7 +99,7 @@ def session_adjustment(db, models, session):
                .all())
     history = []
     for other in earlier:
-        if not _eligible(other, start):
+        if not _eligible(other, start, db, models):
             continue
         if other.workout_date == session.workout_date and (
                 other.start_time is None or session.start_time is None or other.start_time >= session.start_time):

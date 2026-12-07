@@ -203,7 +203,9 @@ class TestExerciseStateEndpoint(RefsCase):
         self.hevy_cls = patcher.start()
         self.addCleanup(patcher.stop)
         self.hevy = self.hevy_cls.return_value
-        self.hevy.exercise_history.return_value = [
+        from rackbook.tests import local_history
+        self.host = local_history.register(self)
+        self.host.history = [
             _entry("w1", "2026-09-30T17:00:00+00:00", "warmup", 49.9, 5, None, "BS-Bridge1.3.1"),
             _entry("w1", "2026-09-30T17:00:00+00:00", "normal", 120.2, 5, 6, "BS-Bridge1.3.1"),
             _entry("w1", "2026-09-30T17:00:00+00:00", "normal", 132.45, 5, 8, "BS-Bridge1.3.1"),
@@ -216,21 +218,40 @@ class TestExerciseStateEndpoint(RefsCase):
         self.assertTrue(body["found"])
         self.assertEqual(("BS-Bridge1.3.1", 292.0, 5, 8.0), (body["workout_title"], body["set_weight_lb"], body["set_reps"], body["set_rpe"]))
         self.assertEqual(round(292 / 0.826, 1), body["e1rm_lb"])
-        self.hevy.exercise_history.assert_called_once_with("tpl-squat")
+        self.assertEqual([["tpl-squat"]], self.host.asked)
+        self.hevy.exercise_history.assert_not_called()  # no Hevy call (ADR 0003, Phase 3)
 
     def test_no_history_is_found_false_not_an_error(self):
-        self.hevy.exercise_history.return_value = []
+        self.host.history = []
         r = self.client.get("/hevy/exercise-state/tpl-new")
         self.assertEqual(200, r.status_code)
         self.assertEqual((False, None), (r.json()["found"], r.json()["e1rm_lb"]))
 
-    def test_no_api_key_is_a_400(self):
+    def test_no_api_key_needs_nothing_from_hevy(self):
         self.hevy_cls.side_effect = ValueError("No Hevy API key configured.")
-        self.assertEqual(400, self.client.get("/hevy/exercise-state/x").status_code)
+        self.host.history = []
+        r = self.client.get("/hevy/exercise-state/x")
+        self.assertEqual(200, r.status_code, r.text)
+        self.assertFalse(r.json()["found"])
+        self.assertIsNone(r.json()["history_note"])
+        self.hevy_cls.assert_not_called()
 
-    def test_hevy_failure_is_a_502(self):
-        self.hevy.exercise_history.side_effect = httpx.ConnectError("down")
-        self.assertEqual(502, self.client.get("/hevy/exercise-state/x").status_code)
+    def test_a_dashboard_read_failure_shows_this_apps_sets_alone(self):
+        self.host.exercise_history = mock.Mock(side_effect=RuntimeError("db"))
+        r = self.client.get("/hevy/exercise-state/x")
+        self.assertEqual(200, r.status_code, r.text)
+        self.assertFalse(r.json()["found"])
+
+    def test_a_saved_workout_shows_with_no_hevy_history(self):
+        from rackbook import set_log
+        entry = {"title": "Local", "start_time": "2026-10-01T17:00:00+00:00", "exercises": [
+            {"exercise_template_id": "tpl-x", "title": "X", "sets": [{"type": "normal", "weight_kg": 100.0, "reps": 5, "rpe": 8.0}]}]}
+        set_log.record(set_log.rows_from_entry(entry, "uuid-1"))
+        self.host.history = []
+        r = self.client.get("/hevy/exercise-state/tpl-x")
+        self.assertEqual(200, r.status_code, r.text)
+        self.assertTrue(r.json()["found"])
+        self.assertEqual(8.0, r.json()["set_rpe"])
 
 
 if __name__ == "__main__":

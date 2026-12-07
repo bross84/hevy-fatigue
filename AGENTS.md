@@ -35,11 +35,14 @@ entirely mocked disposable preview. Never deploy intermediate logging builds.
 Use 127.0.0.1:8135 for the local Docker dev server. Replace the active local
 preview on that port and shut down superseded previews.
 
-Every combined UI save supplies a persisted UUID and frozen payload. Commit
-sending before remote I/O, remote ID before local effects, and all required local
-records plus journal completion atomically. Never automatically repost sending
-or uncertain attempts. Reconciliation is read-only and requires a full match.
-Trial and monitoring refresh run after required local commit and are nonblocking.
+Every combined UI save supplies a persisted UUID and frozen payload. The server
+copy comes first: all required local records plus journal completion commit
+atomically under the save's record key before any Hevy I/O (ADR 0003). Hevy is a
+backup. Commit sending before each Hevy create, store the Hevy ID only as a link,
+and never automatically repost a create that is sending or needs a check. The
+Hevy lookup is read-only and requires a full match. Hevy updates are full PUT
+replacements and may retry. Trial and monitoring refresh run after the required
+local commit and are nonblocking.
 
 Keep existing container identity, port 8125, network and CasaOS configuration.
 Prepare/test locally; no incidental production cutover, service retirement or

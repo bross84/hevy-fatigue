@@ -50,20 +50,30 @@ class SorenessCase(unittest.TestCase):
         with closing(get_db()) as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM session_soreness").fetchone()[0], 0)
 
-    def test_local_failure_returns_warning_without_inviting_retry(self):
+    def test_local_failure_saves_nothing_and_the_same_save_is_safe_to_retry(self):
+        # Soreness is one of the required local records (ADR 0003): if it cannot be written, nothing is saved.
+        self.entry["client_workout_id"] = "33333333-3333-4333-8333-333333333333"
         with patch("rackbook.hevy_client.HevyClient") as remote, patch("rackbook.main.soreness.record", side_effect=RuntimeError("disk")), self.assertLogs("rackbook.workout_saves", level="ERROR"):
-            remote.return_value.create_workout.return_value={"id":"mock-workout"}
             response = self.client.post("/hevy/workouts", json=self.entry)
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Do not save", response.json()["plan_warning"])
-
-    def test_failed_hevy_save_does_not_record_soreness(self):
-        from fastapi import HTTPException
-        with patch("rackbook.hevy_client.HevyClient") as remote:
-            remote.return_value.create_workout.side_effect=RuntimeError("mock failure")
-            self.assertEqual(self.client.post("/hevy/workouts", json=self.entry).status_code, 502)
+            remote.return_value.create_workout.assert_not_called()
+        self.assertEqual(response.status_code, 500)
         with closing(get_db()) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM logged_sets").fetchone()[0], 0)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM session_soreness").fetchone()[0], 0)
+        self.assertEqual(self.client.post("/hevy/workouts", json=self.entry).status_code, 200)
+        with closing(get_db()) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM session_soreness").fetchone()[0], 1)
+
+    def test_soreness_is_kept_even_when_hevy_fails(self):
+        # Local first: Hevy is only the backup, so a Hevy failure no longer stops the ratings being recorded.
+        with patch.dict(os.environ, {"HEVY_WRITES_ENABLED": "1"}), patch("rackbook.hevy_client.HevyClient") as remote:  # mocked client only
+            remote.return_value.create_workout.side_effect=RuntimeError("mock failure")
+            self.assertEqual(self.client.post("/hevy/workouts", json=self.entry).status_code, 200)
+            from datetime import datetime, timezone
+            from rackbook import hevy_backup
+            hevy_backup.run_once(lambda: remote.return_value, now=datetime.now(timezone.utc))
+        with closing(get_db()) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM session_soreness").fetchone()[0], 1)
 
     def test_all_levels_and_strict_validation(self):
         for value in (0, 1, 2, 3):
@@ -96,13 +106,11 @@ class SorenessCase(unittest.TestCase):
 
     def test_add_forgotten_rating_to_unrated_saved_workout(self):
         self.entry["soreness"] = None
-        with patch("rackbook.hevy_client.HevyClient") as remote:
-            remote.return_value.create_workout.return_value={"id":"mock-workout"}
-            self.client.post("/hevy/workouts", json=self.entry)
+        key = self.client.post("/hevy/workouts", json=self.entry).json()["record_key"]
         with closing(get_db()) as conn:
             before = [dict(row) for row in conn.execute("SELECT * FROM logged_sets")]
         with patch("rackbook.main._call_hevy") as hevy:
-            response = self.client.patch("/workout-soreness/mock-workout", json={"deadlift": {"level": 0}})
+            response = self.client.patch(f"/workout-soreness/{key}", json={"deadlift": {"level": 0}})
         hevy.assert_not_called()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["deadlift"]["level"], 0)
@@ -125,12 +133,11 @@ class SorenessCase(unittest.TestCase):
 
     def test_recent_exposes_editor_only_for_locally_recorded_workouts(self):
         main.soreness.record("mock-workout", self.entry["start_time"], self.entry["soreness"])
-        history = {"page": 1, "page_count": 1, "workouts": [
-            {"id": "mock-workout", "title": "Local", "exercises": []},
-            {"id": "older-hevy-only", "title": "Older", "exercises": []},
-        ]}
-        with patch("rackbook.main._call_hevy", return_value=history):
-            response = self.client.get("/hevy/workouts")
+        from rackbook.tests import local_history
+        host = local_history.register(self)
+        host.items = [{"id": "mock-workout", "title": "Local", "start_time": "2026-10-02T10:00:00Z", "exercises": []},
+                      {"id": "older-hevy-only", "title": "Older", "start_time": "2026-09-01T10:00:00Z", "exercises": []}]
+        response = self.client.get("/hevy/workouts")
         self.assertEqual(response.status_code, 200)
         self.assertEqual([w["soreness_editable"] for w in response.json()["workouts"]], [True, False])
 

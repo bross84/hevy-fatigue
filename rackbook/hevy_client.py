@@ -115,6 +115,11 @@ class HevyClient:
                 page += 1
 
         with get_db() as conn:
+            # An exercise made here is filed under its local ID, so its Hevy copy must not show up a second
+            # time in the picker. It stays linked in the local catalog (mirror_hevy never renames it).
+            made_here = {r[0] for r in conn.execute(
+                "SELECT l.hevy_id FROM exercise_creations c JOIN local_exercises l ON l.id = c.id "
+                "WHERE c.local_keyed=1 AND l.hevy_id IS NOT NULL")}
             conn.executemany(
                 """
                 INSERT INTO hevy_exercise_cache (id, title, primary_muscle)
@@ -126,7 +131,7 @@ class HevyClient:
                 """,
                 [
                     (e["id"], e["title"], e.get("primary_muscle_group"))
-                    for e in exercises
+                    for e in exercises if str(e["id"]) not in made_here
                 ],
             )
             # Keep the app's own full copy of the catalog (local IDs, Hevy ID as a link).
@@ -189,3 +194,19 @@ class HevyClient:
         if isinstance(created, list):
             created = created[0] if created else {}
         return created or {}
+
+    def update_workout(self, workout_id: str, body: dict) -> dict:
+        """Replace one workout in Hevy (PUT replaces the whole workout, so a retry is safe).
+        Same write gate as create_workout."""
+        from urllib.parse import quote
+        if os.environ.get('HEVY_WRITES_ENABLED', '0') != '1' or os.environ.get('RACKBOOK_READ_ONLY_PREVIEW') == '1':
+            raise WorkoutNotSent('Hevy writes are disabled. Enable HEVY_WRITES_ENABLED only at controlled cutover.')
+        if not self.api_key:
+            raise WorkoutNotSent('Configure the Hevy credential in Settings before saving.')
+        with httpx.Client(timeout=30) as client:
+            resp = client.put(f"{_BASE_URL}/workouts/{quote(workout_id, safe='')}", headers=self._headers(), json=body)
+            resp.raise_for_status()
+            updated = resp.json().get("workout")
+        if isinstance(updated, list):
+            updated = updated[0] if updated else {}
+        return updated or {}

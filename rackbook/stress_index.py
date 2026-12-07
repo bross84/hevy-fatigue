@@ -145,7 +145,8 @@ def merge_history(entries: list[dict], local_rows: list[dict]) -> list[dict]:
     This also preserves low RPEs, exact weights, and local-only saves whose Hevy
     history hasn't propagated yet. This overlay is only used for stress.
     """
-    local = [dict(s, workout_id=s.get("hevy_workout_id"),
+    # A backed-up app save replaces its Hevy copy by the Hevy link; one not backed up yet stays under its record key.
+    local = [dict(s, workout_id=s.get("hevy_link") or s.get("hevy_workout_id"),
                   workout_start_time=s.get("workout_start")) for s in local_rows]
     ids = {s["workout_id"] for s in local if s.get("workout_id")}
     times = {parse_time(s.get("workout_start_time")) for s in local if not s.get("workout_id")}

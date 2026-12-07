@@ -1524,50 +1524,39 @@ tbody tr:hover td { background: var(--row-hover); }
   line-height: 1.35;
 }
 
-.session-log-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-end;
+.session-log-scoring {
+  margin-top: 8px;
 }
 
-.session-badge {
+.session-backup-chip {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: middle;
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--muted);
+}
+.session-backup-chip.check {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
+}
+.session-detail-delete { margin-top: 12px; }
+.archived-workouts { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 12px; }
+.archived-workouts .archived-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+.session-scoring-chip {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 11px;
   font-weight: 600;
-  line-height: 1;
-}
-
-.session-badge-strength {
-  background: color-mix(in srgb, var(--success) 16%, transparent);
-  color: var(--success);
-}
-.session-badge-hypertrophy {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
-}
-
-.session-badge-conditioning {
-  background: color-mix(in srgb, var(--warn) 18%, transparent);
+  line-height: 1.2;
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
   color: var(--warn);
-}
-
-.session-badge-cardio {
-  background: color-mix(in srgb, var(--posterior) 18%, transparent);
-  color: var(--posterior);
-}
-
-.session-badge-pending {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  color: var(--danger);
-}
-
-.session-badge-verified {
-  background: color-mix(in srgb, var(--success) 14%, transparent);
-  color: var(--success);
 }
 
 .session-log-meta {
@@ -1714,6 +1703,23 @@ tbody tr:hover td { background: var(--row-hover); }
   font-size: 12px;
 }
 
+/* Show Details, merged from the old Recent page (#198). */
+.session-detail-description { margin-top: 10px; font-size: 13px; line-height: 1.5; white-space: pre-line; }
+.session-exercise-notes { font-size: 12px; color: var(--muted); margin: 2px 0 6px; white-space: pre-line; }
+.session-set-list { display: grid; gap: 8px; }
+.session-set-list .session-detail-exercise-title { margin-bottom: 6px; }
+.session-set-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.session-set-chip { background: var(--chip); border-radius: 6px; padding: 3px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.session-set-chip.warmup { background: transparent; border: 1px dashed var(--border-mid); color: var(--muted); }
+.session-set-chip .unrated { color: var(--muted); }
+.session-soreness { margin-top: 12px; }
+.session-soreness fieldset { border: 0; padding: 0; margin: 10px 0; }
+.session-soreness legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.session-soreness-levels { display: flex; flex-wrap: wrap; gap: 6px; }
+.session-soreness-levels button { flex: 1; min-height: 44px; }
+.session-soreness-levels button[aria-pressed="true"] { background: var(--accent-sub); outline: 2px solid var(--accent); }
+.session-soreness .pain-label { display: flex; gap: 8px; align-items: center; min-height: 44px; font-size: 13px; }
+
 @media (max-width: 760px) {
   .verify-fields {
     grid-template-columns: 1fr;
@@ -1737,10 +1743,6 @@ tbody tr:hover td { background: var(--row-hover); }
 
   .session-detail-grid {
     grid-template-columns: 1fr;
-  }
-
-  .session-log-badges {
-    justify-content: flex-start;
   }
 }
 
@@ -2866,7 +2868,6 @@ body.ai-open main {
     <span class="host-nav-group">Training</span>
     <a href="/training/log">Log Workout</a>
     <a href="/training/microcycles">Microcycles</a>
-    <a href="/training/recent">Recent</a>
     <a href="/training/progress">Progress</a>
     <a href="/training/stress">Stress</a>
     <a href="/training/rpe-charts">RPE Charts</a>
@@ -3025,13 +3026,9 @@ body.ai-open main {
 <!-- ══════════════ WORKOUTS TAB ══════════════ -->
 <section id="tab-workouts" class="tab-content">
   <div class="card">
-    <div class="card-title">Session Verification Queue</div>
-    <div id="session-verify-wrap"><div class="loading-wrap"><span class="spinner"></span></div></div>
-  </div>
-
-  <div class="card">
     <div class="card-title">Session Log</div>
     <div id="session-log-wrap"><div class="loading-wrap"><span class="spinner"></span></div></div>
+    <div id="archived-workouts-wrap"></div>
   </div>
 </section>
 
@@ -3266,6 +3263,15 @@ body.ai-open main {
       machine except to make requests to the official Hevy API.<br><br>
       Find your key at <strong>hevy.com → Settings → Developer</strong>.
     </div>
+  </div>
+
+  <div class="card settings-card settings-card-backup">
+    <div class="trial-card-head"><div class="card-title">Hevy backup</div><span id="hevyBackupState" class="trial-state">Loading…</span></div>
+    <p class="settings-diag-body" id="hevyBackupDescription">Workouts and new exercises save here first. This controls the copy sent to Hevy and what is read back.</p>
+    <div id="hevyBackupModes" role="group" aria-label="Hevy backup" aria-describedby="hevyBackupDescription hevyBackupStatus" style="display:flex;gap:8px;margin:10px 0;"></div>
+    <p class="trial-status" id="hevyBackupStatus" role="status">Loading Hevy backup…</p>
+    <div id="hevyBackupCounts" style="display:flex;gap:8px;margin-top:10px;"></div>
+    <div class="settings-note">Saved here either way. Nothing in the queue is lost when you pause or turn off.</div>
   </div>
 
   <div class="card settings-card settings-card-sync">
@@ -4432,7 +4438,7 @@ function _buildAIContextPreviewFromSnapshot(snapshot) {
   } else {
     recentSessions.forEach(session => {
       lines.push(
-        `Session: ${_aiFmtText(session.workout_date)} | ${_aiFmtText(session.workout_title)} | modality=${_aiFmtText(session.modality)} | status=${_aiFmtText(session.verification_status)} | sRPE=${_aiFmtNum(session.srpe)}`
+        `Session: ${_aiFmtText(session.workout_date)} | ${_aiFmtText(session.workout_title)} | sRPE=${_aiFmtNum(session.srpe)}`
       );
     });
   }
@@ -5200,7 +5206,7 @@ async function autoSync({ force = false, first = false } = {}) {
   try {
     const r = await fetch('/api/sync', { method: 'POST' });
     const d = await r.json().catch(() => ({}));
-    if (d.status === 'already_running') { _showSyncNote(); return; }
+    if (d.status === 'already_running' || d.status === 'paused' || d.status === 'off') { _showSyncNote(); return; }
     if (!r.ok || d.error) { _showSyncNote('fail'); return; }
     _markSynced(d.synced_at);
     // Redraw only when something came in, or on the first sync after opening the page.
@@ -5233,6 +5239,8 @@ async function runSync({ silent = false } = {}) {
     if (!silent) {
       if (d.status === 'already_running') {
         statusEl.innerHTML = '<div class="alert alert-info">Sync already in progress…</div>';
+      } else if (d.status === 'paused' || d.status === 'off') {
+        statusEl.innerHTML = `<div class="alert alert-info">Hevy backup is ${d.status}, so nothing was imported. Switch it On in Hevy backup above.</div>`;
       } else if (d.status === 'cooldown') {
         const mins = Math.ceil(d.retry_after_seconds / 60);
         statusEl.innerHTML = `<div class="alert alert-info">Already synced recently — try again in ${mins} min.</div>`;
@@ -5282,6 +5290,8 @@ async function runFullSync() {
 
     if (d.status === 'already_running') {
       statusEl.innerHTML = '<div class="alert alert-info">Sync already in progress…</div>';
+    } else if (d.status === 'paused' || d.status === 'off') {
+      statusEl.innerHTML = `<div class="alert alert-info">Hevy backup is ${d.status}, so nothing was reimported and nothing was deleted.</div>`;
     } else if (r.ok) {
       const syncedLabel = d.synced_at
         ? new Date(d.synced_at).toLocaleString()
@@ -5791,40 +5801,34 @@ function _mvtInitHandlers() {
 // ═══ Workouts tab ═════════════════════════════════════
 async function loadWorkouts() {
   workoutsLoaded = true;
-  loadSessionVerificationQueue();
   loadSessionLog();
 }
 
-function _sessionBadgeClass(modalityOrStatus) {
-  const key = String(modalityOrStatus || '').toLowerCase();
-  if (['strength', 'hypertrophy', 'conditioning', 'cardio', 'pending', 'verified'].includes(key)) {
-    return `session-badge session-badge-${key}`;
-  }
-  return 'session-badge';
-}
-
-function _fmtVerifDate(isoDate) {
-  if (!isoDate) return '';
-  try {
-    return new Date(isoDate + 'T00:00:00').toLocaleDateString('en-US', {
-      weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
-    });
-  } catch {
-    return isoDate;
-  }
-}
-
-function _fmtVerifModality(modality, srpe) {
-  const label = { strength: 'ST', hypertrophy: 'HYP', conditioning: 'CON', cardio: 'CAR' }[String(modality).toLowerCase()] || modality;
-  return srpe != null ? `${label} · sRPE ${srpe}` : label;
-}
-
+// Session Log filters (#200): by what a session contains, never by a session-type label.
 function _sessionFilterMatches(session) {
-  if (sessionLogFilter === 'all') return true;
-  if (sessionLogFilter === 'pending' || sessionLogFilter === 'verified') {
-    return session.verification_status === sessionLogFilter;
+  const lifting = Number(session.lifting_sets || 0) > 0;
+  if (sessionLogFilter === 'lifting') return lifting;
+  if (sessionLogFilter === 'cardio') return !lifting;
+  if (sessionLogFilter === 'no-srpe') return !lifting && session.srpe == null;
+  return true;
+}
+
+// The counted/not-scored chip under a session, or '' for days scored before the change.
+function _sessionBackupChip(session) {
+  if (session.source === 'hevy_deleted') return '<span class="session-backup-chip">Not in Hevy</span>';
+  if (session.backup_state === 'queued' || session.backup_state === 'sending') return '<span class="session-backup-chip">Backing up to Hevy</span>';
+  if (session.backup_state === 'needs_check' || session.backup_state === 'rejected') return '<span class="session-backup-chip check">Hevy backup needs a check</span>';
+  return '';
+}
+
+function _sessionScoringChip(session) {
+  if (session.scored_by === 'sets' && Number(session.unscored_sets || 0) > 0) {
+    return `<span class="session-scoring-chip">${Number(session.unscored_sets)} of ${Number(session.lifting_sets)} sets not scored: no RPE</span>`;
   }
-  return session.modality === sessionLogFilter;
+  if (session.scored_by === 'not_counted') {
+    return `<span class="session-scoring-chip">Not counted yet: add a session RPE under Edit</span>`;
+  }
+  return '';
 }
 
 function _sessionFatigueAnnotation(session) {
@@ -5841,17 +5845,13 @@ function _sessionFatigueAnnotation(session) {
 }
 
 function _sessionStatusNote(session) {
-  if (session.verification_status === 'pending') {
+  if (session.scored_by === 'srpe_minutes') return 'Counted as session RPE × minutes.';
+  if (session.scored_by === 'before_change' && session.verification_status === 'pending') {
     return session.needs_manual_duration
-      ? 'Pending verification - manual duration still required.'
-      : 'Pending verification - review modality and confirm session inputs.';
+      ? 'Not counted: add its minutes under Edit.'
+      : 'Not counted: save its minutes and session RPE under Edit.';
   }
-  if (session.modality === 'conditioning' || session.modality === 'cardio') {
-    return session.srpe == null
-      ? 'Verified without sRPE details available.'
-      : `Verified with sRPE ${_fmt1(session.srpe)}.`;
-  }
-  return 'Verified and ready for detail review.';
+  return '';
 }
 
 function setSessionLogFilter(filterKey) {
@@ -5884,7 +5884,6 @@ function toggleSessionLogEdit(btn) {
   editWrap.style.display = opening ? 'block' : 'none';
   btn.textContent = opening ? 'Cancel Edit' : 'Edit';
   if (detailBtn) detailBtn.disabled = opening;
-  if (opening) _toggleSessionSrpe(editWrap);
 }
 
 function _resetSessionLogEdit(card) {
@@ -5909,11 +5908,9 @@ async function saveSessionLogEdit(btn) {
   if (!card) return;
 
   const sessionId = card.getAttribute('data-session-id');
-  const modality = card.querySelector('.sv-modality')?.value;
   const durationRaw = card.querySelector('.sv-duration')?.value;
   const srpeRaw = card.querySelector('.sv-srpe')?.value;
   const statusEl = card.querySelector('.session-edit-status');
-  const isConditioningOrCardio = modality === 'conditioning' || modality === 'cardio';
 
   const durationNum = durationRaw === '' ? NaN : Number(durationRaw);
   if (!Number.isFinite(durationNum) || durationNum < 1 || durationNum > 480) {
@@ -5922,17 +5919,18 @@ async function saveSessionLogEdit(btn) {
     return;
   }
 
+  // #200: no session-type label. Saving a pending session confirms it, so an older day still
+  // waiting on its inputs gets counted once they are in.
   const payload = {
-    modality,
     duration_minutes: Math.round(durationNum),
-    verify: false,
+    verify: card.getAttribute('data-pending') === '1',
   };
 
-  if (isConditioningOrCardio) {
-    const srpeNum = srpeRaw === '' ? NaN : Number(srpeRaw);
+  if (srpeRaw !== '' && srpeRaw != null) {
+    const srpeNum = Number(srpeRaw);
     if (!Number.isFinite(srpeNum) || srpeNum < 0 || srpeNum > 10) {
       statusEl.style.color = 'var(--danger)';
-      statusEl.textContent = 'sRPE is required for conditioning/cardio (0-10).';
+      statusEl.textContent = 'Session RPE must be between 0 and 10.';
       return;
     }
     payload.srpe = srpeNum;
@@ -5952,7 +5950,6 @@ async function saveSessionLogEdit(btn) {
     if (!r.ok) throw new Error(d.detail || 'Save failed.');
 
     await loadSessionLog();
-    await loadSessionVerificationQueue();
   } catch (e) {
     statusEl.style.color = 'var(--danger)';
     statusEl.textContent = e.message || 'Save failed.';
@@ -5983,6 +5980,7 @@ function _sessionDetailExerciseList(exercises) {
           <span>${escHtml(String(ex.total_reps || 0))} reps</span>
         </div>
       </div>
+      ${ex.notes ? `<div class="session-exercise-notes">${escHtml(ex.notes)}</div>` : ''}
       <div class="session-detail-exercise-meta">
         <span>Volume ${escHtml(Number(ex.total_volume || 0).toLocaleString())} lbs</span>
         <span>Top ${escHtml(_fmt1(ex.top_weight || 0))} lbs</span>
@@ -5992,42 +5990,132 @@ function _sessionDetailExerciseList(exercises) {
   `).join('')}</div>`;
 }
 
-function _sessionSetTable(setRows) {
-  if (!Array.isArray(setRows) || !setRows.length) {
-    return '<div class="session-detail-note">No set rows were imported for this session.</div>';
+// Sets in the order they were done (#198). A workout saved in this app shows its own record: warm-ups,
+// planned and exact RPE. One logged only in Hevy shows the imported working sets.
+function _lb(v) { return String(Math.round(Number(v) * 10) / 10); }
+
+function _sessionSetChip(text, rpeText, warmup) {
+  return `<span class="session-set-chip${warmup ? ' warmup' : ''}">${escHtml(text)}${rpeText}</span>`;
+}
+
+function _sessionSetList(detail) {
+  const notesById = {};
+  (detail.exercises || []).forEach(ex => { if (ex.exercise_id && ex.notes) notesById[ex.exercise_id] = ex.notes; });
+  const record = detail.record && detail.record.recorded ? detail.record : null;
+  const groups = record
+    ? record.exercises.map(ex => ({
+        title: ex.title,
+        notes: notesById[ex.exercise_template_id] || '',
+        chips: ex.sets.map(st => {
+          const warmup = st.set_type === 'warmup';
+          const load = st.weight_kg == null ? 'BW' : _lb(st.weight_kg * 2.20462);
+          const base = `${warmup ? 'W ' : ''}${load} × ${st.reps ?? '-'}`;
+          if (warmup) return _sessionSetChip(base, '', true);
+          const did = st.rpe == null || st.rpe <= 0 ? '<span class="unrated">no RPE</span>' : `did ${escHtml(String(st.rpe))}`;
+          const planned = st.target_rpe == null ? '' : `planned ${escHtml(String(st.target_rpe))} · `;
+          return _sessionSetChip(base, ` · ${planned}${did}`, false);
+        }),
+      }))
+    : (detail.exercises || []).map(ex => ({
+        title: ex.exercise_title,
+        notes: ex.notes || '',
+        chips: (detail.sets || []).filter(st => st.exercise_title === ex.exercise_title).map(st => {
+          const base = `${st.weight_lbs == null ? 'BW' : _lb(st.weight_lbs)} × ${st.reps ?? '-'}`;
+          const rpe = st.rpe != null && st.rpe > 0 ? st.rpe : (st.rir != null ? 10 - st.rir : null);
+          return _sessionSetChip(base, rpe == null ? ' · <span class="unrated">no RPE</span>' : ` @${escHtml(String(rpe))}`, false);
+        }),
+      }));
+  if (!groups.length) return '<div class="session-detail-note">No set rows were imported for this session.</div>';
+  return `<div class="session-set-list">${groups.map((g, i) => `
+    <div class="session-detail-exercise">
+      <div class="session-detail-exercise-title">${i + 1}. ${escHtml(g.title || 'Unknown exercise')}</div>
+      ${g.notes ? `<div class="session-exercise-notes">${escHtml(g.notes)}</div>` : ''}
+      <div class="session-set-chips">${g.chips.join('')}</div>
+    </div>`).join('')}</div>`;
+}
+
+// Pre-workout soreness for workouts saved in this app; kept in the training app's own record.
+function _sessionSorenessButton(detail) {
+  if (!detail.record || !detail.record.soreness_editable) return '';
+  return `<div class="session-soreness"><button type="button" class="btn btn-secondary session-soreness-btn" style="width:auto;" onclick="openSessionSoreness(this)">Edit soreness</button><div class="session-soreness-editor" hidden></div></div>`;
+}
+
+async function _sorenessRequest(id, options) {
+  const res = await fetch(trainingUrl('/workout-soreness/') + encodeURIComponent(id), options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Couldn't save soreness.");
+  return data;
+}
+
+async function openSessionSoreness(btn) {
+  const id = btn.closest('.session-log-item')?.getAttribute('data-session-id');
+  const box = btn.parentElement.querySelector('.session-soreness-editor');
+  if (!id || !box) return;
+  btn.disabled = true; box.hidden = false;
+  box.innerHTML = '<div class="session-detail-note">Loading check-ins…</div>';
+  try {
+    const ratings = await _sorenessRequest(id);
+    const changes = {};
+    const draw = (message = '') => {
+      box.innerHTML = `<div class="session-detail-note">Soreness before this workout. These check-ins are saved with your logged workouts.</div>
+        ${[['squat', 'Squat'], ['bench_press', 'Press'], ['deadlift', 'Hinge']].map(([key, title]) => {
+          const rating = ratings[key] || (ratings[key] = {level: null, pain: false});
+          return `<fieldset data-key="${key}"><legend>${title}</legend><div class="session-soreness-levels">
+            ${['None', 'Mild', 'Moderate', 'Severe'].map((label, level) => `<button type="button" class="btn btn-secondary" data-level="${level}" aria-pressed="${rating.level === level}" aria-label="${title} soreness: ${label}">${label}</button>`).join('')}
+            </div><label class="pain-label"><input type="checkbox" ${rating.pain ? 'checked' : ''}> Pain or injury</label></fieldset>`;
+        }).join('')}
+        <div class="session-edit-status" role="status" style="font-size:12px;color:var(--danger);">${escHtml(message)}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary session-soreness-save" style="width:auto;">Save soreness</button>
+          <button type="button" class="btn session-soreness-cancel" style="width:auto;">Cancel</button>
+        </div>`;
+      box.querySelectorAll('fieldset').forEach(group => {
+        const key = group.getAttribute('data-key');
+        group.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => {
+          const level = Number(b.getAttribute('data-level'));
+          ratings[key].level = ratings[key].level === level ? null : level;
+          changes[key] = ratings[key]; draw();
+        }));
+        group.querySelector('input').addEventListener('change', e => { ratings[key].pain = e.target.checked; changes[key] = ratings[key]; });
+      });
+      box.querySelector('.session-soreness-cancel').addEventListener('click', () => { box.hidden = true; box.innerHTML = ''; btn.disabled = false; });
+      box.querySelector('.session-soreness-save').addEventListener('click', async () => {
+        box.querySelectorAll('button, input').forEach(el => { el.disabled = true; });
+        try {
+          await _sorenessRequest(id, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(changes)});
+          box.innerHTML = '<div class="session-detail-note">Soreness saved.</div>'; btn.disabled = false;
+        } catch (err) { draw(err.message); }
+      });
+    };
+    draw();
+  } catch (err) {
+    box.innerHTML = `<div class="session-detail-note" style="color:var(--danger)">${escHtml(err.message)}</div>`;
+    btn.disabled = false;
   }
-  return `
-    <div class="table-scroll session-detail-table"><table>
-      <thead><tr>
-        <th>Exercise</th>
-        <th>Set</th>
-        <th>Weight</th>
-        <th>Reps</th>
-        <th>RPE</th>
-      </tr></thead>
-      <tbody>
-        ${setRows.map(setRow => `
-          <tr>
-            <td>${escHtml(setRow.exercise_title || 'Unknown exercise')}</td>
-            <td>${escHtml(String(setRow.set_number ?? '-'))}</td>
-            <td>${setRow.weight_lbs == null ? '—' : escHtml(_fmt1(setRow.weight_lbs))}</td>
-            <td>${escHtml(String(setRow.reps ?? '-'))}</td>
-            <td>${setRow.rpe == null ? '—' : escHtml(_fmt1(setRow.rpe))}</td>
-          </tr>
-        `).join('')}
-      </tbody>
-    </table></div>
-  `;
 }
 
 function _renderSessionDetail(detail) {
+  const session = detail.session || {};
+  const note = session.sync_note ? `<div class="session-detail-note">${escHtml(session.sync_note)}</div>` : '';
+  const problem = ((session.backup_state === 'needs_check' || session.backup_state === 'rejected')
+    || (session.backup_state === 'queued' && /^Waiting for the new exercise/.test(session.backup_error || ''))) && session.backup_error
+    ? `<div class="session-detail-note">${escHtml(session.backup_error)}</div>` : '';
+  const remove = session.hevy_workout_id
+    ? `<div class="session-detail-delete"><button class="btn btn-secondary" style="width:auto;" onclick="deleteSavedWorkout(this)">Delete workout</button><div class="session-detail-note" style="display:none;"></div></div>` : '';
+  return note + problem + _renderSessionDetailBody(detail) + remove;
+}
+
+function _renderSessionDetailBody(detail) {
   const summary = detail.summary || {};
   const session = detail.session || {};
   const stress = detail.stress || null;
   const exercisesHtml = _sessionDetailExerciseList(detail.exercises || []);
+  const description = session.description ? `<div class="session-detail-description">${escHtml(session.description)}</div>` : '';
+  const soreness = _sessionSorenessButton(detail);
 
   if (detail.detail_type === 'strength' || detail.detail_type === 'hypertrophy') {
     return `
+      ${description}
       <div class="session-detail-grid">
         ${_sessionDetailMetric('Sets', summary.set_count || 0)}
         ${_sessionDetailMetric('Volume', `${Number(summary.volume || 0).toLocaleString()} lbs`)}
@@ -6038,21 +6126,23 @@ function _renderSessionDetail(detail) {
         ${session.srpe == null ? '' : _sessionDetailMetric('Session RPE', _fmt1(session.srpe))}
       </div>
       ${detail.srpe_adjustment?.note ? `<div class="session-detail-note srpe-feel-note">${escHtml(detail.srpe_adjustment.note)}</div>` : ''}
-      <div class="session-detail-note">Per-set stress is shown here using the same strength/hypertrophy pathway as the existing stress model.</div>
+      <div class="session-detail-note">${detail.scoring ? (detail.scoring.unscored_sets ? `Only sets with an RPE add stress: ${Number(detail.scoring.unscored_sets)} of ${Number(detail.scoring.lifting_sets)} sets have none and are not scored.` : 'Every lifting set has an RPE and is scored.') : 'Per-set stress, scored with the rules in use on this date.'}</div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Exercise Summary</div>
         ${exercisesHtml}
       </div>
       <div class="session-detail-section">
-        <div class="session-detail-section-title">Set Detail</div>
-        ${_sessionSetTable(detail.sets || [])}
+        <div class="session-detail-section-title">Sets, in the order done</div>
+        ${_sessionSetList(detail)}
       </div>
+      ${soreness}
     `;
   }
 
   if (detail.detail_type === 'conditioning') {
     const pattern = stress?.pattern_distribution || {};
     return `
+      ${description}
       <div class="session-detail-grid">
         ${_sessionDetailMetric('Duration', session.duration_minutes == null ? 'Pending' : `${session.duration_minutes} min`)}
         ${_sessionDetailMetric('sRPE', session.srpe == null ? '—' : _fmt1(session.srpe))}
@@ -6061,16 +6151,18 @@ function _renderSessionDetail(detail) {
         ${_sessionDetailMetric('Peripheral', stress ? _fmt1(stress.peripheral) : '—')}
         ${_sessionDetailMetric('Exercises', summary.exercise_count || 0)}
       </div>
-      <div class="session-detail-note">Conditioning sessions use sRPE × duration, then distribute load using the average mapped exercise split for the session. Knee ${_fmt1((pattern.knee || 0) * 100)}%, Hip ${_fmt1((pattern.hip || 0) * 100)}%, Push ${_fmt1((pattern.push || 0) * 100)}%, Pull ${_fmt1((pattern.pull || 0) * 100)}%.</div>
+      <div class="session-detail-note">Counted as session RPE × minutes, then spread using the average mapped exercise split for the session. Knee ${_fmt1((pattern.knee || 0) * 100)}%, Hip ${_fmt1((pattern.hip || 0) * 100)}%, Push ${_fmt1((pattern.push || 0) * 100)}%, Pull ${_fmt1((pattern.pull || 0) * 100)}%.</div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Exercise Summary</div>
         ${exercisesHtml}
       </div>
+      ${soreness}
     `;
   }
 
   if (detail.detail_type === 'cardio') {
     return `
+      ${description}
       <div class="session-detail-grid">
         ${_sessionDetailMetric('Duration', session.duration_minutes == null ? 'Pending' : `${session.duration_minutes} min`)}
         ${_sessionDetailMetric('sRPE', session.srpe == null ? '—' : _fmt1(session.srpe))}
@@ -6079,30 +6171,88 @@ function _renderSessionDetail(detail) {
         ${_sessionDetailMetric('Peripheral', stress ? _fmt1(stress.peripheral) : '—')}
         ${_sessionDetailMetric('Exercises', summary.exercise_count || 0)}
       </div>
-      <div class="session-detail-note">Cardio uses the same sRPE × duration session load, then applies the fixed 30% central / 70% peripheral split.</div>
+      <div class="session-detail-note">Counted as session RPE × minutes, split 30% whole-body / 70% local because none of its exercises maps to Knee, Hip, Push or Pull.</div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Exercise Summary</div>
         ${exercisesHtml}
       </div>
+      ${soreness}
     `;
   }
 
   const pending = detail.pending_requirements || {};
   return `
+    ${description}
     <div class="session-detail-grid">
-      ${_sessionDetailMetric('Imported Modality', (session.modality || 'unknown').replace(/^./, c => c.toUpperCase()))}
       ${_sessionDetailMetric('Duration', session.duration_minutes == null ? 'Pending' : `${session.duration_minutes} min`)}
       ${_sessionDetailMetric('sRPE Needed', pending.needs_srpe ? 'Yes' : 'No')}
       ${_sessionDetailMetric('Sets', summary.set_count || 0)}
       ${_sessionDetailMetric('Exercises', summary.exercise_count || 0)}
       ${_sessionDetailMetric('Avg RPE', summary.avg_rpe == null ? '—' : _fmt1(summary.avg_rpe))}
     </div>
-    <div class="session-detail-note">This session is still pending verification. ${pending.needs_manual_duration ? 'Add a valid duration before verification.' : 'Review modality and confirm the imported session fields.'}</div>
+    <div class="session-detail-note">${detail.scoring ? 'Not counted yet: add a session RPE under Edit.' : (pending.needs_manual_duration ? 'Not counted: add its minutes under Edit.' : 'Not counted: save its minutes and session RPE under Edit.')}</div>
     <div class="session-detail-section">
       <div class="session-detail-section-title">Exercise Summary</div>
       ${exercisesHtml}
     </div>
+    ${soreness}
   `;
+}
+
+async function deleteSavedWorkout(btn) {
+  const card = btn.closest('.session-log-item');
+  const sessionId = card?.getAttribute('data-session-id');
+  if (!sessionId) return;
+  const title = card.querySelector('.session-log-title')?.firstChild?.textContent || 'this workout';
+  if (!confirm(`Delete "${title}"? It moves to Archived workouts, where you can restore it. It stops counting toward your training stress.`)) return;
+  const note = btn.parentElement.querySelector('.session-detail-note');
+  btn.disabled = true;
+  try {
+    const r = await fetch(`/api/workouts/${encodeURIComponent(sessionId)}/delete`, { method: 'POST' });
+    const result = await r.json();
+    if (!r.ok) throw new Error(result.detail || 'Could not delete the workout.');
+    delete sessionDetailCache[sessionId];
+    await loadSessionLog();
+    if (result.message) alert(result.message);
+  } catch (e) {
+    note.style.display = 'block';
+    note.textContent = e.message || 'Could not delete the workout.';
+    btn.disabled = false;
+  }
+}
+
+async function loadArchivedWorkouts() {
+  const wrap = document.getElementById('archived-workouts-wrap');
+  if (!wrap) return;
+  try {
+    const r = await fetch('/api/workouts/archived');
+    const items = await r.json();
+    if (!r.ok || !Array.isArray(items) || !items.length) { wrap.innerHTML = ''; return; }
+    wrap.innerHTML = `<div class="archived-workouts"><div class="card-title">Archived workouts</div>${items.map(item => `
+      <div class="archived-item" data-key="${escHtml(String(item.key))}">
+        <div>${escHtml(item.title || 'Untitled workout')} · ${escHtml(item.date || '')}</div>
+        <div class="session-detail-note">${item.reason === 'deleted_here'
+          ? (item.hevy_delete_pending ? 'Deleted here · delete it in Hevy by hand' : 'Deleted here')
+          : 'Deleted in Hevy'}</div>
+        <button class="btn btn-secondary" style="width:auto;" onclick="restoreArchivedWorkout(this)">Restore</button>
+      </div>`).join('')}</div>`;
+  } catch (e) {
+    wrap.innerHTML = '';
+  }
+}
+
+async function restoreArchivedWorkout(btn) {
+  const key = btn.closest('.archived-item')?.getAttribute('data-key');
+  if (!key) return;
+  btn.disabled = true;
+  try {
+    const r = await fetch(`/api/workouts/archived/${encodeURIComponent(key)}/restore`, { method: 'POST' });
+    if (!r.ok) throw new Error((await r.json()).detail || 'Could not restore the workout.');
+    await loadSessionLog();
+  } catch (e) {
+    btn.disabled = false;
+    btn.insertAdjacentHTML('afterend', `<div class="session-detail-note">${escHtml(e.message || 'Could not restore the workout.')}</div>`);
+  }
 }
 
 async function toggleSessionDetail(btn) {
@@ -6131,9 +6281,14 @@ async function toggleSessionDetail(btn) {
 
   wrap.innerHTML = '<div class="loading-wrap"><span class="spinner"></span> Loading session detail…</div>';
   try {
-    const r = await fetch(`/api/workout-sessions/${encodeURIComponent(sessionId)}`);
+    // The training app's own record (#198) is optional: a workout logged only in Hevy has none.
+    const [r, record] = await Promise.all([
+      fetch(`/api/workout-sessions/${encodeURIComponent(sessionId)}`),
+      fetch(trainingUrl('/workout-record/') + encodeURIComponent(sessionId)).then(res => res.ok ? res.json() : null).catch(() => null),
+    ]);
     const detail = await r.json();
     if (!r.ok) throw new Error(detail.detail || 'Failed to load session detail.');
+    detail.record = record;
     sessionDetailCache[sessionId] = detail;
     wrap.innerHTML = _renderSessionDetail(detail);
   } catch (e) {
@@ -6149,12 +6304,9 @@ function renderSessionLog() {
   const filtered = sessionLogRows.filter(_sessionFilterMatches);
   const filterButtons = [
     ['all', 'All'],
-    ['pending', 'Pending'],
-    ['verified', 'Verified'],
-    ['strength', 'Strength'],
-    ['hypertrophy', 'Hypertrophy'],
-    ['conditioning', 'Conditioning'],
-    ['cardio', 'Cardio'],
+    ['lifting', 'Lifting'],
+    ['cardio', 'Cardio and classes'],
+    ['no-srpe', 'No session RPE'],
   ].map(([key, label]) => `<button class="${sessionLogFilter === key ? 'active' : ''}" onclick="setSessionLogFilter('${key}')">${label}</button>`).join('');
 
   if (!filtered.length) {
@@ -6175,23 +6327,19 @@ function renderSessionLog() {
     </div>
     <div class="session-log-list">
       ${filtered.map(session => `
-        <div class="session-log-item" data-session-id="${escHtml(String(session.hevy_workout_id))}">
+        <div class="session-log-item" data-session-id="${escHtml(String(session.hevy_workout_id))}" data-pending="${session.verification_status === 'pending' ? '1' : '0'}">
           <div class="session-log-head">
             <div>
-              <div class="session-log-title">${escHtml(session.workout_title || 'Untitled workout')}</div>
+              <div class="session-log-title">${escHtml(session.workout_title || 'Untitled workout')}${_sessionBackupChip(session)}</div>
               <div class="session-log-meta">
                 <span>${escHtml(session.workout_date)}</span>
                 <span>${session.duration_minutes == null ? 'Duration pending' : `${Math.round(Number(session.duration_minutes))} min`}</span>
-                <span>Confidence ${(Number(session.modality_confidence || 0) * 100).toFixed(0)}%</span>
                 <span>${session.srpe == null ? 'sRPE -' : `sRPE ${_fmt1(session.srpe)}`}</span>
               </div>
             </div>
-            <div class="session-log-badges">
-              <span class="${_sessionBadgeClass(session.modality)}">${escHtml((session.modality || 'unknown').replace(/^./, c => c.toUpperCase()))}</span>
-              <span class="${_sessionBadgeClass(session.verification_status)}">${escHtml((session.verification_status || 'unknown').replace(/^./, c => c.toUpperCase()))}</span>
-            </div>
           </div>
           <div class="session-log-fatigue">${escHtml(_sessionFatigueAnnotation(session))}</div>
+          ${_sessionScoringChip(session) ? `<div class="session-log-scoring">${_sessionScoringChip(session)}</div>` : ''}
           <div class="session-log-actions">
             <div class="session-log-status-note">${escHtml(_sessionStatusNote(session))}</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -6203,21 +6351,12 @@ function renderSessionLog() {
             <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Editing</div>
             <div class="verify-fields" style="margin-bottom:8px;">
               <div class="verify-field">
-                <label>Modality</label>
-                <select class="sv-modality" onchange="_toggleSessionSrpe(this.closest('.session-edit-wrap'))">
-                  ${_modalityOption('strength', session.modality)}
-                  ${_modalityOption('hypertrophy', session.modality)}
-                  ${_modalityOption('conditioning', session.modality)}
-                  ${_modalityOption('cardio', session.modality)}
-                </select>
-              </div>
-              <div class="verify-field">
                 <label>Duration (min)</label>
                 <input type="number" min="1" max="480" class="sv-duration" value="${session.duration_minutes == null ? '' : Number(session.duration_minutes)}" placeholder="required">
               </div>
-              <div class="verify-field sv-srpe-row" style="display:none;">
-                <label>sRPE (0-10)</label>
-                <input type="number" min="0" max="10" step="0.5" class="sv-srpe" value="${session.srpe ?? ''}" placeholder="required for conditioning/cardio">
+              <div class="verify-field sv-srpe-row">
+                <label>Session RPE (0-10)</label>
+                <input type="number" min="0" max="10" step="0.5" class="sv-srpe" value="${session.srpe ?? ''}" placeholder="${Number(session.lifting_sets || 0) > 0 ? 'optional' : 'needed to count it'}">
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -6232,8 +6371,6 @@ function renderSessionLog() {
     </div>
     ${sessionLogHasMore ? `<div class="session-log-load-more"><button class="btn btn-secondary" onclick="loadMoreSessionLog()">Load More</button></div>` : ''}
   `;
-
-  wrap.querySelectorAll('.session-edit-wrap').forEach(editWrap => _toggleSessionSrpe(editWrap));
 }
 
 async function loadSessionLog() {
@@ -6249,6 +6386,7 @@ async function loadSessionLog() {
   try {
     sessionLogFatiguePayload = await ensureTrainingLoadPayload().catch(() => null);
     await _loadSessionLogPage(false);
+    loadArchivedWorkouts();
   } catch (e) {
     wrap.innerHTML = `<div style="color:var(--danger)">Failed to load session log: ${escHtml(e.message || '')}</div>`;
   }
@@ -6275,171 +6413,6 @@ async function _loadSessionLogPage(append) {
   sessionLogOffset += page.length;
   sessionLogHasMore = page.length === SESSION_LOG_PAGE_SIZE;
   renderSessionLog();
-}
-
-function _modalityOption(modality, current) {
-  const selected = modality === current ? 'selected' : '';
-  const label = modality.charAt(0).toUpperCase() + modality.slice(1);
-  return `<option value="${modality}" ${selected}>${label}</option>`;
-}
-
-function _toggleSessionSrpe(container) {
-  const modality = container.querySelector('.sv-modality')?.value;
-  const srpeRow = container.querySelector('.sv-srpe-row');
-  const srpeInput = container.querySelector('.sv-srpe');
-  const needsSrpe = modality === 'conditioning' || modality === 'cardio';
-  if (!srpeRow || !srpeInput) return;
-  srpeRow.style.display = needsSrpe ? 'block' : 'none';
-  srpeInput.required = needsSrpe;
-}
-
-async function loadSessionVerificationQueue() {
-  const wrap = document.getElementById('session-verify-wrap');
-  if (!wrap) return;
-
-  wrap.innerHTML = '<div class="loading-wrap"><span class="spinner"></span> Loading pending sessions…</div>';
-
-  try {
-    const r = await fetch('/api/workout-sessions/pending?days=45');
-    const sessions = await r.json();
-
-    if (!r.ok) throw new Error(sessions.detail || 'Failed to load pending sessions.');
-
-    if (!sessions.length) {
-      wrap.innerHTML = '<div class="loading-wrap" style="color:var(--muted)">No sessions pending verification.</div>';
-      return;
-    }
-
-    wrap.innerHTML = `<div class="verify-list">${sessions.map(s => {
-      const displayTitle = (s.workout_title || 'Untitled workout').replace(/@(\d+(?:\.\d+)?)/g, '').trim() || 'Untitled workout';
-      const title = escHtml(displayTitle);
-      const needsDuration = s.needs_manual_duration || !Number.isFinite(Number(s.duration_minutes));
-      return `<div class="verify-item" data-session-id="${escHtml(String(s.hevy_workout_id))}">
-        <div class="verify-head">
-          <div class="verify-title">${title}</div>
-          <div class="verify-meta">${_fmtVerifDate(s.workout_date)}${s.duration_minutes != null ? ' · ' + Math.round(Number(s.duration_minutes)) + ' min' : ''}${s.modality ? ' · ' + _fmtVerifModality(s.modality, s.srpe) : ''} · confidence ${(Number(s.modality_confidence || 0) * 100).toFixed(0)}%</div>
-        </div>
-        <div id="verif-detail-${escHtml(String(s.hevy_workout_id))}" class="verif-detail"><div class="verif-detail-meta">Loading exercises…</div></div>
-        <div class="verify-fields">
-          <div class="verify-field">
-            <label>Modality</label>
-            <select class="sv-modality">
-              ${_modalityOption('strength', s.modality)}
-              ${_modalityOption('hypertrophy', s.modality)}
-              ${_modalityOption('conditioning', s.modality)}
-              ${_modalityOption('cardio', s.modality)}
-            </select>
-          </div>
-          <div class="verify-field">
-            <label>Duration (min)</label>
-            <input type="number" min="1" max="480" class="sv-duration" value="${needsDuration ? '' : Number(s.duration_minutes)}" placeholder="required">
-          </div>
-          <div class="verify-field sv-srpe-row" style="display:none;">
-            <label>sRPE (0-10)</label>
-            <input type="number" min="0" max="10" step="0.5" class="sv-srpe" value="${s.srpe ?? ''}" placeholder="required for conditioning/cardio">
-          </div>
-        </div>
-        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <button class="btn btn-primary" style="width:auto;padding:8px 12px;" onclick="verifySessionFromCard(this)">Verify Session</button>
-          ${needsDuration ? '<span style="font-size:11px;color:var(--warn);">Manual duration required before verification.</span>' : ''}
-        </div>
-        <div class="verify-status"></div>
-      </div>`;
-    }).join('')}</div>`;
-
-    wrap.querySelectorAll('.verify-item').forEach(card => {
-      const modalitySelect = card.querySelector('.sv-modality');
-      if (modalitySelect) {
-        modalitySelect.addEventListener('change', () => _toggleSessionSrpe(card));
-      }
-      _toggleSessionSrpe(card);
-    });
-
-    sessions.forEach(s => {
-      const detailEl = document.getElementById(`verif-detail-${s.hevy_workout_id}`);
-      if (!detailEl) return;
-      fetch(`/api/workout-sessions/${encodeURIComponent(s.hevy_workout_id)}/exercises`)
-        .then(r => r.ok ? r.json() : Promise.reject())
-        .then(exercises => {
-          if (!exercises.length) {
-            detailEl.innerHTML = '<div class="verif-detail-meta">No exercises logged.</div>';
-            return;
-          }
-          detailEl.innerHTML = `
-            <div class="verif-detail-meta">Exercises</div>
-            <ul class="verif-exercise-list">
-              ${exercises.map(e => `<li>${escHtml(e.title)} — ${e.set_count} set${e.set_count !== 1 ? 's' : ''}</li>`).join('')}
-            </ul>
-          `;
-        })
-        .catch(() => {
-          detailEl.innerHTML = '<div class="verif-detail-meta">Could not load exercises.</div>';
-        });
-    });
-  } catch (e) {
-    wrap.innerHTML = `<div style="color:var(--danger)">Failed to load session verification queue: ${escHtml(e.message || '')}</div>`;
-  }
-}
-
-async function verifySessionFromCard(btn) {
-  const card = btn.closest('.verify-item');
-  if (!card) return;
-
-  const sessionId = card.getAttribute('data-session-id');
-  const modality = card.querySelector('.sv-modality')?.value;
-  const durationRaw = card.querySelector('.sv-duration')?.value;
-  const srpeRaw = card.querySelector('.sv-srpe')?.value;
-  const statusEl = card.querySelector('.verify-status');
-  const isConditioningOrCardio = modality === 'conditioning' || modality === 'cardio';
-
-  const durationNum = durationRaw === '' ? NaN : Number(durationRaw);
-  if (!Number.isFinite(durationNum) || durationNum < 1 || durationNum > 480) {
-    statusEl.style.color = 'var(--danger)';
-    statusEl.textContent = 'Enter a valid duration between 1 and 480 minutes.';
-    return;
-  }
-
-  const payload = {
-    modality,
-    duration_minutes: Math.round(durationNum),
-  };
-
-  if (isConditioningOrCardio) {
-    const srpeNum = srpeRaw === '' ? NaN : Number(srpeRaw);
-    if (!Number.isFinite(srpeNum) || srpeNum < 0 || srpeNum > 10) {
-      statusEl.style.color = 'var(--danger)';
-      statusEl.textContent = 'sRPE is required for conditioning/cardio (0-10).';
-      return;
-    }
-    payload.srpe = srpeNum;
-  }
-
-  statusEl.style.color = 'var(--muted)';
-  statusEl.textContent = 'Verifying…';
-  btn.disabled = true;
-
-  try {
-    const r = await fetch(`/api/workout-sessions/${encodeURIComponent(sessionId)}/verify`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const d = await r.json();
-    if (!r.ok) {
-      throw new Error(d.detail || 'Verification failed.');
-    }
-
-    statusEl.style.color = 'var(--success)';
-    statusEl.textContent = 'Verified.';
-    await loadSessionVerificationQueue();
-    await loadSessionLog();
-    _updateWoPendingBadge();
-  } catch (e) {
-    statusEl.style.color = 'var(--danger)';
-    statusEl.textContent = e.message || 'Verification failed.';
-  } finally {
-    btn.disabled = false;
-  }
 }
 
 // ═══ Exercises info toggle ════════════════════════════
@@ -7120,8 +7093,6 @@ function renderDashboardRecentSessions(payload) {
   }
 
   const rows = sessions.map(session => {
-    const modality = String(session.modality || 'strength').toLowerCase();
-    const modalityLabel = modality.charAt(0).toUpperCase() + modality.slice(1);
     const title = escHtml(session.workout_title || session.title || 'Session');
     const dateLabel = escHtml(_dateLabel(session.workout_date || session.date || todayStr()));
     const duration = session.duration_minutes != null ? `${Number(session.duration_minutes)} min` : null;
@@ -7129,7 +7100,7 @@ function renderDashboardRecentSessions(payload) {
     const meta = [dateLabel, duration, srpe].filter(Boolean).join(' · ');
     return `
       <div class="recent-session-item" style="cursor:pointer;" onclick="navigateToSession('${escHtml(String(session.hevy_workout_id))}')">
-        <div class="recent-session-title"><span class="${_sessionBadgeClass(modality)}">${escHtml(modalityLabel)}</span> ${title}</div>
+        <div class="recent-session-title">${title}</div>
         <div class="recent-session-meta">${meta}</div>
       </div>
     `;
@@ -8416,6 +8387,59 @@ async function loadTrialHistory() {
 }
 trialSettingRefs.trialEnabled.addEventListener('click',toggleTrialSetting);
 loadTrialSetting();
+
+/* Hevy backup switch (ADR 0003, Phase 3). Stored by the training app; the dashboard's Hevy import honours it too. */
+const HEVY_BACKUP_MODES=[['on','On','On: copies go to Hevy in the background, and Hevy changes are imported.'],
+  ['paused','Paused','Paused: nothing is sent or imported. The queue is kept and resumes when you switch back to On.'],
+  ['off','Off','Off: no backup and no import. The queue is kept so turning it On again resumes it.']];
+let hevyBackupMode=null;
+function renderHevyBackup(data) {
+  hevyBackupMode=data.mode;
+  const box=document.getElementById('hevyBackupModes');
+  box.replaceChildren(...HEVY_BACKUP_MODES.map(([mode,label])=>{
+    const b=document.createElement('button');
+    b.type='button';b.textContent=label;b.dataset.mode=mode;
+    b.className=mode===data.mode?'btn btn-primary':'btn btn-secondary';
+    b.style.flex='1';b.setAttribute('aria-pressed',String(mode===data.mode));
+    b.addEventListener('click',()=>setHevyBackupMode(mode));
+    return b;
+  }));
+  const state=document.getElementById('hevyBackupState');
+  state.textContent=data.mode==='on'?'On':data.mode==='paused'?'Paused':'Off';
+  state.className=data.mode==='on'?'trial-state is-on':'trial-state';
+  const note=HEVY_BACKUP_MODES.find(m=>m[0]===data.mode)[2];
+  document.getElementById('hevyBackupStatus').textContent=data.mode==='on'&&!data.writes_enabled?note+' Sending to Hevy is switched off on this server, so copies wait in the queue.':note;
+  document.getElementById('hevyBackupCounts').replaceChildren(...[['queued','Waiting to send'],['needs_check','Needs a check'],['rejected','Rejected']].map(([key,label])=>{
+    const cell=document.createElement('div');
+    cell.style.cssText='flex:1;background:var(--surface2,rgba(127,127,127,.12));border-radius:8px;padding:8px 10px;font-size:12px;color:var(--muted);';
+    const n=document.createElement('b');
+    n.textContent=String(data[key]);n.style.cssText='display:block;font-size:20px;font-weight:600;color:var(--text,inherit);';
+    cell.append(n,label);return cell;
+  }));
+}
+async function loadHevyBackup() {
+  try {
+    const response=await fetch(trainingUrl('/hevy-backup'));
+    if(!response.ok)throw Error('Request failed ('+response.status+').');
+    renderHevyBackup(await response.json());
+  } catch(err) {
+    document.getElementById('hevyBackupState').textContent='Unavailable';
+    document.getElementById('hevyBackupStatus').textContent='Could not load Hevy backup. Reload to retry. '+err.message;
+  }
+}
+async function setHevyBackupMode(mode) {
+  if(mode===hevyBackupMode)return;
+  const status=document.getElementById('hevyBackupStatus');
+  status.textContent='Saving…';
+  try {
+    const response=await fetch(trainingUrl('/hevy-backup'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode})});
+    if(!response.ok)throw Error('Request failed ('+response.status+').');
+    renderHevyBackup(await response.json());
+  } catch(err) {
+    status.textContent='Could not save Hevy backup: '+err.message;
+  }
+}
+loadHevyBackup();
 loadTrialHistory();
 </script>
 </body>

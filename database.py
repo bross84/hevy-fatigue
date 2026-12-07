@@ -169,6 +169,9 @@ class WorkoutSession(Base):
     verification_status: Mapped[str] = mapped_column(String, nullable=False, default="pending")  # pending|verified
     verified_at: Mapped[Optional[dt_datetime]] = mapped_column(DateTime, nullable=True)
     srpe: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(String, nullable=True)  # Hevy's workout note (#198)
+    # Where the row came from (ADR 0003): 'hevy' (imported), 'app' (saved on this server), 'hevy_deleted' (restored after Hevy deleted it).
+    source: Mapped[str] = mapped_column(String, nullable=False, default="hevy", server_default="hevy")
     created_at: Mapped[dt_datetime] = mapped_column(DateTime, nullable=False, default=dt_datetime.utcnow)
     updated_at: Mapped[dt_datetime] = mapped_column(DateTime, nullable=False, default=dt_datetime.utcnow, onupdate=dt_datetime.utcnow)
 
@@ -177,6 +180,19 @@ class WorkoutSession(Base):
             f"<WorkoutSession workout_id={self.hevy_workout_id} "
             f"modality={self.modality} status={self.verification_status}>"
         )
+
+
+# --- Archived workouts (ADR 0003): a deleted workout's rows are moved here so no stress, list or chart query changes ---
+class ArchivedWorkout(Base):
+    __tablename__ = "archived_workouts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    workout_key: Mapped[str] = mapped_column(String, nullable=False, index=True)   # the record key
+    hevy_workout_id: Mapped[Optional[str]] = mapped_column(String, nullable=True, index=True)
+    reason: Mapped[str] = mapped_column(String, nullable=False)                    # deleted_in_hevy | deleted_here
+    archived_at: Mapped[dt_datetime] = mapped_column(DateTime, nullable=False, default=dt_datetime.utcnow)
+    session_json: Mapped[str] = mapped_column(String, nullable=False)
+    logs_json: Mapped[str] = mapped_column(String, nullable=False)
 
 
 # --- TABLE 7: Canonical Exercise Titles ---
@@ -221,6 +237,12 @@ def init_db():
         col_names = {row[1] for row in cols}
         if "modality_note" not in col_names:
             conn.execute(text("ALTER TABLE workout_sessions ADD COLUMN modality_note VARCHAR"))
+            conn.commit()
+        if "description" not in col_names:
+            conn.execute(text("ALTER TABLE workout_sessions ADD COLUMN description VARCHAR"))
+            conn.commit()
+        if "source" not in col_names:
+            conn.execute(text("ALTER TABLE workout_sessions ADD COLUMN source VARCHAR NOT NULL DEFAULT 'hevy'"))
             conn.commit()
 
         turn_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(coaching_turns)")).fetchall()}

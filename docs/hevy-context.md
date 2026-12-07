@@ -98,6 +98,9 @@ docker exec -it hevy-fatigue sqlite3 /data/hevy_fatigue.db
 | `HYP` — Hypertrophy | per-set RPE × tonnage; sRPE fallback when ≥50% of sets lack RPE: `sRPE × duration_minutes / HYP_SRPE_SCALE` |
 | `CON` / `CAR` | `sRPE × duration_minutes / CON_SRPE_SCALE` |
 
+From app setting `session_labels_retired_start` (#200) these labels no longer score anything; see
+"Scoring sessions by content" below. The table applies to days before that date only.
+
 ### Movement Patterns
 
 Four patterns: Knee, Hip, Push, Pull. There is no fifth pattern bucket. Each exercise in `exercise_mappings` carries percentage weights across four columns (`pct_quad_dom`, `pct_posterior`, `pct_upper_push`, `pct_upper_pull`). Session stress is distributed to pattern buckets proportionally based on these weights. For conditioning sessions with no mapped exercises, the system falls back to 25/25/25/25 equal distribution.
@@ -107,6 +110,10 @@ Updated 30OCT2026 at the user's request: `pattern_recovery.py` implements `patte
 ---
 
 ## Session Modality Classification
+
+Retired for scoring from `session_labels_retired_start` (#200): the importer still stores an inferred
+`modality`, but stress, verification and the Session Log ignore it, and `@N` title tags are not read.
+Days before that date keep the rules below.
 
 Two layers — do not collapse into one:
 
@@ -1104,7 +1111,7 @@ storage, routes, 0–3 scale and the unknown-is-not-zero rule are unchanged.
   next working set; each locked set shows "Do today's check-in at the top before working sets."
   with **Go to check-in**, which opens and scrolls to the top check-in.
 - While a save is frozen the soreness panel is inert and ignores taps.
-- The Recent page's soreness edit uses the same Squat/Press/Hinge labels. The Stress page's
+- The Recent page's soreness edit (now in the Session Log's Show Details, #198) uses the same Squat/Press/Hinge labels. The Stress page's
   pattern labels (Bench/Press, Deadlift) are a separate feature and were not changed.
 - Unchanged: the model trial's own per-movement soreness for untracked movements when the trial is
   enabled (trial inputs must not change mid-trial), session advice pain flag, combined-save flow.
@@ -1939,3 +1946,112 @@ uses the dashboard's next-day check-in and monitoring data.
 Log ends at the save confirmation and Recent shows the saved sets. The standalone
 Session review was removed from both screens. Captured prescriptions and recorded
 set evidence are still available to coaching and the read-only review API.
+
+## Scoring sessions by content (2026-12-05, local; #200, #201)
+
+Owner decisions are recorded in #200 and `docs/research/201-stress-for-cardio-and-unrated-sets.md`.
+`session_scoring.py` owns the rules. They apply from app setting `session_labels_retired_start`,
+which is set at first startup to the local date. Earlier days keep the label rules, so their
+numbers never change.
+- A lifting set is a set whose exercise is not conditioning (the per-set flag, or the mapping for
+  older rows). Only rated lifting sets (an RPE above 0, or an RIR) add stress. Unrated ones are
+  left out: there is no estimate from a recent best or the Wendler formula, and no Hypertrophy
+  fallback. A session with any lifting sets is never scored by sRPE × minutes.
+- A session with no lifting sets (run, ride, class, circuit) counts as sRPE × minutes ÷ the
+  conditioning scale (29), once it has both. Until then it counts as nothing: no prompt and no
+  assumed effort. Session RPE is entered through Session Log → Edit. Its exercises' Knee, Hip,
+  Push and Pull mappings spread the stress (Pathway 2). With no pattern share it uses the whole-body
+  30/70 split (Pathway 3).
+- Verification and the label are ignored for these days. The importer marks such sessions
+  verified, and startup (`verify_retired_days`) does the same for pending ones. This keeps them in
+  Exercise Metrics, which reads verified sessions only. The #199 feel check applies only to
+  sessions with lifting sets.
+- Workouts tab: the Verification Queue is gone. Session Log filters are All, Lifting, Cardio and
+  classes, and No session RPE. Rows show no label, status badge or confidence. A chip shows
+  "N of M sets not scored: no RPE" or "Not counted yet: add a session RPE under Edit".
+  Edit has Duration and Session RPE only, and saving a pending older session confirms it, with the
+  old checks. `GET /api/workout-sessions` adds `lifting_sets`, `scored_sets`, `unscored_sets` and
+  `scored_by` (`sets`, `srpe_minutes`, `not_counted`, `before_change`). Session detail adds
+  `scoring` on these days. The verify route accepts a missing `modality`.
+- The dashboard's Recent sessions, the coach's session lines and the coach context preview no
+  longer show a label. The diagnostics snapshot still lists stored values.
+
+## One workout list: Recent merged into the Session Log (2026-12-05, local; #198)
+
+Owner decisions (2026-12-05): keep the dashboard's Workouts tab, show warm-ups only for workouts saved
+in this app, start saving workout descriptions, and list everything in the order it was done. The
+owner approved the mockup before building.
+- `/training/recent` and `rackbook/recent.html` are retired. The route redirects to `/#workouts` so old
+  links and home-screen shortcuts still land somewhere useful. "Recent" left the shared menu and the
+  dashboard sidebar. Log's "See it in Recent workouts" became "See it in Workouts", and the save
+  recovery hint now points to the Workouts tab after a sync. `GET /training/hevy/workouts` stays (unused
+  by pages now).
+- Show Details lists exercises and sets in the order done. The detail route orders `workout_logs` by
+  row id, which follows Hevy's order because each import rewrites a workout's sets. Exercise Summary
+  is no longer alphabetical. It shows the workout description at the top, each exercise's notes, and
+  "Sets, in the order done":
+  - A workout saved in this app is drawn from the training app's own record through read-only
+    `GET /training/workout-record/{id}` (`set_log.workout_record`). It shows warm-ups as "W" chips,
+    "planned N · did N" with the exact RPE (including values Hevy drops), and "no RPE" for unrated sets.
+    Notes match by exercise template ID. Nothing is copied into the host database.
+  - A workout logged only in Hevy shows its imported working sets (`@RPE`, RIR read as 10 − RIR, or
+    "no RPE").
+  - Edit soreness appears when the training app reports `soreness_editable`. It reads and patches
+    `/training/workout-soreness/{id}` as Recent did, so ratings stay in the logging database.
+- Import: `workout_sessions.description` (added by `init_db`) stores Hevy's workout description, and
+  `workout_logs.notes` now stores each exercise's notes. Both apply to workouts imported from now on.
+  A full sync fills older ones.
+- Known gap, unchanged by this change: stress reads Hevy's RPEs, so a set rated below 6 (or 6.5) in the
+  app shows "did 5.5" here but still counts as unrated for stress.
+
+## Local-first workouts: this app saves first, Hevy keeps a backup (2026-12-05, local; #145 Phase 1)
+
+Owner decision (ADR 0003): the server is the source of truth for workouts saved here. Hevy still
+receives every workout, but afterwards, from a background worker.
+
+- Saving never waits on Hevy. Finish shows "Saved · backing up to Hevy", then "Saved · backed up to
+  Hevy" (or "Hevy backup is off" while `HEVY_WRITES_ENABLED=0`). A Hevy outage or a missing key leaves
+  the workout saved and queued. Nothing is sent twice: a send that may have reached Hevy becomes
+  "needs a check" and only the athlete's **Check Hevy** or **Send again** tap can move it.
+- Local records are filed under a **record key** (the save's UUID); the Hevy ID is only a link
+  stored with the save. Older workouts keep the Hevy ID as their key. Columns still called
+  `hevy_workout_id` hold the record key.
+- Hevy edits to a workout saved here are accepted unless this app has unsent changes (then this app
+  wins and a note says so). Exact RPEs below Hevy's floor are kept when the set still lines up.
+- Deleting a workout (here or in Hevy) archives it. The Workouts tab has an Archived section with
+  **Restore**. A full sync keeps workouts Hevy does not have yet and never brings back archived ones.
+- History for exercise state, Progress and stress includes this app's own not-yet-backed-up
+  workouts exactly once, and falls back to this app's sets when Hevy cannot be reached.
+- Unchanged: same-day cutoff, missing-data rules, trial model timing, frozen trial records, host and
+  logging databases kept separate, `HEVY_WRITES_ENABLED` defaulting to 0.
+
+## Local-first exercises: new exercises work before Hevy has them (2026-12-06, local; #145 Phase 2)
+
+Owner decision (ADR 0003, Phase 2): creating an exercise saves it here at once. It can be picked and logged
+immediately; the Hevy copy is added later by the same background worker that backs up workouts.
+
+- Creating an exercise no longer calls Hevy or needs `HEVY_WRITES_ENABLED`. The exercise keeps its **local ID** in every
+  record; older exercises keep their Hevy ID. Hevy is asked about an exercise (its history, a workout that uses it) by
+  its Hevy ID once Hevy has it. Until then a new exercise has local history only.
+- A workout that uses an exercise Hevy does not have yet is saved normally and waits in the queue ("Waiting for the
+  new exercise to reach Hevy"); it goes out right after the exercise does.
+- If Hevy does not confirm an exercise it shows "Hevy needs a check". Nothing is posted again automatically; the
+  athlete's **Check Hevy** (read-only look) or **Send again** tap moves it.
+- A new exercise keeps the name given here. Hevy keeps whatever name it was first sent with.
+- Unchanged: Hevy-imported inputs, same-day cutoff, missing-data rules, trial timing, frozen trial records,
+  separate host and logging databases, `HEVY_WRITES_ENABLED` defaulting to 0.
+
+## Local-first reads and the Hevy switch (2026-12-06, local; #145 Phase 3)
+
+Owner decision (ADR 0003, Phase 3): the Log page and history work from this server's own data, and Settings has a
+**Hevy backup** switch.
+
+- Recent workouts, exercise state, progress, movement stress and the picker no longer need Hevy to load. Recent shows
+  workouts recorded here (exact RPEs and warm-ups included) and older Hevy-only workouts from the dashboard's imported
+  data (working sets only, as imported).
+- Settings → Hevy backup: **On** (default) backs up and imports; **Paused** and **Off** send and import nothing and keep
+  the queue, which resumes on **On**. The card shows how many backups are waiting, need a check or were rejected.
+  Saving is the same in every mode.
+- While Paused or Off, Sync Now and Force Full Sync say so and change nothing (Force Full Sync never wipes).
+- Unchanged: Hevy-imported inputs, same-day cutoff, missing-data rules, trial timing, frozen trial records, separate
+  host and logging databases, `HEVY_WRITES_ENABLED` defaulting to 0.

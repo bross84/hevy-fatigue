@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 import warnings
+import httpx
 from unittest import mock
 
 warnings.filterwarnings("ignore", category=ResourceWarning)
@@ -72,32 +73,61 @@ class SetLogRouteCase(unittest.TestCase):
         self.hevy = patcher.start().return_value
         self.addCleanup(patcher.stop)
         self.hevy.create_workout.return_value = {"id": "hevy-123"}
+        env = mock.patch.dict(os.environ, {"HEVY_WRITES_ENABLED": "1"})  # mocked client only
+        env.start()
+        self.addCleanup(env.stop)
+
+    def backup(self, minutes=0):
+        """One backup-worker pass against the mocked Hevy client."""
+        from datetime import datetime, timedelta, timezone
+        from rackbook import hevy_backup
+        return hevy_backup.run_once(lambda: self.hevy, now=datetime.now(timezone.utc) + timedelta(minutes=minutes))
+
+    def save(self, entry=None):
+        r = self.client.post("/hevy/workouts", json=entry or ENTRY)
+        self.assertEqual(200, r.status_code, r.text)
+        return r.json()["record_key"]
 
 
 class TestSavingAWorkoutKeepsItsSets(SetLogRouteCase):
 
-    def test_sets_are_recorded_once_hevy_has_the_workout(self):
-        r = self.client.post("/hevy/workouts", json=ENTRY)
-        self.assertEqual(200, r.status_code, r.text)
+    def test_sets_are_recorded_under_the_record_key_before_hevy_has_the_workout(self):
+        key = self.save()
+        self.hevy.create_workout.assert_not_called()
         squat = set_log.for_exercise("tpl-squat")
         self.assertEqual(3, len(squat))
-        self.assertEqual("hevy-123", squat[0]["hevy_workout_id"])
+        self.assertEqual(key, squat[0]["hevy_workout_id"])
+        self.assertIsNone(squat[0]["hevy_link"])
         self.assertEqual([None, 8.0, 5.0], [s["rpe"] for s in squat])
         self.assertEqual([0, 1, 0], [s["is_ts"] for s in squat])
         self.assertEqual(1, len(set_log.for_exercise("tpl-bench")))
 
-    def test_nothing_is_recorded_when_hevy_rejects_the_workout(self):
-        self.hevy.create_workout.side_effect = RuntimeError("down")
-        result = self.client.post("/hevy/workouts", json=ENTRY)
-        self.assertEqual(502, result.status_code)
-        self.assertEqual([], set_log.for_exercise("tpl-squat"))
+    def test_once_backed_up_the_sets_stay_under_the_key_and_gain_the_hevy_link(self):
+        key = self.save()
+        self.backup()
+        squat = set_log.for_exercise("tpl-squat")
+        self.assertEqual(key, squat[0]["hevy_workout_id"])
+        self.assertEqual("hevy-123", squat[0]["hevy_link"])
+        self.assertEqual(3, len(squat))
 
-    def test_a_failure_to_record_does_not_fail_the_save(self):
+    def test_sets_are_kept_when_hevy_rejects_or_is_down(self):
+        self.hevy.create_workout.side_effect = httpx.ConnectError("down")
+        self.save()
+        self.backup()
+        self.assertEqual(3, len(set_log.for_exercise("tpl-squat")))
+
+    def test_a_failure_to_record_saves_nothing_and_the_same_save_can_be_retried(self):
+        entry = {**ENTRY, "client_workout_id": "22222222-2222-4222-8222-222222222222"}
         with mock.patch("rackbook.main.set_log.record", side_effect=RuntimeError("disk full")):
             with self.assertLogs("rackbook.workout_saves", level="ERROR"):
-                r = self.client.post("/hevy/workouts", json=ENTRY)
-        self.assertEqual(200, r.status_code, r.text)
-        self.assertEqual("hevy-123", r.json()["id"])
+                r = self.client.post("/hevy/workouts", json=entry)
+        self.assertEqual(500, r.status_code, r.text)
+        self.assertEqual([], set_log.for_exercise("tpl-squat"))
+        self.backup()
+        self.hevy.create_workout.assert_not_called()
+        retry = self.client.post("/hevy/workouts", json=entry)
+        self.assertEqual(200, retry.status_code, retry.text)
+        self.assertEqual(3, len(set_log.for_exercise("tpl-squat")))
 
 
 if __name__ == "__main__":
@@ -148,7 +178,8 @@ class TestOverlayExactRpe(unittest.TestCase):
 class TestPreviousColumnUsesTheExactRpe(SetLogRouteCase):
 
     def test_exercise_state_previous_sets_see_the_rpe_hevy_dropped(self):
-        self.client.post("/hevy/workouts", json=ENTRY)
+        self.save()
+        self.backup()
         self.hevy.exercise_history.return_value = [
             _hevy("hevy-123", "warmup", 60, 5, None),
             _hevy("hevy-123", "normal", 140, 1, 8),
@@ -156,3 +187,34 @@ class TestPreviousColumnUsesTheExactRpe(SetLogRouteCase):
         ]
         body = self.client.get("/hevy/exercise-state/tpl-squat").json()
         self.assertEqual([None, 8.0, 5.0], [p["rpe"] for p in body["previous"]])
+
+
+class TestWorkoutRecordForTheSessionLog(SetLogRouteCase):
+    """#198: the dashboard's Session Log reads a saved workout as this app recorded it. Read-only."""
+
+    def test_record_keeps_order_warmups_and_exact_rpe(self):
+        entry = {**ENTRY, "exercises": [
+            {**ENTRY["exercises"][0], "sets": [{**s, "target_rpe": 8 if s["type"] == "normal" else None}
+                                               for s in ENTRY["exercises"][0]["sets"]]},
+            ENTRY["exercises"][1]]}
+        key = self.save(entry)
+        body = self.client.get(f"/workout-record/{key}").json()
+        self.assertTrue(body["recorded"])
+        self.assertTrue(body["soreness_editable"])
+        self.assertEqual(["tpl-squat", "tpl-bench"], [e["exercise_template_id"] for e in body["exercises"]])
+        squat = body["exercises"][0]["sets"]
+        self.assertEqual(["warmup", "normal", "normal"], [s["set_type"] for s in squat])
+        self.assertEqual([None, 8.0, 5.0], [s["rpe"] for s in squat])     # 5 is below what Hevy keeps
+        self.assertEqual([None, 8.0, 8.0], [s["target_rpe"] for s in squat])
+        self.assertEqual(6.5, body["exercises"][1]["sets"][0]["rpe"])
+
+    def test_a_workout_logged_only_in_hevy_has_no_record(self):
+        body = self.client.get("/workout-record/hevy-only").json()
+        self.assertEqual({"recorded": False, "soreness_editable": False, "exercises": []}, body)
+
+    def test_an_exercise_done_twice_apart_stays_in_two_places(self):
+        rows = set_log.rows_from_entry({**ENTRY, "exercises": [ENTRY["exercises"][0], ENTRY["exercises"][1],
+                                                               {**ENTRY["exercises"][0], "sets": ENTRY["exercises"][0]["sets"][:1]}]}, "h2")
+        set_log.record(rows)
+        record = set_log.workout_record("h2")
+        self.assertEqual(["tpl-squat", "tpl-bench", "tpl-squat"], [e["exercise_template_id"] for e in record["exercises"]])

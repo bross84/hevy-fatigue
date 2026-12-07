@@ -21,9 +21,11 @@ class TestStressRoute(unittest.TestCase):
         self.client.__enter__(); self.addCleanup(self.client.__exit__,None,None,None)
         patcher=mock.patch('rackbook.main.hevy_client.HevyClient')
         self.hevy=patcher.start().return_value; self.addCleanup(patcher.stop)
+        from rackbook.tests import local_history
+        self.host=local_history.register(self)
         stress_service.invalidate(); self.addCleanup(stress_service.invalidate)
         self.start=(datetime.now(timezone.utc)-timedelta(days=2)).isoformat()
-        self.hevy.exercise_history.return_value=[{'workout_id':'h1','workout_start_time':self.start,
+        self.host.history=[{'workout_id':'h1','workout_start_time':self.start,
             'set_type':'normal','weight_kg':100,'reps':5,'rpe':None}]
 
     def test_preview_caches_history_but_updates_live_sets_and_local_rpe(self):
@@ -39,17 +41,19 @@ class TestStressRoute(unittest.TestCase):
             {'type':'normal','weight_kg':100,'reps':5,'rpe':8}]})
         self.assertEqual(200,second.status_code,second.text)
         self.assertGreater(second.json()['rolling_7']['total'],data['rolling_7']['total'])
-        self.hevy.exercise_history.assert_called_once_with('bench')
+        self.assertEqual([['bench']],self.host.asked)  # read once, then cached
+        self.hevy.exercise_history.assert_not_called()  # no Hevy call (ADR 0003, Phase 3)
         self.hevy.create_workout.assert_not_called()
 
     def test_isolates_movements_and_handles_network_errors(self):
         self.client.post('/movement-stress/bench',json={'sets':[]})
         self.client.post('/movement-stress/squat',json={'sets':[]})
-        self.assertEqual(2,self.hevy.exercise_history.call_count)
-        import httpx
-        self.hevy.exercise_history.side_effect=httpx.ConnectError('offline')
+        self.assertEqual([['bench'],['squat']],self.host.asked)
+        self.host.exercise_history=mock.Mock(side_effect=RuntimeError('db'))
         result=self.client.post('/movement-stress/new',json={'sets':[]})
-        self.assertEqual(502,result.status_code)
+        self.assertEqual(200,result.status_code,result.text)  # a dashboard read failure leaves this app's saved sets
+        history=self.client.get('/movement-stress/new/history')
+        self.assertIsNone(history.json()['history_note'])
         self.hevy.create_workout.assert_not_called()
 
     def test_live_preview_exposes_aligned_rows_without_committing_unchecked_sets(self):
@@ -84,7 +88,8 @@ class TestStressRoute(unittest.TestCase):
         self.assertEqual(1,data['sessions'][0]['score']['estimated_sets'])
         self.assertIsNone(data['sessions'][0]['window']['median'])
         self.client.post('/movement-stress/bench',json={'sets':[]})
-        self.hevy.exercise_history.assert_called_once_with('bench')
+        self.assertEqual([['bench']],self.host.asked)
+        self.hevy.exercise_history.assert_not_called()
         self.hevy.create_workout.assert_not_called()
 
     def test_dashboard_catalog_identifies_main_lifts_and_retains_other_movements(self):

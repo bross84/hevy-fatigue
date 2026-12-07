@@ -217,7 +217,7 @@ with sync_playwright() as p:
     stored=next(r for r in desk.request.get(URL+'/training/exercise-refs').json() if r['exercise_template_id']=='sq')
     assert stored['auto_weights'] is False and stored['ls'] is True,stored
     # Computer width: every page keeps the shared menu open down the left side, like Log and the dashboard.
-    for path,current in (('/training/recent','Recent'),('/training/microcycles','Microcycles'),('/training/progress','Progress'),
+    for path,current in (('/training/microcycles','Microcycles'),('/training/progress','Progress'),
                          ('/training/stress','Stress'),('/training/rpe-charts','RPE Charts'),('/training/trial',None),
                          ('/static/docs.html','Docs'),('/static/diagnostic.html',None)):
         desk.goto(URL+path)
@@ -292,13 +292,15 @@ with sync_playwright() as p:
     assert evidence[0]['rpe_source']=='entered' and evidence[1]['rpe_source']=='unrated' and evidence[1]['actual_rpe'] is None,evidence
     page.screenshot(path=str(out/'save-confirmation-phone.png'),full_page=True)
     assert page.evaluate("localStorage.getItem('training.logDraft')")==None
-    history_page=context.new_page()
-    history_page.goto(URL+'/training/recent')
-    expect(history_page.locator('#list')).to_contain_text('RPErx 8 · RPEact 7')
-    expect(history_page.get_by_role('button',name='Session review',exact=True)).to_have_count(0)
-    history=page.request.get(URL+'/training/hevy/workouts').json()['workouts'][0]['exercises'][0]['sets'][0]
-    assert history['target_rpe']==8 and history['rpe']==7,history
-    history_page.close()
+    expect(page.get_by_role('link',name='See it in Workouts',exact=True)).to_have_attribute('href','/#workouts')
+    history=page.request.get(URL+'/training/hevy/workouts').json()['workouts'][0]
+    assert history['exercises'][0]['sets'][0]['target_rpe']==8 and history['exercises'][0]['sets'][0]['rpe']==7,history
+    # Recent merged into the dashboard's Session Log (#198): the record it reads, and the old link's new home.
+    record=page.request.get(URL+'/training/workout-record/'+history['id']).json()
+    first=[s for s in record['exercises'][0]['sets'] if s['set_type']!='warmup'][0]
+    assert record['recorded'] and first['target_rpe']==8 and first['rpe']==7,record
+    recent=page.request.get(URL+'/training/recent',max_redirects=0)
+    assert recent.status in (302,307) and recent.headers['location']=='/#workouts',recent.status
     plans=page.request.get(URL+'/training/api/mesocycles').json()
     assert len(plans[0]['completed'])==1
     page.get_by_role('button',name='Log another workout',exact=True).click()
@@ -331,20 +333,12 @@ with sync_playwright() as p:
     page.reload();expect(page.locator('#tab-dashboard')).to_have_class('tab-content active')
     page.screenshot(path=str(out/'today-phone.png'),full_page=True)
     assert page.evaluate('navigator.serviceWorker.controller===null'), 'Training worker controls root dashboard'
-    # Missing credentials direct users to the host settings, not a second key form.
-    context.route('**/training/hevy/workouts?*',lambda route:route.fulfill(status=400,content_type='application/json',body=json.dumps({'detail':'Configure the shared credential in Settings.'})))
-    page.goto(URL+'/training/recent')
-    expect(page.locator('#keyform')).to_be_visible()
-    expect(page.locator('#keyform a')).to_have_attribute('href','/#settings')
-    expect(page.locator('#keyform')).to_contain_text('Hevy-Fatigue Settings')
-    assert page.locator('#keyinput').is_disabled() and not page.locator('#keyinput').is_visible()
-    assert page.locator('#keysave').is_disabled() and not page.locator('#keysave').is_visible()
     # The host uses remote CDN scripts, intentionally blocked above. Report those
     # separately from imported logger errors.
     unexpected=[e for e in errors if not any(x in e for x in ('Chart is not defined','marked is not defined'))]
     assert not unexpected,unexpected
     print(json.dumps({'viewport':'390x844 touch','mocked_save':saved_result['state'],
                       'completion_count':len(plans[0]['completed']),'browser_errors':unexpected,
-                      'worker_scope':'/training/','missing_credentials':'host Settings',
+                      'worker_scope':'/training/',
                       'screenshots':str(out),'physical_device':'not performed'}))
     browser.close()

@@ -2,8 +2,8 @@
 <html lang="en"><head>
   <script src="/training/static/training.js?v=2"></script>
   <script src="/training/static/exercise-trends.js?v=2"></script>
-  <script src="/training/static/exercise-create.js?v=3"></script>
-  <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
+  <script src="/training/static/exercise-create.js?v=4"></script>
+  <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/draft-transfer.js?v=3"></script>
   <link rel="icon" type="image/png" sizes="192x192" href="/training/static/icon-192.png" />
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -38,7 +38,7 @@ dialog {color:var(--text);background:var(--card);border:1px solid var(--line);bo
 @media(max-width:750px) {.editor-layout{grid-template-columns:minmax(0,1fr)}.sidebar{position:static;max-height:250px}}
 /* Phones: the three number boxes share the width so TS and remove stay in view (#134). */
 @media(max-width:480px) {.plan-set{grid-template-columns:22px minmax(0,1.65fr) minmax(0,1fr) minmax(0,1fr) 34px 32px;gap:5px;min-width:0}.plan-set input{padding:6px 2px}.plan-set .wide-only{display:none}}
-</style><link rel="stylesheet" href="/training/static/theme.css?v=3" />  <script src="/training/static/app-menu.js?v=4"></script>
+</style><link rel="stylesheet" href="/training/static/theme.css?v=3" />  <script src="/training/static/app-menu.js?v=5"></script>
 </head><body><main>
 <header class="app-header"><div class="page-heading"><div class="page-title"><span class="eyebrow">Hevy-Fatigue</span><h1>Microcycles</h1></div></div><nav class="app-nav" aria-label="Pages" data-app-menu="shell"></nav></header>
 <p class="muted">A microcycle is one week of workouts. Train at your own pace: The next workout waits until you finish and save the current one.</p>
@@ -332,10 +332,12 @@ function renderExercises(){
   const actions=el('div','picker-actions');
   for(const duplicate of [false,true])actions.append(button(duplicate?'Copy exercise':'+ New exercise',()=>ExerciseCreate.open({catalog,duplicate,onCreated:loadPicker})));
   box.append(actions);
+  const hevyNotice=ExerciseCreate.notice(catalog,loadPicker);
+  if(hevyNotice)box.append(hevyNotice);
  }
  const excluded=new Set(target.mode==='source'?[target.movement.exercise_template_id]:target.movement?target.day.exercises.map(ex=>ex.exercise_template_id):[]);
  const hits=sortedExerciseMatches(catalog,recentWorkouts,$('exerciseSearch').value).filter(ex=>!excluded.has(ex.id)).slice(0,100);
- for(const ex of hits)box.append(button(ex.title,()=>selectExercise(target,ex)));
+ for(const ex of hits){const b=button(ex.title,()=>selectExercise(target,ex));const c=ExerciseCreate.chip(ex);if(c)b.append(c);box.append(b);}
  if(!hits.length)box.append(el('p','muted',target.mode==='replace'?'No matching movements outside this day.':'No matches. Refresh the exercise list if needed.'));
 }
 function cancelEdit(){if(busy)return;if(dirty&&!confirm(plan&&plan.id?'Discard your unsaved changes to this microcycle?':'Discard this new microcycle? It has not been saved.'))return;plan=null;wi=si=0;dirty=false;try{localStorage.removeItem(KEY);}catch(e){}$('editor').hidden=true;$('saveState').textContent='';message('');}

@@ -2,8 +2,12 @@
 
 Every exercise has a local record with a local ID. hevy_id only links it to the Hevy
 copy. Exercises created in the app are written here before Hevy is contacted; the
-whole Hevy catalog is copied here on each exercise sync. Workouts and plans still
-refer to exercises by Hevy ID until local workouts become the record (issue #145).
+whole Hevy catalog is copied here on each exercise sync.
+
+Record key (ADR 0003, Phase 2): an exercise created in the app (exercise_creations.local_keyed=1)
+is filed under its local ID in every record (sets, training maxes, refs, workouts). Older and
+Hevy-catalog exercises keep their Hevy ID as the key. Only code that talks to Hevy needs the real
+Hevy ID, and it translates through hevy_id_for_key / key_for_hevy_id.
 """
 import json
 import time
@@ -46,7 +50,8 @@ def mirror_hevy(conn, templates):
                equipment=COALESCE(excluded.equipment, equipment),
                primary_muscle=COALESCE(excluded.primary_muscle, primary_muscle),
                other_muscles=excluded.other_muscles,
-               is_custom=COALESCE(excluded.is_custom, is_custom), updated_at=excluded.updated_at""",
+               is_custom=COALESCE(excluded.is_custom, is_custom), updated_at=excluded.updated_at
+           WHERE local_exercises.origin='hevy'""",  # an exercise made here keeps its own name (Hevy keeps the original)
         [(uuid.uuid4().hex, t['title'], t.get('type'), t.get('equipment'), t.get('primary_muscle_group'),
           json.dumps(t.get('secondary_muscle_groups') or []),
           None if t.get('is_custom') is None else int(bool(t.get('is_custom'))), str(t['id']), now, now)
@@ -54,14 +59,73 @@ def mirror_hevy(conn, templates):
 
 
 def title_taken(conn, title, except_id=None):
-    """True when another local exercise already uses this name (ignoring case). Records
-    from creation attempts Hevy rejected do not count: they can be edited and resent."""
+    """True when another local exercise already uses this name (ignoring case). Every local
+    exercise counts, including one Hevy has not accepted: it is already usable here."""
     key = title.strip().casefold()
-    rows = conn.execute(
-        """SELECT e.id, e.title FROM local_exercises e
-           LEFT JOIN exercise_creations c ON c.id = e.id
-           WHERE e.origin='hevy' OR e.hevy_id IS NOT NULL OR COALESCE(c.state,'') != 'rejected'""").fetchall()
+    rows = conn.execute('SELECT id, title FROM local_exercises').fetchall()
     return any(r['id'] != except_id and r['title'].strip().casefold() == key for r in rows)
+
+
+# ── Record key <-> Hevy ID ─────────────────────────────────────────────────────
+
+def _local_keyed(conn, key):
+    row = conn.execute(
+        """SELECT l.hevy_id FROM exercise_creations c JOIN local_exercises l ON l.id = c.id
+           WHERE c.id=? AND c.local_keyed=1""", (key,)).fetchone()
+    return row
+
+
+def hevy_id_for_key(conn, key):
+    """The real Hevy ID for an exercise record key, or None while Hevy has no copy.
+    Older exercises and the Hevy catalog are keyed by their Hevy ID already."""
+    row = _local_keyed(conn, key)
+    return (row['hevy_id'] if row else key)
+
+
+def key_for_hevy_id(conn, hevy_id):
+    """The record key an exercise is filed under: its local ID when it was made here, else the Hevy ID."""
+    row = conn.execute(
+        """SELECT c.id FROM exercise_creations c JOIN local_exercises l ON l.id = c.id
+           WHERE c.local_keyed=1 AND l.hevy_id=?""", (str(hevy_id),)).fetchone()
+    return row['id'] if row else hevy_id
+
+
+def is_local_only(conn, key):
+    """True for an exercise made here that Hevy does not have yet: it has local history only."""
+    row = _local_keyed(conn, key)
+    return bool(row) and row['hevy_id'] is None
+
+
+def is_local_keyed(conn, key):
+    return _local_keyed(conn, key) is not None
+
+
+def migrate_creations(conn):
+    """One-time, idempotent: give every pre-Phase-2 creation a backup state. Hevy-confirmed ones keep
+    their Hevy ID as the record key. Ones Hevy never confirmed become usable here under their local ID
+    and wait for the Hevy copy (uncertain ones are looked up, read-only, never reposted)."""
+    now = time.time()
+    iso = time.strftime('%Y-%m-%dT%H:%M:%S+00:00', time.gmtime(now))
+    for row in conn.execute('SELECT * FROM exercise_creations WHERE backup_state IS NULL').fetchall():
+        identity, body = row['id'], json.loads(row['payload'])
+        prefs = json.loads(row['preferences'] or '{}')
+        if row['remote_id']:
+            save_created(conn, identity, body)
+            link_hevy(conn, identity, row['remote_id'])
+            conn.execute('INSERT INTO hevy_exercise_cache(id,title,primary_muscle) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET '
+                         'title=excluded.title, primary_muscle=excluded.primary_muscle', (row['remote_id'], body['title'], body['muscle_group']))
+            key, keyed, state, check_at = row['remote_id'], 0, 'backed_up', None
+        else:
+            save_created(conn, identity, body)
+            conn.execute('INSERT INTO hevy_exercise_cache(id,title,primary_muscle) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET '
+                         'title=excluded.title, primary_muscle=excluded.primary_muscle', (identity, body['title'], body['muscle_group']))
+            key, keyed = identity, 1
+            state, check_at = ('rejected', None) if row['state'] == 'rejected' else ('needs_check', iso)
+        if prefs:
+            conn.execute('INSERT OR IGNORE INTO exercise_refs(exercise_template_id,step_kg,step_lb,bar_kg,chain_kg,rest_sec,weight_unit) '
+                         'VALUES(?,?,?,?,?,?,?)', (key, *[prefs.get(k) for k in ('step_kg', 'step_lb', 'bar_kg', 'chain_kg', 'rest_sec', 'weight_unit')]))
+        conn.execute("UPDATE exercise_creations SET state='complete', local_keyed=?, backup_state=?, next_backup_at=?, backup_error=? WHERE id=?",
+                     (keyed, state, check_at, 'Hevy did not confirm this exercise; checking Hevy.' if state == 'needs_check' else None, identity))
 
 
 def get(conn, identity):

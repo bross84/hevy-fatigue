@@ -92,6 +92,14 @@ class TrainingMaxCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.hevy = self.hevy_cls.return_value
         self.hevy.create_workout.side_effect = lambda body: {'id': str(__import__('uuid').uuid4())}
+        wenv = mock.patch.dict(os.environ, {'HEVY_WRITES_ENABLED': '1'})  # mocked client only
+        wenv.start(); self.addCleanup(wenv.stop)
+
+    def backup(self, minutes=0):
+        """One backup-worker pass against the mocked Hevy client, as if `minutes` had passed."""
+        from datetime import datetime, timedelta, timezone
+        from rackbook import hevy_backup
+        return hevy_backup.run_once(lambda: self.hevy, now=datetime.now(timezone.utc) + timedelta(minutes=minutes))
 
     def _save(self, e):
         return self.client.post("/hevy/workouts", json=e)
@@ -148,10 +156,14 @@ class TestBadTsStopsTheSave(TrainingMaxCase):
         self.hevy.create_workout.assert_not_called()
         self.assertFalse(self._tm()["found"])
 
-    def test_if_hevy_fails_the_tm_does_not_change(self):
+    def test_the_tm_is_saved_with_the_workout_even_if_hevy_is_down(self):
         self.hevy.create_workout.side_effect = httpx.ConnectError("down")
-        self.assertEqual(502, self._save(entry(S(292, 5, 8, ts=True))).status_code)
-        self.assertFalse(self._tm()["found"])
+        self.assertEqual(200, self._save(entry(S(292, 5, 8, ts=True))).status_code)
+        self.backup()
+        self.assertTrue(self._tm()["found"])
+        self.assertEqual(292, self._tm()["weight_lb"])
+        with main.get_db() as conn:
+            self.assertEqual(1, conn.execute("SELECT COUNT(*) FROM training_max_history").fetchone()[0])
 
 
 if __name__ == "__main__":

@@ -25,7 +25,7 @@ vm.runInContext(script,context);
  assert.match(settingsTab,/href="\/training\/trial">View trial results/);
  assert.ok(!settings.includes('/training/legacy'),'No link to the retired settings page');
  assert.ok(!fs.existsSync(path.join(root,'index.html')),'Retired settings page is gone');
- for(const file of ['log.html','mesocycles.html','recent.html','progress.html','stress.html','rpe_charts.html','trial.html']){
+ for(const file of ['log.html','mesocycles.html','progress.html','stress.html','rpe_charts.html','trial.html']){
   const text=fs.readFileSync(path.join(root,file),'utf8'),nav=text.match(/<nav class="app-nav"[\s\S]*?<\/nav>/)[0];
   assert.ok(!nav.includes('href="/training/trial"'),file+' keeps Model trial out of main navigation');
  }

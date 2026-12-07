@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <script src="/training/static/training.js?v=2"></script>
-  <script src="/training/static/exercise-create.js?v=3"></script>
-  <link rel="stylesheet" href="/training/static/exercise-create.css?v=3" />
-  <script src="/training/static/save-recovery.js?v=3"></script>
+  <script src="/training/static/exercise-create.js?v=4"></script>
+  <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
+  <script src="/training/static/save-recovery.js?v=5"></script>
   <script src="/training/static/draft-transfer.js?v=3"></script>
   <script src="/training/static/session-review.js?v=4"></script>
   <script src="/training/static/joint-hold.js?v=1"></script>
@@ -12,7 +12,7 @@
   <script src="/training/static/session-motivation.js?v=4"></script>
   <script src="/training/static/plan-proposal.js?v=5"></script>
   <script src="/training/static/plan-change.js?v=1"></script>
-  <script src="/training/static/app-menu.js?v=4"></script>
+  <script src="/training/static/app-menu.js?v=5"></script>
   <script src="/training/static/ai-coach.js?v=3"></script>
   <script src="/training/static/logger-layout.js?v=13"></script>
   <link rel="icon" type="image/png" sizes="192x192" href="/training/static/icon-192.png" />
@@ -413,7 +413,7 @@
     <div class="msg ok">Workout saved.</div>
     <div id="trialResults"></div>
     <button id="again" class="wide" type="button" style="margin-bottom:8px">Log another workout</button>
-    <p style="text-align:center"><a href="/training/recent">See it in Recent workouts</a></p>
+    <p style="text-align:center"><a href="/#workouts">See it in Workouts</a></p>
   </section>
 </main>
 
@@ -2585,6 +2585,7 @@
   function squareCard(e, isRecent, muscle) {
     const b = el("button", "sq" + (isRecent ? " recent" : "")); b.type = "button"; b.title = e.title;
     b.append(el("span", "t", e.title), el("span", "m", muscle || ""));
+    const hevyChip = ExerciseCreate.chip(e); if (hevyChip) b.append(hevyChip);
     b.addEventListener("click", () => {
       if (swapTarget?.choose) {
         swapTarget.choose(e); closeExercisePicker();
@@ -2612,6 +2613,8 @@
       actions.append(create);
     }
     box.append(actions);
+    const hevyNotice = ExerciseCreate.notice(catalog, async () => { catalog = await api("/exercises"); renderResults(); });
+    if (hevyNotice) box.append(hevyNotice);
     if (!catalog.length) {
       box.append(el("p", "muted", "No exercises cached yet. Pull your exercise list from Hevy first."));
       const sync = el("button", "wide", "Sync exercises from Hevy"); sync.type = "button";
@@ -2771,7 +2774,7 @@
     '<p id="saveSetCount"></p><p id="saveExcludedCount"></p><ul id="saveExcludedSets"></ul>' +
     '<fieldset id="saveSessionRpe" class="session-rpe"><legend>Session RPE <span class="muted">· optional</span></legend>' +
     '<p class="muted">How hard was the whole session?</p><div class="session-rpe-picks" role="group" aria-label="Session RPE"></div></fieldset>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:12px"><button id="keepTraining" type="button" autofocus>Keep training</button><button id="confirmSave" type="button" class="primary">Save to Hevy</button></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:12px"><button id="keepTraining" type="button" autofocus>Keep training</button><button id="confirmSave" type="button" class="primary">Save workout</button></div>' +
     '<button id="saveDiscard" type="button" class="finish-discard">Discard workout</button>';
   document.body.append(saveDialog);
   let pendingSaveEntry = null;
@@ -2846,6 +2849,7 @@
       $("done").querySelector(".msg").textContent = saved.plan_warning || "Workout saved.";
       showTrialResults(saved.trial_results, entry.exercises);
       WorkoutSave.monitoring(saved);
+      WorkoutSave.backup(saved);
     } catch (err) {
       if (draft !== workoutBeingSaved) return;
       say(err.message + " Your frozen workout is retained. Check save status before continuing.", { sticky: true });
@@ -2862,6 +2866,7 @@
     clearDraft(); show('done');
     $('done').querySelector('.msg').textContent='Workout saved.';
     WorkoutSave.monitoring(saved);
+    WorkoutSave.backup(saved);
   }
   DraftTransfer.install('workout-draft');
 

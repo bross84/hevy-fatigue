@@ -37,6 +37,14 @@ class MesocycleCase(unittest.TestCase):
         self.hevy = self.mock.start().return_value
         self.addCleanup(self.mock.stop)
         self.hevy.create_workout.return_value = {'id':'saved-planned'}
+        wenv = patch.dict(os.environ, {'HEVY_WRITES_ENABLED': '1'})  # mocked client only
+        wenv.start(); self.addCleanup(wenv.stop)
+
+    def backup(self, minutes=0):
+        """One backup-worker pass against the mocked Hevy client, as if `minutes` had passed."""
+        from datetime import datetime, timedelta, timezone
+        from rackbook import hevy_backup
+        return hevy_backup.run_once(lambda: self.hevy, now=datetime.now(timezone.utc) + timedelta(minutes=minutes))
 
     def create(self):
         response = self.client.post('/api/mesocycles', json=document())
@@ -129,22 +137,25 @@ class MesocycleCase(unittest.TestCase):
 
     def test_advance_only_after_success_and_retry_does_not_post_twice(self):
         p=self.create(); entry=self.workout(p)
+        # Local first (ADR 0003): the save completes the microcycle step even while Hevy is offline.
         self.hevy.create_workout.side_effect=httpx.ConnectError('offline')
-        self.assertEqual(502,self.client.post('/hevy/workouts',json=entry).status_code)
-        self.assertEqual([],self.client.get('/api/mesocycles/'+p['id']).json()['completed'])
-        self.hevy.create_workout.side_effect=None
         response=self.client.post('/hevy/workouts',json=entry)
         self.assertEqual(200,response.status_code,response.text)
-        self.assertEqual('saved-planned',response.json()['id'])
+        self.assertEqual('queued',response.json()['backup_state'])
         done=self.client.get('/api/mesocycles/'+p['id']).json()['completed']
         self.assertEqual(['day-a'],[d['session_id'] for d in done])
+        self.backup()
+        self.assertEqual(1,self.hevy.create_workout.call_count)
+        self.hevy.create_workout.side_effect=None
+        self.backup(minutes=2)
+        self.assertEqual(2,self.hevy.create_workout.call_count)
+        status=self.client.get('/workout-saves/'+response.json()['client_workout_id']).json()
+        self.assertEqual(('backed_up','saved-planned'),(status['backup_state'],status['hevy_workout_id']))
         original=self.client.get('/api/mesocycles/'+p['id']).json()['weeks'][0]['sessions'][0]
         self.assertEqual(1,original['exercises'][0]['sets'][0]['reps'])
-        self.assertEqual(2,self.hevy.create_workout.call_count)
-        self.assertEqual(200,self.client.post('/hevy/workouts',json=entry).status_code)
-        self.assertEqual(2,self.hevy.create_workout.call_count)
-        entry['start_time']='2026-10-18T10:00:00Z'
-        self.assertEqual(409,self.client.post('/hevy/workouts',json=entry).status_code)
+        # Saving the same workout again, or another workout for a finished step, makes no second copy in Hevy.
+        self.assertEqual(409,self.client.post('/hevy/workouts',json={**entry,'start_time':'2026-10-18T10:00:00Z'}).status_code)
+        self.backup(minutes=10)
         self.assertEqual(2,self.hevy.create_workout.call_count)
 
     def test_bad_plan_link_is_rejected_before_hevy_write(self):
@@ -153,12 +164,20 @@ class MesocycleCase(unittest.TestCase):
         self.assertEqual(409,self.client.post('/hevy/workouts',json=entry).status_code)
         self.hevy.create_workout.assert_not_called()
 
-    def test_progress_recording_failure_does_not_invite_duplicate_save(self):
-        p=self.create()
+    def test_progress_recording_failure_saves_nothing_and_the_same_save_is_safe_to_retry(self):
+        # Microcycle completion is part of the one local commit (ADR 0003): if it fails, nothing is saved, so
+        # retrying the same save cannot make a duplicate, and nothing was ever sent to Hevy.
+        p=self.create();entry=self.workout(p);entry['client_workout_id']='11111111-1111-4111-8111-111111111111'
         with self.assertLogs('rackbook.workout_saves',level='ERROR'), patch('rackbook.main.mesocycles.complete',side_effect=RuntimeError('disk full')):
-            response=self.client.post('/hevy/workouts',json=self.workout(p))
-        self.assertEqual(200,response.status_code)
-        self.assertIn('Do not save',response.json()['plan_warning'])
+            response=self.client.post('/hevy/workouts',json=entry)
+        self.assertEqual(500,response.status_code)
+        self.assertEqual([],self.client.get('/api/mesocycles/'+p['id']).json()['completed'])
+        self.backup()
+        self.hevy.create_workout.assert_not_called()
+        retry=self.client.post('/hevy/workouts',json=entry)
+        self.assertEqual(200,retry.status_code,retry.text)
+        self.assertEqual(['day-a'],[d['session_id'] for d in self.client.get('/api/mesocycles/'+p['id']).json()['completed']])
+        self.backup()
         self.hevy.create_workout.assert_called_once()
 
     def test_archive_preserves_document_and_completion(self):

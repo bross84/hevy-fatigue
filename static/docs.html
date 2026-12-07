@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Hevy Fatigue — Methodology & Reference</title>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
-<script src="/training/static/app-menu.js?v=4"></script>
+<script src="/training/static/app-menu.js?v=5"></script>
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
 <style>
 /* ══════════════════════════════════════════════════════
@@ -742,6 +742,10 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       <h3>Session RPE from the Log (feel check)</h3>
       <p>When you finish a workout on the Log page, the Finish box asks an optional <strong>Session RPE</strong>: how hard the whole session was, on the same 4–10 half-step scale as your set RPEs. It is saved with the workout and fills that session's sRPE on the dashboard when it imports, unless you have already entered one there (a dashboard value always wins).</p>
       <p>For sessions scored from your sets (not sessions currently scored as conditioning or cardio), it works as a small <strong>feel check</strong> on whole-body (central) stress only. The app compares the session RPE with the average RPE of that session's rated sets, and compares that gap with your usual gap over your last 10 rated sessions in 8 weeks (it needs 5 first). Each point harder than usual adds 5% to that session's whole-body stress, each point easier takes 5% off, never more than ±15%. Muscle (peripheral) and Knee/Hip/Push/Pull pattern stress are not changed, sRPE × minutes is not used, and it applies only to workouts from the day this version first ran. A session that was nudged shows a short note in its details, and the weekly coaching call sees how recent sessions felt against usual: consistently easier sessions with low fatigue can be a sign there is room to push.</p>
+      <h3>Saving a workout: here first, Hevy second</h3>
+      <p>When you finish a workout on the Log page it is saved on this server first, so a slow Hevy, no signal or a missing Hevy key never loses it. Hevy gets a backup copy a moment later. The Log page shows <strong>Saved · backing up to Hevy</strong>, then <strong>Saved · backed up to Hevy</strong>, or <strong>Saved · Hevy backup is off</strong> while Hevy writes are switched off.</p>
+      <p>If Hevy's answer is unclear, the page says <strong>Saved here. Hevy backup needs a check</strong>. Your workout is safe. <strong>Check Hevy</strong> looks for the copy without sending anything. <strong>Send again</strong> makes a new copy, so use it only when the workout isn't already in Hevy. If Hevy refuses a workout, the page shows Hevy's reason.</p>
+      <p>If you edit a workout in Hevy, the edit comes back here unless this app has changes Hevy hasn't received yet. Then this app's copy wins and Show Details says so. On the Workouts tab, <strong>Delete workout</strong> moves a workout to <strong>Archived workouts</strong>, where <strong>Restore</strong> brings it back. Hevy's app can't be told to delete, so delete the Hevy copy by hand. A workout deleted in Hevy is archived here too.</p>
     </section>
 
     <!-- ═══════════════════════════════════════════ -->

@@ -9,3 +9,7 @@
 .exercise-create [hidden] { display:none; }
 .exercise-source-results { max-height:220px; overflow-y:auto; }
 .exercise-source-results button { display:block; width:100%; text-align:left; margin:0; padding:10px; }
+.hevy-chip { display:block; margin-top:3px; font-size:11px; opacity:.85; }
+.hevy-chip.check { color:#d9534f; opacity:1; }
+.hevy-notice { margin:8px 0; padding:8px 10px; font-size:13px; border:1px solid var(--line,#8884); border-radius:8px; }
+.hevy-notice button { min-height:36px; margin:4px 6px 0 0; touch-action:manipulation; }
