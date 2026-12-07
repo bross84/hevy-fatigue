@@ -1121,3 +1121,19 @@ Prepared and tested locally only. No cutover, service retirement or source-proje
   exercises still waiting in the queue stay in the logging database; do not delete them.
 - After release, check on a real phone that Recent and history load with the Hevy key removed or the switch Paused, and
   that Paused → On sends the waiting items once.
+
+## Rest alerts (#237)
+
+Rebuild the app image with the pinned pywebpush dependency. Use the existing
+single-process host startup. Alongside the Rackbook SQLite backup, preserve
+`rest-alert-vapid.pem` from the directory containing `RACKBOOK_DB_PATH`.
+The Compose path is `/training-data/rest-alert-vapid.pem` on the existing
+training volume. First startup creates the key. Restore it with the logging
+database, keeping it private and separate from the host Hevy credential key.
+Keep the previous image, databases and keys available for rollback.
+
+Verify a local build using temporary databases and the recording sender in
+`tools.preview_app`. A copied-data read-only preview also selects a recording
+sender. Set `REST_ALERTS_RECORD_ONLY=1` for isolated startup checks.
+After a change of HTTPS origin, enable alerts again on each device that should
+receive them. Brian's on-phone acceptance checklist is in issue #237.

@@ -2055,3 +2055,20 @@ Owner decision (ADR 0003, Phase 3): the Log page and history work from this serv
 - While Paused or Off, Sync Now and Force Full Sync say so and change nothing (Force Full Sync never wipes).
 - Unchanged: Hevy-imported inputs, same-day cutoff, missing-data rules, trial timing, frozen trial records, separate
   host and logging databases, `HEVY_WRITES_ENABLED` defaulting to 0.
+
+## Rest alerts (#237, fixes #236)
+
+On Log, the bottom row of the idle Rest timer sheet enables a notification for
+this device. On iPhone, open the installed Home Screen app and grant notification
+permission. Starting a rest sends its remaining seconds to Rackbook. Adjustments
+and reload replace the pending alert for that subscription. Skip or stop cancels
+it. Only the initiating device is scheduled. There is one completion notification
+and no advance warning. Tapping the notification opens or focuses the Log page.
+
+The mounted host starts the delivery worker after logging initialization. Rackbook
+stores subscriptions and alerts beside its existing logging tables. The worker
+claims a due row before network I/O, makes one attempt, and expires rows over
+60 seconds late. A 404 or 410 removes the dead subscription. Delivery needs a
+connection and device permission. Sound, Silent mode, Focus and Watch routing
+follow device settings. The page itself stays silent. The lock screen shows a
+notification when rest ends, without a running countdown.

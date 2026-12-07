@@ -1,0 +1,84 @@
+(() => {
+  const storageKey = "training.restAlertEndpoint";
+  let queue = Promise.resolve();
+  function endpoint() {
+    try { return localStorage.getItem(storageKey); } catch { return null; }
+  }
+  async function request(route, method, payload) {
+    const response = await fetch(trainingUrl("/api/push/" + route), {
+      method, headers: {"Content-Type": "application/json"},
+      body: payload ? JSON.stringify(payload) : undefined,
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error("Rest alert request failed");
+    return response;
+  }
+  function sync(end, exercise) {
+    // Capture the timer at the tap. Serialize requests so a skip cannot lose to a slower start.
+    const device = endpoint();
+    if (!device) return;
+    const working = (exercise?.sets || []).filter(set => set.type !== "warmup");
+    const next = working.findIndex(set => !set.done);
+    const exercise_title = exercise?.title || "";
+    const next_set_label = next < 0 ? "" : "set " + (next + 1) + " of " + working.length;
+    queue = queue.then(() => {
+      const seconds = Math.ceil((end - Date.now()) / 1000);
+      if (end === null) return request("rest-alert", "DELETE", {endpoint: device});
+      if (seconds > 0) return request("rest-alert", "PUT", {
+        endpoint: device, remaining_seconds: seconds, exercise_title, next_set_label
+      });
+    }).catch(() => {});
+  }
+  function describe() {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (ios && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches)
+      return {label: "Rest alerts need the Home Screen app — Share, then Add to Home Screen", disabled: true};
+    if (globalThis.Notification?.permission === "denied")
+      return {label: "Turn on rest alerts", desc: "Allow notifications for this app in Settings → Notifications.", disabled: true};
+    if (endpoint() && globalThis.Notification?.permission === "granted")
+      return {label: "Rest alerts on ✓", desc: "Tap to turn off on this device"};
+    return {label: "Turn on rest alerts", desc: "Chime on your lock screen when rest ends. Music keeps playing.",
+      disabled: !("PushManager" in globalThis && "Notification" in globalThis && navigator.serviceWorker)};
+  }
+  function render(button, state) {
+    button.textContent = state.label;
+    if (state.desc) {
+      const hint = document.createElement("small");
+      hint.textContent = state.desc;
+      button.append(hint);
+    }
+    button.disabled = !!state.disabled;
+  }
+  async function toggle(button) {
+    button.disabled = true;
+    try {
+      if (endpoint() && Notification.permission === "granted") {
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        await queue;
+        await request("subscription", "DELETE", {endpoint: endpoint()});
+        localStorage.removeItem(storageKey);
+        if (subscription) await subscription.unsubscribe();
+      } else {
+        // iOS requires the permission prompt directly in the tap handler.
+        if (await Notification.requestPermission() === "granted") {
+          const registration = await navigator.serviceWorker.ready;
+          let subscription = await registration.pushManager.getSubscription();
+          if (!subscription) {
+            const response = await request("vapid-public-key", "GET");
+            const {public_key} = await response.json();
+            const bytes = atob(public_key.replace(/-/g, "+").replace(/_/g, "/"));
+            subscription = await registration.pushManager.subscribe({
+              userVisibleOnly: true, applicationServerKey: Uint8Array.from(bytes, c => c.charCodeAt(0))
+            });
+          }
+          await request("subscription", "POST", subscription.toJSON());
+          localStorage.setItem(storageKey, subscription.endpoint);
+        }
+      }
+    } catch { /* The row remains available for another tap. */ }
+    render(button, describe());
+  }
+  globalThis.RestAlerts = {sync, describe, render, toggle};
+})();

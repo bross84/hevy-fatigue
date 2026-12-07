@@ -509,6 +509,18 @@ def calculate_stress_scores(
 
 # --- Startup ---
 @app.on_event("startup")
+async def start_host():
+    from rackbook import rest_alerts
+    startup()
+    rest_alerts.start(app)
+
+
+@app.on_event("shutdown")
+async def stop_host():
+    from rackbook import rest_alerts
+    await rest_alerts.stop(app)
+
+
 def startup():
     from rackbook.config import monitoring_read_path_problem, validate_database_paths
     from database import _db_path

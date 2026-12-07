@@ -17,6 +17,7 @@ os.environ.update(DB_PATH=str(Path(_data.name)/'host.db'),
 import main
 from rackbook import main as training, hevy_client, mesocycles
 from rackbook.database import get_db
+from rackbook.rest_alerts import RecordingSender
 
 
 class MockHevy:
@@ -39,7 +40,13 @@ class MockHevy:
 hevy_client.HevyClient=MockHevy
 main.import_hevy_data=lambda db:{'status':'mocked preview','imported':0}
 app=main.app
+app.state.rest_alert_sender = RecordingSender()
 atexit.register(lambda: main.SessionLocal.kw['bind'].dispose())
+
+
+@app.get("/_preview/rest-alert-count")
+def recorded_rest_alert_count():
+    return {"recorded": len(app.state.rest_alert_sender.calls)}
 
 
 @app.on_event('startup')

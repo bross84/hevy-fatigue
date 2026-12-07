@@ -2191,3 +2191,28 @@ host, hold the **record key**. Real Hevy IDs appear only in the places below.
 - Not automated, needs Brian: the Settings card on a real phone; Recent and history with the Hevy key removed; Paused → On
   against real Hevy; the real database's older Hevy-only workouts showing in Recent (warm-ups are not imported, so only
   working sets show).
+
+## Rest alerts (#237, fixes #236) — local verification, 2026-12-06
+
+| Check | Baseline (matching committed files) | Working dev checkout |
+|---|---|---|
+| Host Python suite | 415 passed | 415 passed |
+| Rackbook Python suite | 635 passed | 640 passed |
+| All host and Rackbook Node test files | 53 passed | 55 passed (includes one concurrent session-log check) |
+
+No baseline failures. The five new Python tests exercised scheduling, replacement,
+cancellation, separate devices, late alerts across restart, stable keys, 404/410
+cleanup, failed delivery, competing workers and the subscription/timer routes.
+The Node rest-alert check covered ordered requests, failed connections, unchanged
+timer state, notification display and both click destinations.
+
+Docker built the image with the pinned dependency. On 127.0.0.1:8135, a disposable
+container ran the mounted host via tools.preview_app with temporary SQLite and a
+recording sender. Edge exercised the approved row, opt-in, start, adjustment,
+reload, Skip, one recorded delivery from the host worker, and opt-out. The original
+hevy-fatigue-dev container was restored with the same ID. No real push went out.
+
+Physical-device and deployed-data checks are pending. Brian's checklist in #237
+covers Home Screen setup on live HTTPS, lock-screen sound with speaker and
+headphones, uninterrupted music, Silent/Focus, foreground alerts, Skip and timing
+changes, tablet isolation and Apple Watch mirroring.
