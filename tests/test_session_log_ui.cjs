@@ -10,7 +10,7 @@ for(const gone of ['Session Verification Queue','loadSessionVerificationQueue','
   assert.ok(!html.includes(gone),'still present: '+gone);
 
 const fns=between('// Session Log filters (#200)','function setSessionLogFilter');
-const render=between('function renderSessionLog()','\nfunction ');
+const render=between('function renderSessionLog(','\nfunction ');
 const save=between('async function saveSessionLogEdit','function _sessionDetailMetric');
 const context=vm.createContext({});
 vm.runInContext('let sessionLogFilter="all";function _fmt1(v){return Number(v).toFixed(1);}let sessionLogFatiguePayload=null;'+fns+

@@ -7,3 +7,4 @@ __pycache__/
 data/analysis/
 *.log
 artifacts/
+rest-alert-vapid.pem

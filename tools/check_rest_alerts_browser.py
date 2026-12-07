@@ -1,0 +1,77 @@
+"""Check opt-in, timer controls, reload and mounted delivery on the disposable preview."""
+import time
+
+from playwright.sync_api import expect, sync_playwright
+
+URL = "http://127.0.0.1:8135"
+COUNT = URL + "/_preview/rest-alert-count"
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(channel="msedge", headless=True)
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    marker = context.request.get(COUNT)
+    assert marker.ok and marker.json() == {"recorded": 0}, "Requires a fresh recording preview"
+    context.route("https://**/*", lambda route: route.abort())
+    # Replace the platform subscription API before page scripts run. No push service is contacted.
+    context.add_init_script("""
+      Object.defineProperty(window, "Notification", {value: {
+        get permission() { return sessionStorage.allowed || "default"; },
+        async requestPermission() { sessionStorage.allowed = "granted"; return "granted"; }
+      }});
+      const fake = {
+        endpoint: "https://web.push.apple.com/rest-alert-browser-fixture",
+        toJSON() { return {endpoint: this.endpoint, keys: {auth: "fake", p256dh: "fake"}}; },
+        async unsubscribe() { return true; }
+      };
+      Object.defineProperty(PushManager.prototype, "subscribe", {value: async () => fake});
+      Object.defineProperty(PushManager.prototype, "getSubscription", {value: async () => null});
+    """)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(URL + "/training/log")
+    page.get_by_role("button", name="Start an empty workout", exact=True).click()
+    pill = page.locator("#restPill")
+    pill.click()
+    row = page.get_by_role("button", name="Turn on rest alerts", exact=False)
+    expect(row).to_contain_text("Chime on your lock screen when rest ends. Music keeps playing.")
+    row.click()
+    expect(page.get_by_role("button", name="Rest alerts on ✓", exact=False)).to_be_visible()
+    route = URL + "/training/api/push/rest-alert"
+
+    def response(method):
+        return page.expect_response(lambda r: r.url == route and r.request.method == method)
+
+    with response("PUT") as scheduled:
+        page.get_by_role("button", name="Start 3:00", exact=True).click()
+    assert scheduled.value.status == 204
+    page.wait_for_function("Date.now() >= ghostUntil")
+    pill.click()
+    with response("PUT") as nudged:
+        page.get_by_role("button", name="+15", exact=True).click()
+    assert 193 <= nudged.value.request.post_data_json["remaining_seconds"] <= 195
+    with response("PUT") as restored:
+        page.reload()
+    assert restored.value.status == 204
+    pill.click()
+    with response("DELETE") as cancelled:
+        page.get_by_role("button", name="Skip", exact=True).click()
+    assert cancelled.value.status == 204
+    assert page.evaluate("restEnd === null")
+    with response("PUT"):
+        page.evaluate("restStart(1, null)")
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        recorded = context.request.get(COUNT).json()["recorded"]
+        if recorded:
+            break
+        time.sleep(.1)
+    assert recorded == 1, f"Expected a single recorded delivery, got {recorded}"
+    page.wait_for_function("restDone")
+    pill.click()
+    pill.click()
+    page.get_by_role("button", name="Rest alerts on ✓", exact=False).click()
+    expect(page.get_by_role("button", name="Turn on rest alerts", exact=False)).to_be_visible()
+    assert not errors, errors
+    browser.close()
+    print("Mounted recording preview passed opt-in, start, nudge, reload, skip, delivery and opt-out.")

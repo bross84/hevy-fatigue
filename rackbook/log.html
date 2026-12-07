@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <script src="/training/static/training.js?v=2"></script>
+  <script src="/training/static/rest-alerts.js?v=1"></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/save-recovery.js?v=5"></script>
@@ -146,6 +147,8 @@
     .sheetgrid button { min-height: 52px; padding: 0; font-size: 18px; font-variant-numeric: tabular-nums; }
     .sheetgrid button.on { background: var(--accent); color: var(--bg); border-color: transparent; font-weight: 500; }
     .sheetgrid.list button { text-align: left; padding: 8px 14px; font-size: 17px; }
+    .sheetgrid.list button.rest-alert { border-color: var(--accent); }
+    .sheetgrid.list button.rest-alert small { display: block; }
     .sheetgrid.list button.danger { color: var(--danger); }
     .sheetgrid button.compact { font-size: 15px; line-height: 1.25; padding: 4px 6px; }
     .sheetgrid button.keep { grid-column: 1 / -1; font-size: 16px; padding: 4px 8px; height:4.5em; overflow:auto; }
@@ -3073,8 +3076,12 @@
     const ex = restNextEx(), items = [{ v: "start", label: "Start " + restLabel(restNext() || restSecs || 180) }];
     if (ex) items.push({ v: "exercise", label: ex.title + " rest " + restLabel(restFor(ex)) + " \u25BE" });
     items.push({ v: "default", label: "Default rest " + restLabel(restSecs) + " \u25BE" });
-    openSheet("Rest timer", "Starts by itself when you tick a working set.", items, 1,
-      (v) => { if (v === "start") restStartNext(); else if (v === "exercise") openExerciseRest(ex); else $("restPick").click(); });
+    const alertState = globalThis.RestAlerts?.describe();
+    if (alertState) items.push({v: "alerts", cls: "rest-alert", stay: true, ...alertState});
+    const sheet = openSheet("Rest timer", "Starts by itself when you tick a working set.", items, 1,
+      (v) => { if (v === "start") restStartNext(); else if (v === "exercise") openExerciseRest(ex);
+        else if (v === "alerts") RestAlerts.toggle(sheet.buttons.alerts); else $("restPick").click(); });
+    if (alertState) sheet.buttons.alerts.disabled = !!alertState.disabled;
   });
   // Silent rest completion: never take an audio session away from the athlete's music.
   function restNotify() {
@@ -3088,8 +3095,9 @@
   function restStart(secs, ex) {
     restEnd = Date.now() + secs * 1000; restTotal = secs; restDone = false; restKept = false; restExId = ex ? ex.id : null; restSave();
     clearInterval(restTimer); restTimer = setInterval(restLoop, 250); restRender();
+    globalThis.RestAlerts?.sync(restEnd, ex);
   }
-  function restStop() { restEnd = null; restDone = false; clearInterval(restTimer); restSave(); restRender(); }
+  function restStop() { restEnd = null; restDone = false; clearInterval(restTimer); restSave(); restRender(); globalThis.RestAlerts?.sync(null); }
   async function keepAwake() {
     try {
       if (navigator.wakeLock && !document.hidden && !wake) {
@@ -3105,6 +3113,7 @@
     restEnd = Math.max(Date.now() + 1000, restEnd + secs * 1000);
     restTotal = Math.max(1, restTotal + (restEnd - was) / 1000);
     restSave(); restRender();
+    globalThis.RestAlerts?.sync(restEnd, restExercise());
   }
   $("restMinus").addEventListener("click", () => restNudge(-15));
   $("restPlus").addEventListener("click", () => restNudge(15));
@@ -3116,7 +3125,11 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { keepAwake(); restLoop(); } });
   document.addEventListener("jointhold", () => { if (draft) renderWorkout(); });
   restRender();
-  if (restEnd !== null) restTimer = setInterval(restLoop, 250);
+  if (restEnd !== null) {
+    restTimer = setInterval(restLoop, 250);
+    const restored = loadDraft()?.exercises?.find(ex => String(ex.id) === String(restExId));
+    globalThis.RestAlerts?.sync(restEnd, restored);
+  }
 
   // ── Unit switch ──────────────────────────────────────────────────────────
   function showUnit() {

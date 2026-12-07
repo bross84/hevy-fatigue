@@ -3621,6 +3621,7 @@ let sessionLogRows = [];
 const SESSION_LOG_PAGE_SIZE = 50;
 let sessionLogOffset = 0;
 let sessionLogHasMore = false;
+let sessionLogObserver = null, sessionLogLoading = false, sessionLogLoadFailed = false, sessionLogGen = 0;
 let sessionLogFilter = 'all';
 let sessionLogFatiguePayload = null;
 let sessionDetailCache = {};
@@ -5859,8 +5860,38 @@ function setSessionLogFilter(filterKey) {
   renderSessionLog();
 }
 
+// Older sessions load as the list nears its end (#234); the button only appears if that fails or the browser can't watch scrolling.
+function _sessionLogEndInner() {
+  if (sessionLogLoadFailed || typeof IntersectionObserver === 'undefined') {
+    return `<button class="btn btn-secondary" onclick="loadMoreSessionLog()">${sessionLogLoadFailed ? "Couldn't load more. Try again" : 'Load More'}</button>`;
+  }
+  return '<span class="muted">Loading more…</span>';
+}
+
+function _watchSessionLogEnd() {
+  if (sessionLogObserver) { sessionLogObserver.disconnect(); sessionLogObserver = null; }
+  const end = document.getElementById('session-log-end');
+  if (!end || !sessionLogHasMore || sessionLogLoadFailed || typeof IntersectionObserver === 'undefined') return;
+  sessionLogObserver = new IntersectionObserver(entries => {
+    if (entries.some(e => e.isIntersecting)) loadMoreSessionLog();
+  }, { rootMargin: '600px 0px' });
+  sessionLogObserver.observe(end);
+}
+
 async function loadMoreSessionLog() {
-  await _loadSessionLogPage(true);
+  if (sessionLogLoading || !sessionLogHasMore) return;
+  sessionLogLoading = true;
+  sessionLogLoadFailed = false;
+  try {
+    await _loadSessionLogPage(true);
+  } catch (e) {
+    sessionLogLoadFailed = true;
+    const end = document.getElementById('session-log-end');
+    if (end) end.innerHTML = _sessionLogEndInner();
+    _watchSessionLogEnd();
+  } finally {
+    sessionLogLoading = false;
+  }
 }
 
 function _resetSessionLogDetail(card) {
@@ -6297,7 +6328,7 @@ async function toggleSessionDetail(btn) {
   }
 }
 
-function renderSessionLog() {
+function renderSessionLog(appendRows) {
   const wrap = document.getElementById('session-log-wrap');
   if (!wrap) return;
 
@@ -6309,24 +6340,9 @@ function renderSessionLog() {
     ['no-srpe', 'No session RPE'],
   ].map(([key, label]) => `<button class="${sessionLogFilter === key ? 'active' : ''}" onclick="setSessionLogFilter('${key}')">${label}</button>`).join('');
 
-  if (!filtered.length) {
-    wrap.innerHTML = `
-      <div class="session-log-toolbar">
-        <div class="btn-group">${filterButtons}</div>
-        <div class="session-log-count">0 sessions</div>
-      </div>
-      <div class="session-log-empty">No sessions match the current filter.</div>
-    `;
-    return;
-  }
-
-  wrap.innerHTML = `
-    <div class="session-log-toolbar">
-      <div class="btn-group">${filterButtons}</div>
-      <div class="session-log-count">Showing ${filtered.length} loaded session${filtered.length === 1 ? '' : 's'}${sessionLogHasMore ? ' (more available)' : ''}</div>
-    </div>
-    <div class="session-log-list">
-      ${filtered.map(session => `
+  const countText = () => `Showing ${filtered.length} loaded session${filtered.length === 1 ? '' : 's'}${sessionLogHasMore ? ' (more available)' : ''}`;
+  const endBlock = () => sessionLogHasMore ? `<div class="session-log-load-more" id="session-log-end">${_sessionLogEndInner()}</div>` : '';
+  const card = session => `
         <div class="session-log-item" data-session-id="${escHtml(String(session.hevy_workout_id))}" data-pending="${session.verification_status === 'pending' ? '1' : '0'}">
           <div class="session-log-head">
             <div>
@@ -6367,10 +6383,45 @@ function renderSessionLog() {
           </div>
           <div class="session-detail-wrap" style="display:none;"></div>
         </div>
-      `).join('')}
+      `;
+
+  // A new page adds its cards under the old ones, so an open Edit or Show Details is left alone.
+  const list = wrap.querySelector('.session-log-list');
+  if (appendRows && list && filtered.length) {
+    list.insertAdjacentHTML('beforeend', appendRows.filter(_sessionFilterMatches).map(card).join(''));
+    const count = wrap.querySelector('.session-log-count');
+    if (count) count.textContent = countText();
+    const end = document.getElementById('session-log-end');
+    if (end) end.remove();
+    list.insertAdjacentHTML('afterend', endBlock());
+    _watchSessionLogEnd();
+    return;
+  }
+
+  if (!filtered.length) {
+    wrap.innerHTML = `
+      <div class="session-log-toolbar">
+        <div class="btn-group">${filterButtons}</div>
+        <div class="session-log-count">0 sessions</div>
+      </div>
+      <div class="session-log-empty">No sessions match the current filter.</div>
+      ${endBlock()}
+    `;
+    _watchSessionLogEnd();  // a filter that matches nothing loaded yet keeps loading older pages
+    return;
+  }
+
+  wrap.innerHTML = `
+    <div class="session-log-toolbar">
+      <div class="btn-group">${filterButtons}</div>
+      <div class="session-log-count">${countText()}</div>
     </div>
-    ${sessionLogHasMore ? `<div class="session-log-load-more"><button class="btn btn-secondary" onclick="loadMoreSessionLog()">Load More</button></div>` : ''}
+    <div class="session-log-list">
+      ${filtered.map(card).join('')}
+    </div>
+    ${endBlock()}
   `;
+  _watchSessionLogEnd();
 }
 
 async function loadSessionLog() {
@@ -6382,6 +6433,8 @@ async function loadSessionLog() {
   sessionLogRows = [];
   sessionLogOffset = 0;
   sessionLogHasMore = false;
+  sessionLogLoadFailed = false;
+  sessionLogGen++;
 
   try {
     sessionLogFatiguePayload = await ensureTrainingLoadPayload().catch(() => null);
@@ -6400,9 +6453,11 @@ async function _loadSessionLogPage(append) {
     wrap.innerHTML = '<div class="loading-wrap"><span class="spinner"></span> Loading session log…</div>';
   }
 
+  const gen = sessionLogGen;
   const r = await fetch(`/api/workout-sessions?limit=${SESSION_LOG_PAGE_SIZE}&offset=${sessionLogOffset}`);
   const sessions = await r.json();
   if (!r.ok) throw new Error(sessions.detail || 'Failed to load workout sessions.');
+  if (gen !== sessionLogGen) return;  // the log was reloaded while this page was on its way
 
   const page = Array.isArray(sessions) ? sessions : [];
   if (append) {
@@ -6412,7 +6467,7 @@ async function _loadSessionLogPage(append) {
   }
   sessionLogOffset += page.length;
   sessionLogHasMore = page.length === SESSION_LOG_PAGE_SIZE;
-  renderSessionLog();
+  renderSessionLog(append ? page : undefined);
 }
 
 // ═══ Exercises info toggle ════════════════════════════

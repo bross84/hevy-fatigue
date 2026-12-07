@@ -23,6 +23,7 @@ load_dotenv()
 logger = logging.getLogger(__name__)
 
 from .database import get_db, get_rpe_percentage, init_db
+from . import rest_alerts
 from . import soreness
 from . import exercise_creation
 from . import local_exercises, host_reader, hevy_mode
@@ -60,11 +61,16 @@ from .workout_view import summarize_workout
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize()
-    yield
+    rest_alerts.start(app)
+    try:
+        yield
+    finally:
+        await rest_alerts.stop(app)
 
 
 def initialize():
     init_db()
+    rest_alerts.initialize()
     mesocycles.migrate_single_week_plans()
     mesocycles.clear_initial_day_placeholders()
     mesocycles.deactivate_completed_plans()
@@ -74,6 +80,58 @@ def initialize():
 
 
 app = FastAPI(title="Hevy-Fatigue Training", lifespan=lifespan)
+
+
+class PushEndpoint(BaseModel):
+    endpoint: str = Field(max_length=4096)
+
+    @field_validator("endpoint")
+    @classmethod
+    def supported_endpoint(cls, value):
+        if not rest_alerts.valid_endpoint(value):
+            raise ValueError("Unsupported push endpoint")
+        return value
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=1, max_length=256)
+    auth: str = Field(min_length=1, max_length=128)
+
+
+class PushSubscription(PushEndpoint):
+    keys: PushKeys
+
+
+class RestAlert(PushEndpoint):
+    remaining_seconds: int = Field(gt=0, le=2147483647, strict=True)
+    exercise_title: str = Field(max_length=512)
+    next_set_label: str = Field(max_length=128)
+
+
+@app.get("/api/push/vapid-public-key")
+def push_public_key():
+    return {"public_key": rest_alerts.public_key()}
+
+
+@app.post("/api/push/subscription", status_code=204)
+def subscribe_push(body: PushSubscription):
+    rest_alerts.subscribe(body.endpoint, body.keys.p256dh, body.keys.auth)
+
+
+@app.delete("/api/push/subscription", status_code=204)
+def unsubscribe_push(body: PushEndpoint):
+    rest_alerts.unsubscribe(body.endpoint)
+
+
+@app.put("/api/push/rest-alert", status_code=204)
+def schedule_rest_alert(body: RestAlert):
+    if not rest_alerts.schedule(body.endpoint, body.remaining_seconds, body.exercise_title, body.next_set_label):
+        raise HTTPException(404, "Rest alert subscription missing")
+
+
+@app.delete("/api/push/rest-alert", status_code=204)
+def cancel_rest_alert(body: PushEndpoint):
+    rest_alerts.cancel(body.endpoint)
 
 
 @app.middleware("http")
