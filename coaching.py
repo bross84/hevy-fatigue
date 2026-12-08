@@ -24,7 +24,7 @@ VERSION = 'training-review-v1'
 RECENT_SESSIONS = 12
 RECENT_EXPOSURES = 6
 KNOWN_MOVEMENTS = 80
-MAX_CONTEXT_CHARS = 160_000
+MAX_CONTEXT_CHARS = 400_000  # frozen evidence; with MAX_REPLY_CHARS, the whole-conversation cap
 MAX_REPLY_CHARS = 60_000
 MAX_MESSAGE_CHARS = 12_000
 
@@ -959,7 +959,8 @@ def begin_turn(db, conversation_id, turn_id, message, model, expected_sequence,
     return view
 
 
-def messages(view, message, live=None):
+def _request(view, message, live=None):
+    """The provider messages for this view plus one new user message; never checks size."""
     daily = needs_daily_recommendation(view)
     brief = BRIEF + DAILY_RECOMMENDATION_INSTRUCTIONS if daily else BRIEF + CHAT_STYLE
     system = brief+'\nFROZEN TRAINING REPORT:\n'+encode(view['evidence'])
@@ -972,6 +973,28 @@ def messages(view, message, live=None):
             prefix = '' if t['status']=='complete' else f"[Recorded partial response; status {t['status']}]\n"
             prior.append(dict(role='assistant',content=prefix+t['response']))
     prior.append(dict(role='user',content=message))
+    return prior
+
+
+def messages(view, message, live=None):
+    prior = _request(view, message, live)
     if sum(len(m['content']) for m in prior)>MAX_CONTEXT_CHARS+MAX_REPLY_CHARS:
         raise ContextBudgetError('Conversation context is full. Start a new training review; this one remains saved.')
     return prior
+
+
+# Below this much room a typical question no longer fits, so the meter reads full.
+CONTEXT_FULL_ROOM = 2_000
+CONTEXT_NEARLY_FULL = 0.8
+
+
+def context_usage(view, live=None):
+    """How much of the whole-conversation cap the next message would start from.
+
+    Measured exactly as messages() measures a send (instructions, frozen evidence, live
+    planning and every turn), with an empty new message. Display only; changes nothing."""
+    used = sum(len(m['content']) for m in _request(view, '', live))
+    limit = MAX_CONTEXT_CHARS + MAX_REPLY_CHARS
+    status = ('full' if limit - used < CONTEXT_FULL_ROOM else
+              'nearly_full' if used >= limit * CONTEXT_NEARLY_FULL else 'ok')
+    return dict(used=used, limit=limit, percent=min(100, round(used * 100 / limit)), status=status)

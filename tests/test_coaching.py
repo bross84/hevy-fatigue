@@ -624,7 +624,7 @@ class CoachingTests(TestCase):
         import weekly_coaching
         plan = self.large_completed_week()
         body = dict(plan_id=plan['id'], kind='call')
-        with patch.object(coaching, 'live_planning', return_value={'large': 'x' * 210_000}):
+        with patch.object(coaching, 'live_planning', return_value={'large': 'x' * (coaching.MAX_CONTEXT_CHARS + coaching.MAX_REPLY_CHARS)}):
             response = self.client.post('/api/ai/week-reviews', json=body)
         self.assertEqual(response.status_code, 422)
         self.assertIn('No AI review was sent', response.json()['detail'])
@@ -673,6 +673,38 @@ class CoachingTests(TestCase):
                          coaching.MAX_CONTEXT_CHARS + coaching.MAX_REPLY_CHARS)
         view['evidence']['padding'] += 'x'
         with self.assertRaises(coaching.ContextBudgetError): coaching.messages(view, message, live={})
+
+    def test_context_usage_matches_what_a_send_measures_and_its_thresholds(self):
+        live={'plans':['x'*500]}
+        view=dict(id='v',evidence={'padding':'x'*1000},turns=[dict(message='Earlier',response='Reply '*50,status='complete')])
+        usage=coaching.context_usage(view,live=live)
+        sent=sum(len(m['content']) for m in coaching.messages(view,'',live=live))
+        limit=coaching.MAX_CONTEXT_CHARS+coaching.MAX_REPLY_CHARS
+        self.assertEqual(usage,dict(used=sent,limit=limit,percent=round(sent*100/limit),status='ok'))
+        base=coaching.context_usage(dict(evidence={'padding':''},turns=[]))['used']
+        def at(used):
+            return coaching.context_usage(dict(evidence={'padding':'x'*(used-base)},turns=[]))
+        nearly=int(limit*coaching.CONTEXT_NEARLY_FULL)
+        self.assertEqual(at(nearly-1)['status'],'ok')
+        self.assertEqual(at(nearly)['status'],'nearly_full')
+        self.assertEqual(at(limit-coaching.CONTEXT_FULL_ROOM)['status'],'nearly_full')
+        full=at(limit-coaching.CONTEXT_FULL_ROOM+1)
+        self.assertEqual((full['status'],full['percent']),('full',100))
+        # Already over the cap still reads full at 100%, never more.
+        over=at(limit+500)
+        self.assertEqual((over['status'],over['percent'],over['used']),('full',100,limit+500))
+
+    def test_conversation_routes_carry_context_usage(self):
+        identity,created=self.create()
+        self.assertEqual(created['context_usage']['status'],'ok')
+        with patch.object(coaching,'live_planning',return_value={'large':'x'*1000}) as live:
+            read=self.client.get('/api/ai/conversations/'+identity).json()
+        live.assert_called_once_with(identity)
+        expected=coaching.context_usage(coaching.conversation(self.db,identity),live={'large':'x'*1000})
+        self.assertEqual(read['context_usage'],expected)
+        self.assertGreater(read['context_usage']['used'],created['context_usage']['used'])
+        # Display only: nothing is stored with the conversation.
+        self.assertNotIn('context_usage',coaching.conversation(self.db,identity))
 
     def test_missing_session_review_preserves_actual_sets_and_unknowns(self):
         import weekly_coaching, coaching_compact

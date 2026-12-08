@@ -2525,14 +2525,19 @@ def coaching_create(data: CoachingCreate, db: Session = Depends(get_db)):
             evidence = coaching.build_report(db,monitoring_context=monitoring)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-        return coaching.save_conversation(db,identity,evidence)
-    return coaching.conversation(db,identity)
+        return _with_context_usage(coaching.save_conversation(db,identity,evidence))
+    return _with_context_usage(coaching.conversation(db,identity))
+
+
+def _with_context_usage(view):
+    """The AI Coach meter: how full this conversation is, read with the live planning a send would use."""
+    return dict(view, context_usage=coaching.context_usage(view, live=coaching.live_planning(view['id'])))
 
 
 @app.get('/api/ai/conversations/{conversation_id}')
 def coaching_read(conversation_id: UUID, db: Session = Depends(get_db)):
     try:
-        return coaching.conversation(db,str(conversation_id))
+        return _with_context_usage(coaching.conversation(db,str(conversation_id)))
     except LookupError as exc:
         raise HTTPException(404,str(exc)) from exc
 

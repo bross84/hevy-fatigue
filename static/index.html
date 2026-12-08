@@ -2200,6 +2200,16 @@ body.ai-open main {
   color: var(--muted);
 }
 .ai-chat-status.error { color: var(--danger); }
+/* Conversation space meter (AI Coach): how full the whole conversation is. Display only. */
+.ai-context-meter[hidden], .ai-context-note[hidden] { display: none; }
+.ai-context-meter { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.ai-context-track { flex: 1; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.ai-context-fill { height: 100%; width: 0; background: var(--muted); }
+.ai-context-meter.nearly_full, .ai-context-note.nearly_full { color: var(--warn); }
+.ai-context-meter.nearly_full .ai-context-fill { background: var(--warn); }
+.ai-context-meter.full, .ai-context-note.full { color: var(--danger); }
+.ai-context-meter.full .ai-context-fill { background: var(--danger); }
+.ai-context-note { margin-top: 4px; font-size: 12px; }
 .ai-chat-input-row {
   display: flex;
   align-items: flex-end;
@@ -3301,6 +3311,12 @@ body.ai-open main {
     </div>
     <div class="ai-chat-status" id="ai-chat-status"></div>
     <button class="btn btn-secondary" id="ai-daily-retry" type="button" onclick="retryDailyInterpretation()" hidden>Retry daily interpretation</button>
+    <div class="ai-context-meter" id="ai-context-meter" hidden>
+      <span>Conversation space</span>
+      <div class="ai-context-track" role="progressbar" aria-label="Conversation space used" aria-valuemin="0" aria-valuemax="100" id="ai-context-track"><div class="ai-context-fill" id="ai-context-fill"></div></div>
+      <span id="ai-context-percent"></span>
+    </div>
+    <div class="ai-context-note" id="ai-context-note" hidden></div>
     <div class="ai-chat-input-row">
       <textarea class="ai-chat-input" id="ai-chat-input" rows="1" placeholder="Ask for training advice" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="send"></textarea>
       <button class="btn btn-primary ai-chat-send" id="ai-chat-send" type="button" onclick="sendAIMessage()">Send</button>
@@ -4606,6 +4622,7 @@ function renderTrainingReview(view) {
   document.getElementById('ai-evidence-date').textContent = 'Evidence captured '+new Date(e.captured_at).toLocaleString()+
     ' · '+e.coverage.sessions+' sessions · '+e.window.start+' to '+e.window.end+'. Start a new review to include newer training. AI proposals may contain errors; check the evidence and references.';
   setAIContextPreview(JSON.stringify(e, null, 2));
+  renderAIContextMeter(view.context_usage);
   if (view.retry_pending_turn_id) {
     _setAIChatStatus('The earlier daily request is still pending. Retry daily interpretation to send a new request using the saved check-in.');
   } else if (view.turns.some(t=>t.status==='pending')) _setAIChatStatus('A response is pending. Reload to check it; start a new review if it remains interrupted. No automatic resend.', true);
@@ -4664,6 +4681,7 @@ async function confirmDeleteTrainingReview() {
   aiConversation = null;
   aiChatHistory = [];
   _renderAIChatPlaceholder();
+  renderAIContextMeter(null);
   document.getElementById('ai-evidence-date').textContent = 'Training context is shared with your selected AI provider when you send a message.';
   await loadCoachingConversations();
   _setAIChatStatus('Review deleted.');
@@ -4735,6 +4753,26 @@ function _appendAIMessage(role, content, streaming = false) {
   container.appendChild(wrapper);
   container.scrollTop = container.scrollHeight;
   return wrapper.querySelector('.ai-chat-bubble');
+}
+
+// Conversation space meter: the server measures the whole request a send would make.
+const AI_CONTEXT_NOTES = {
+  nearly_full: 'Nearly full. Start a new review soon for long questions.',
+  full: 'This conversation is full and stays saved. Tap Review my training to start a new one.',
+};
+function renderAIContextMeter(usage) {
+  const meter = document.getElementById('ai-context-meter'), note = document.getElementById('ai-context-note');
+  if (!meter || !note) return;
+  const valid = usage && typeof usage.percent === 'number' && ['ok', 'nearly_full', 'full'].includes(usage.status);
+  meter.hidden = !valid; note.hidden = !valid || usage.status === 'ok';
+  if (!valid) { note.textContent = ''; return; }
+  const percent = usage.status === 'full' ? 100 : Math.max(0, Math.min(100, Math.round(usage.percent)));
+  meter.className = 'ai-context-meter ' + usage.status;
+  note.className = 'ai-context-note ' + usage.status;
+  document.getElementById('ai-context-fill').style.width = percent + '%';
+  document.getElementById('ai-context-track').setAttribute('aria-valuenow', String(percent));
+  document.getElementById('ai-context-percent').textContent = usage.status === 'full' ? 'Full' : percent + '% used';
+  note.textContent = AI_CONTEXT_NOTES[usage.status] || '';
 }
 
 function _setAIChatStatus(msg, isError = false) {

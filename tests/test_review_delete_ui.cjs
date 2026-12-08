@@ -31,7 +31,7 @@ const ids=['ai-conversation-select','ai-review-delete','ai-review-delete-confirm
 const els=Object.fromEntries(ids.map(id=>[id,new El(id)]));
 els['ai-review-delete-confirm'].hidden=true;
 const calls=[],statuses=[],keydown=[];let reply={ok:true,status:200,data:{id:'r1',hidden_at:'2026-12-04T00:00:00+00:00'}};
-let loads=0,placeholders=0,replaced=null;
+let loads=0,placeholders=0,replaced=null;const meters=[];
 const context=vm.createContext({URLSearchParams,
   location:{search:'?coaching_conversation=r1&x=1',pathname:'/',hash:'#ai'},
   history:{replaceState:(a,b,url)=>{replaced=url;}},
@@ -40,6 +40,7 @@ const context=vm.createContext({URLSearchParams,
   _extractApiErrorDetail:(detail,fallback)=>detail||fallback,
   _setAIChatStatus:(msg,isError)=>statuses.push([msg,!!isError]),
   _renderAIChatPlaceholder:()=>{placeholders++;},
+  renderAIContextMeter:usage=>meters.push(usage),
   loadCoachingConversations:async()=>{loads++;els['ai-conversation-select'].value='r2';},
 });
 vm.runInContext('let aiChatStreaming=false,aiReviewLoading=false,aiConversation={id:"r1"},aiChatHistory=[1];'+
@@ -85,6 +86,7 @@ const sel=els['ai-conversation-select'],panel=els['ai-review-delete-confirm'],tr
   assert.equal(panel.hidden,true);
   assert.equal(context.state().aiConversation,null);assert.equal(context.state().aiChatHistory.length,0);
   assert.equal(placeholders,1);assert.equal(loads,1);assert.equal(sel.value,'r2');
+  assert.deepEqual(meters,[null],'the conversation space meter is cleared with the deleted review');
   assert.equal(replaced,'/?x=1#ai','deleted review is removed from the link');
   assert.deepEqual(statuses.at(-1),['Review deleted.',false]);
   assert.equal(focusedId,'ai-conversation-select');
