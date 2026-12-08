@@ -34,7 +34,7 @@ with sync_playwright() as playwright:
     pill = page.locator("#restPill")
     pill.click()
     row = page.get_by_role("button", name="Turn on rest alerts", exact=False)
-    expect(row).to_contain_text("Chime on your lock screen when rest ends. Music keeps playing.")
+    expect(row.locator("small")).to_have_text("Chime on your lock screen when rest ends.")
     row.click()
     expect(page.get_by_role("button", name="Rest alerts on ✓", exact=False)).to_be_visible()
     route = URL + "/training/api/push/rest-alert"
