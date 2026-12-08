@@ -117,12 +117,12 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
                 if preview is not None:
                     page.route('**/training/api/weekly-call/finished/preview',lambda route:route.fulfill(json=preview))
 
-            # Not started: the coach has not been asked yet. The inline chat has no conversation to post
-            # to, so its reply box is disabled rather than silently failing.
+            # Not started: the coach has not been asked yet. There is no conversation to post to, so
+            # the reply box is absent rather than shown disabled.
             set_next_week()
             page.goto(URL+'/')
             expect(review_card).to_contain_text('No conversation for this week yet.')
-            expect(review_card.locator('.wr-chat-input')).to_be_disabled()
+            expect(review_card.locator('.wr-chat-input')).to_have_count(0)
             review_card.screenshot(path=str(OUT/'next-not-started.png'))
 
             # Ready: a complete reply with real changes, shown inline in the conversation itself now,
