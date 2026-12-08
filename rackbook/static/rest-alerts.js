@@ -38,7 +38,7 @@
       return {label: "Turn on rest alerts", desc: "Allow notifications for this app in Settings → Notifications.", disabled: true};
     if (endpoint() && globalThis.Notification?.permission === "granted")
       return {label: "Rest alerts on ✓", desc: "Tap to turn off on this device"};
-    return {label: "Turn on rest alerts", desc: "Chime on your lock screen when rest ends. Music keeps playing.",
+    return {label: "Turn on rest alerts", desc: "Chime on your lock screen when rest ends.",
       disabled: !("PushManager" in globalThis && "Notification" in globalThis && navigator.serviceWorker)};
   }
   function render(button, state) {
