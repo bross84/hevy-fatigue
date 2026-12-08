@@ -1137,3 +1137,40 @@ Verify a local build using temporary databases and the recording sender in
 sender. Set `REST_ALERTS_RECORD_ONLY=1` for isolated startup checks.
 After a change of HTTPS origin, enable alerts again on each device that should
 receive them. Brian's on-phone acceptance checklist is in issue #237.
+
+## Week in review card release checks (2026-12-07, pending)
+
+No schema change, no new dependency, no new container and no change to the
+existing weekly-call routes' behavior — the Dashboard notice box is replaced by
+`#weekly-review-card`, one new read-only host route (`GET /api/weekly-review/{plan_id}`)
+is added, and `GET /training/api/weekly-call` gains an optional `?latest=1` (also
+read-only). Nothing here changes `DB_PATH`/`RACKBOOK_DB_PATH` separation,
+`HEVY_WRITES_ENABLED`, or any stress/progress/trial rule. Rollback is the previous
+image; no data migration is involved either way.
+
+**Revised same day**: the first cut's Next week section only read the latest turn
+and linked "Talk it through" out to the AI Coach tab for any reply. Brian asked
+for the conversation to live on the card permanently instead, so it now renders
+every turn inline (reusing the AI Coach tab's own `_aiMarkdown`/`_aiEscapeHtml`
+bubble rendering and `AICoach.readStream`, not a second implementation) with a
+reply box that posts to the same existing `/api/ai/conversations/{id}/messages`
+route. No new route, no schema change, same rollback story as above. A static
+mockup (`docs/plans/weekly-review-card-chat-mockup.html`) was shown and approved
+before this was built.
+
+Verified locally: full `tests/` and `rackbook/tests/` unittest suites, every
+required and `rackbook/tests/*.cjs` script including the two new ones
+(`tests/test_weekly_review_ui.cjs`, `tests/test_weekly_review_next_week.cjs`),
+and `tools/check_review_copy_browser.py` (mocked provider, no real Hevy
+account), which clicks Accept, Undo, Repeat this week and now also Send (typing
+a reply and getting a mocked streamed response back) against a mocked server,
+confirming each posts to its own route only on the tap, then reloads from the
+server. Screenshots of every Next week state (not started, ready, ready with no
+changes, failed, accepted, repeat used) are in `artifacts/review-copy/`.
+
+Still needs Brian's own check, on his phone, with real data: a full
+microcycle's numbers against what he remembers training, light and dark theme,
+and one real weekly coaching call carried through Plan next week → a real typed
+reply → Accept (or Repeat this week) → Undo, since that exercises the real AI
+Coach call-start and send paths (`AICoach.reviewWeek`, the live `/messages`
+route) that mocked tests stand in for.

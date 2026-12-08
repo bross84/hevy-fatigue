@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Week in review card — inline chat mockup</title>
+<style>
+[data-theme="dark"] {
+  --bg:#111923; --card:#1a2533; --card-raised:#202d3d;
+  --border:#344358; --border-mid:#4a5d78; --text:#e8eef8; --muted:#a5b4c9;
+  --accent:#95baff; --accent-light:#95baff; --accent-sub:#243b5b; --on-accent:#111923; --chip:#243246;
+  --success:#22C55E; --warn:#F59E0B; --danger:#F87171;
+}
+html,body { background:var(--bg); color:var(--text); margin:0; padding:0; }
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; display:flex; flex-direction:column; align-items:center; gap:18px; padding:28px 16px 60px; }
+.note { max-width:680px; font-size:12px; color:var(--muted); line-height:1.5; }
+.note b { color:var(--text); }
+#weekly-review-card { margin:0; padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--card); width:100%; max-width:680px; box-sizing:border-box; overflow-wrap:anywhere; }
+.wr-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.wr-title { font-size:16px; font-weight:600; margin:0; }
+.wr-subtitle { font-size:13px; color:var(--muted); margin:2px 0 0; }
+.wr-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:18px; }
+.wr-tile { background:var(--chip); border-radius:8px; padding:12px; }
+.wr-tile-label { font-size:12px; color:var(--muted); margin:0; }
+.wr-tile-value { font-size:22px; font-weight:500; margin:2px 0 0; }
+.wr-tile-sub { font-size:12px; color:var(--muted); margin:2px 0 0; }
+.wr-session-bar { display:flex; gap:3px; margin-top:6px; }
+.wr-seg { flex:1; height:5px; border-radius:2px; background:var(--border-mid); }
+.wr-seg-trained { background:var(--success); }
+.wr-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:20px; margin-bottom:18px; }
+.wr-h { font-size:13px; font-weight:500; margin:0 0 8px; }
+.wr-note { font-size:12px; color:var(--muted); margin-top:4px; }
+.wr-micro-bars { display:flex; align-items:flex-end; gap:14px; height:110px; border-bottom:1px solid var(--border-mid); padding:0 6px; }
+.wr-micro-col { flex:1; text-align:center; }
+.wr-micro-value { font-size:12px; }
+.wr-micro-bar { height:4px; border-radius:4px 4px 0 0; background:var(--accent-sub); }
+.wr-micro-bar.wr-micro-current { background:var(--accent); }
+.wr-micro-labels { display:flex; gap:14px; padding:4px 6px 0; font-size:12px; color:var(--muted); text-align:center; }
+.wr-micro-label { flex:1; }
+.wr-stress-row { display:grid; grid-template-columns:52px minmax(0,1fr) 92px; gap:8px; align-items:center; font-size:12px; margin-bottom:8px; }
+.wr-stress-track { position:relative; height:14px; background:var(--chip); border-radius:4px; }
+.wr-stress-bar { position:absolute; left:0; top:4px; height:6px; border-radius:3px; background:var(--accent); }
+.wr-stress-bar-high { background:var(--warn); }
+.wr-stress-bar-low { background:var(--border-mid); }
+.wr-stress-tick { position:absolute; top:0; bottom:0; width:2px; background:var(--text); }
+.wr-stress-status-high { color:var(--warn); }
+.wr-stress-status-low { color:var(--muted); }
+.wr-trend-bar { display:flex; height:12px; border-radius:4px; overflow:hidden; gap:2px; margin-bottom:6px; }
+.wr-trend-progressing { background:var(--success); }
+.wr-trend-flat { background:var(--accent-light); }
+.wr-trend-insufficient { background:var(--chip); }
+.wr-trend-legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--muted); }
+.wr-trend-legend-item { display:inline-flex; align-items:center; gap:5px; }
+.wr-swatch { display:inline-block; width:9px; height:9px; border-radius:2px; }
+.wr-swatch-progressing { background:var(--success); }
+.wr-swatch-flat { background:var(--accent-light); }
+.wr-swatch-insufficient { background:var(--chip); border:1px solid var(--border-mid); }
+
+/* ---- Next week: redesigned as a permanent, inline conversation ---- */
+.wr-next { border-top:1px solid var(--border); margin-top:18px; padding-top:16px; }
+.wr-next-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:4px; }
+.wr-next-title { font-size:15px; font-weight:600; margin:0; }
+.wr-next-state { font-size:12px; color:var(--muted); }
+.wr-chat-messages { display:flex; flex-direction:column; gap:12px; padding:8px 0 4px; }
+.wr-chat-msg { display:flex; width:auto; max-width:100%; }
+.wr-chat-msg.user { justify-content:flex-end; }
+.wr-chat-msg.assistant { justify-content:flex-start; }
+.wr-chat-bubble { font-size:14px; line-height:1.6; word-break:break-word; }
+.wr-chat-msg.user .wr-chat-bubble { background:var(--accent-sub); border:1px solid rgba(93,169,233,0.2); color:var(--text); border-radius:16px 16px 4px 16px; padding:8px 14px; max-width:80%; }
+.wr-chat-msg.assistant .wr-chat-bubble { background:none; border:none; color:var(--text); padding:4px 0; max-width:100%; font-family:Georgia,serif; }
+.wr-chat-bubble p { margin:0 0 0.5em 0; }
+.wr-chat-bubble p:last-child { margin-bottom:0; }
+.wr-change-row { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:10px; align-items:start; padding:10px 0; border-top:1px solid var(--border-mid); }
+.wr-change-icon { width:20px; height:20px; border-radius:6px; background:var(--chip); display:flex; align-items:center; justify-content:center; font-size:12px; }
+.wr-change-icon-down { background:color-mix(in srgb, var(--warn) 25%, transparent); }
+.wr-change-icon-up { background:color-mix(in srgb, var(--success) 25%, transparent); }
+.wr-change-icon-flat { background:var(--chip); color:var(--muted); }
+.wr-change-name { font-size:14px; font-weight:500; margin:0; }
+.wr-change-why { font-size:13px; color:var(--muted); margin:2px 0 0; line-height:1.4; }
+.wr-change-tag { font-size:11px; padding:1px 7px; border-radius:8px; background:var(--chip); color:var(--muted); margin-left:4px; }
+.wr-change-value { font-size:13px; white-space:nowrap; padding-top:2px; }
+.wr-chat-input-row { display:flex; align-items:flex-end; gap:8px; padding:12px 0 4px; }
+.wr-chat-input { flex:1; background:var(--card-raised); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-size:14px; font-family:inherit; resize:none; height:38px; line-height:1.5; }
+.wr-chat-input:focus { outline:none; border-color:var(--accent); }
+.wr-chat-send { min-height:38px; height:38px; white-space:nowrap; padding:0 16px; border-radius:8px; background:var(--accent); color:var(--on-accent); border:none; font-size:14px; font-weight:500; cursor:pointer; }
+.wr-next-status { font-size:13px; color:var(--muted); margin:8px 0 0; }
+.wr-next-buttons { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.wr-next-buttons .btn { min-height:40px; padding:0 14px; border-radius:8px; font-size:13px; cursor:pointer; background:transparent; color:var(--text); border:1px solid var(--border-mid); }
+.wr-next-buttons .btn-primary { background:var(--accent); color:var(--on-accent); border:none; }
+
+/* ---- Alternate state shown further down: not started yet ---- */
+.state-label { max-width:680px; font-size:12px; font-weight:600; color:var(--accent); text-transform:uppercase; letter-spacing:.03em; margin:4px 0 -4px; }
+</style>
+</head>
+<body data-theme="dark">
+
+<p class="note"><b>Mockup, not working code — for a yes/no on the direction only.</b> Numbers and the coach's
+wording are placeholders. The top "Week in review" section (tiles, charts, trends) is <b>unchanged</b> from what's
+already shipped. What's new is the "Next week" section below it: instead of a one-shot summary with a "Talk it
+through" link to the AI Coach tab, the coach's reply now shows inline and you can type a reply right there — the
+conversation lives permanently on this card. "Talk it through" is gone because there's nowhere left to go to.</p>
+
+<div class="state-label">State: coach has replied, athlete pushed back once, coach adjusted — ready to accept</div>
+<div id="weekly-review-card">
+  <div class="wr-header">
+    <div><p class="wr-title">Week in review</p><p class="wr-subtitle">KBR1.4 · Nov 29 – Dec 6</p></div>
+  </div>
+  <div class="wr-tiles">
+    <div class="wr-tile"><p class="wr-tile-label">Sessions</p><p class="wr-tile-value">4 / 4</p>
+      <div class="wr-session-bar"><span class="wr-seg wr-seg-trained"></span><span class="wr-seg wr-seg-trained"></span><span class="wr-seg wr-seg-trained"></span><span class="wr-seg wr-seg-trained"></span></div></div>
+    <div class="wr-tile"><p class="wr-tile-label">Working sets</p><p class="wr-tile-value">71</p><p class="wr-tile-sub" style="color:var(--success)">+10 vs last full week</p></div>
+    <div class="wr-tile"><p class="wr-tile-label">Tiredness</p><p class="wr-tile-value">0–2</p><p class="wr-tile-sub">Low</p></div>
+    <div class="wr-tile"><p class="wr-tile-label">Joints</p><p class="wr-tile-value">0–1</p><p class="wr-tile-sub">Low, no flags</p></div>
+  </div>
+  <div class="wr-grid">
+    <div>
+      <p class="wr-h">Sets per microcycle</p>
+      <div class="wr-micro-bars">
+        <div class="wr-micro-col"><div class="wr-micro-value">61</div><div class="wr-micro-bar" style="height:77px"></div></div>
+        <div class="wr-micro-col"><div class="wr-micro-value">33</div><div class="wr-micro-bar" style="height:42px"></div></div>
+        <div class="wr-micro-col"><div class="wr-micro-value">71</div><div class="wr-micro-bar wr-micro-current" style="height:90px"></div></div>
+      </div>
+      <div class="wr-micro-labels"><span class="wr-micro-label">1.2</span><span class="wr-micro-label">1.3</span><span class="wr-micro-label">1.4</span></div>
+    </div>
+    <div>
+      <p class="wr-h">Stress vs your usual <span style="font-weight:400;color:var(--muted)">· last 7 days</span></p>
+      <div class="wr-stress-row"><span>Push</span><div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-high" style="width:100%"></div><div class="wr-stress-tick" style="left:49%"></div></div><span class="wr-stress-status-high">High · 3 wks</span></div>
+      <div class="wr-stress-row"><span>Knee</span><div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-high" style="width:87%"></div><div class="wr-stress-tick" style="left:50%"></div></div><span class="wr-stress-status-high">High</span></div>
+      <div class="wr-stress-row"><span>Hip</span><div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-low" style="width:35%"></div><div class="wr-stress-tick" style="left:50%"></div></div><span class="wr-stress-status-low">Low</span></div>
+    </div>
+  </div>
+  <p class="wr-h">Lift trends <span style="font-weight:400;color:var(--muted)">· last 4 weeks vs the 4 before</span></p>
+  <div class="wr-trend-bar"><div class="wr-trend-progressing" style="width:4%"></div><div class="wr-trend-flat" style="width:10%"></div><div class="wr-trend-insufficient" style="width:86%"></div></div>
+  <div class="wr-trend-legend">
+    <span class="wr-trend-legend-item"><span class="wr-swatch wr-swatch-progressing"></span> Progressing 1 · OHP +7.9%</span>
+    <span class="wr-trend-legend-item"><span class="wr-swatch wr-swatch-flat"></span> Holding</span>
+    <span class="wr-trend-legend-item"><span class="wr-swatch wr-swatch-insufficient"></span> Too new to judge 46</span>
+  </div>
+
+  <!-- ===== Next week: now a permanent inline conversation ===== -->
+  <div class="wr-next">
+    <div class="wr-next-head">
+      <p class="wr-next-title">Next week · KBR1.5</p>
+      <span class="wr-next-state">Ready to accept</span>
+    </div>
+
+    <div class="wr-chat-messages">
+      <div class="wr-chat-msg assistant">
+        <div class="wr-chat-bubble">
+          <p>A complete week with lifts steady or improving. Push and knee work are already running hot, so I'd
+          bring those back toward normal rather than add more, and use the room on hip. Same 4 days, same lifts —
+          three small changes below.</p>
+        </div>
+      </div>
+      <div class="wr-chat-msg user">
+        <div class="wr-chat-bubble">
+          <p>Can we hold hip steady instead? Knee's been a little nagging the last couple sessions, not flagged but I'd rather not push it either.</p>
+        </div>
+      </div>
+      <div class="wr-chat-msg assistant">
+        <div class="wr-chat-bubble">
+          <p>Fair — I'll leave the Romanian deadlift where it is this week instead of adding a set, and hold the box
+          squat exactly as is rather than just not-increasing it. Push still comes down a notch either way. Updated below.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="wr-change-row">
+      <div class="wr-change-icon wr-change-icon-down">↓</div>
+      <div><p class="wr-change-name">Day 2 · Incline DB press</p><p class="wr-change-why">Push has been above normal for 3 weeks.<span class="wr-change-tag">Stress</span></p></div>
+      <div class="wr-change-value">3 → 2 sets</div>
+    </div>
+    <div class="wr-change-row">
+      <div class="wr-change-icon wr-change-icon-down">↓</div>
+      <div><p class="wr-change-name">Day 4 · Dips</p><p class="wr-change-why">Same reason. Keeps your main press untouched.<span class="wr-change-tag">Stress</span></p></div>
+      <div class="wr-change-value">RPE 8 → 7</div>
+    </div>
+    <div class="wr-change-row">
+      <div class="wr-change-icon wr-change-icon-flat">=</div>
+      <div><p class="wr-change-name">Day 3 · Safety bar box squat</p><p class="wr-change-why">Knee stress is high and you flagged it feeling off. Held exactly as-is.<span class="wr-change-tag">Stress</span></p></div>
+      <div class="wr-change-value">Hold 4 × 5</div>
+    </div>
+    <div class="wr-change-row">
+      <div class="wr-change-icon wr-change-icon-flat">=</div>
+      <div><p class="wr-change-name">Day 3 · Romanian deadlift</p><p class="wr-change-why">Left as-is this week per your note, even though hip has room.<span class="wr-change-tag">Stress</span></p></div>
+      <div class="wr-change-value">Hold 2 sets</div>
+    </div>
+
+    <div class="wr-chat-input-row">
+      <textarea class="wr-chat-input" rows="1" placeholder="Reply to the coach…"></textarea>
+      <button class="wr-chat-send" type="button">Send</button>
+    </div>
+
+    <div class="wr-next-buttons">
+      <button class="btn btn-primary">Accept as next week</button>
+      <button class="btn">Repeat this week</button>
+      <button class="btn">Undo</button>
+    </div>
+    <p class="wr-next-status">Saved · last updated just now</p>
+  </div>
+</div>
+
+<div class="state-label" style="margin-top:28px">State: not started yet — same card, nothing proposed</div>
+<div id="weekly-review-card" style="max-width:680px">
+  <div class="wr-header"><div><p class="wr-title">Week in review</p><p class="wr-subtitle">KBR1.4 · Nov 29 – Dec 6</p></div></div>
+  <p class="wr-note" style="margin:0 0 18px">(Same tiles/charts/trends as above — omitted here for brevity.)</p>
+  <div class="wr-next" style="margin-top:0;border-top:none;padding-top:0">
+    <div class="wr-next-head"><p class="wr-next-title">Next week</p><span class="wr-next-state">Not started</span></div>
+    <div class="wr-chat-messages">
+      <div class="wr-chat-msg assistant">
+        <div class="wr-chat-bubble"><p style="color:var(--muted);font-style:italic">No conversation yet for next week. Send a message below, or just plan it to have the coach open with a proposal.</p></div>
+      </div>
+    </div>
+    <div class="wr-chat-input-row">
+      <textarea class="wr-chat-input" rows="1" placeholder="Ask the coach something, or tap Plan next week…"></textarea>
+      <button class="wr-chat-send" type="button">Send</button>
+    </div>
+    <div class="wr-next-buttons">
+      <button class="btn btn-primary">Plan next week</button>
+      <button class="btn">Repeat this week</button>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

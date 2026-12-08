@@ -142,6 +142,14 @@ class CoachingTests(TestCase):
         self.assertIn('Motivation is separate from fatigue',coaching.BRIEF)
         self.assertIn('One low-motivation day is not evidence',coaching.BRIEF)
 
+    def test_brief_tells_the_model_to_end_a_call_with_the_weekly_summary_block(self):
+        from rackbook import weekly_summary
+        self.assertIn('weekly coaching call (week_context.kind call)',coaching.BRIEF)
+        self.assertIn('```'+weekly_summary.FENCE,coaching.BRIEF)
+        self.assertIn('"version":"weekly-summary-v1"',coaching.BRIEF)
+        self.assertIn('verdict is keep',coaching.BRIEF)
+        self.assertIn('Never put sets, reps, RPE or weights',coaching.BRIEF)
+
     def test_late_evening_eastern_workout_belongs_to_its_local_day(self):
         # 11:35 pm Eastern on 5 November is stored by the logger as 04:35 UTC on 6 November.
         from rackbook.motivation import record

@@ -2072,3 +2072,44 @@ claims a due row before network I/O, makes one attempt, and expires rows over
 connection and device permission. Sound, Silent mode, Focus and Watch routing
 follow device settings. The page itself stays silent. The lock screen shows a
 notification when rest ends, without a running countdown.
+
+## Week in review card and next-week guidance (2026-12-07, local)
+
+Dashboard gets a **Week in review card** (`#weekly-review-card`, `static/weekly-review.js`), replacing the
+old weekly-review notice. It appears once a microcycle is closed out (every day trained or skipped) and reads
+entirely from computed data — sessions, working sets vs. the last full week, tiredness/joints min–max, sets
+per microcycle, stress vs. usual per pattern, lift trends — never from the AI. Opening the Dashboard never
+starts a call.
+
+A **Next week** section below it is a permanent, embedded conversation with the weekly coaching call — not a
+summary with a link out to the AI Coach tab. It renders every turn of the call's own conversation inline (the
+same chat bubble styling as the AI Coach tab, via the AI Coach tab's own `_aiMarkdown`/`_aiEscapeHtml`
+renderers, now parameterized to take an explicit reference list instead of always reading the AI Coach tab's
+currently-open review) and a reply box the athlete can type into right there; the call's own first turn (its
+fixed instructions, not something the athlete said) is never shown as a "you" bubble, only its reply. Sending
+a reply posts to the conversation's existing `/api/ai/conversations/{id}/messages` route with
+`expected_sequence` set to the turn count already read (same guard the route already enforces) and streams it
+with `AICoach.readStream`, the same reader the AI Coach tab uses — not a reimplementation; the card then
+reloads from the server, which re-reads the latest turn the same way as any other action here. The section
+shows one of: not started (chat input disabled — no conversation exists yet to post to), ready (per-day
+changes with reasons, a watch line; the coach's actual reply conveys "no changes" or "keep the plan" in its own
+words now, so there is no separate condensed label), failed or interrupted (shown as part of the conversation,
+not a separate banner), or already set up (by Accept or the no-AI **Repeat this week** path — the conversation,
+if any, stays visible and repliable). Buttons: Plan next week, Accept as next week, Repeat this week, Undo, Try
+again, and a Last week's review link; "Talk it through" is gone — there is nowhere left to go to. Every button
+and the Send action are the athlete's own tap to an existing weekly-call or AI Coach route
+(`/training/api/weekly-call/{id}/next-week|run-it-back|undo`, `/api/ai/conversations/{id}/messages`); nothing
+is applied or sent on page load, and the card reloads from the server after each action rather than assuming
+the new state locally.
+
+New host route `GET /api/weekly-review/{plan_id}` (`weekly_review.py`) reuses `coaching.build_report`
+read-only. New parser `rackbook/weekly_summary.py` reads one `weekly-summary-v1` block the weekly-call
+prompt now also produces (verdict, a two-sentence take, a watch line, per-movement reasons); it is hidden
+from the AI Coach chat bubble like the existing plan-proposal/plan-change blocks, display text only, never
+stored in a plan. `weekly_call.preview` additionally returns `day_changes`, a per-day diff of the proposal
+against the *finished source microcycle* (distinct from the existing active-plan diff the plain draft-preview
+screen uses).
+
+- Unchanged: stress/progress/readiness/trial rules, TS pinning, TM behavior, completion-after-save, the Log
+  page's own weekly-call start, the "Review my training" button, host and logging databases kept separate,
+  `HEVY_WRITES_ENABLED` defaulting to 0.

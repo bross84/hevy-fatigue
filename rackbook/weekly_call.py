@@ -16,7 +16,7 @@ from uuid import UUID, NAMESPACE_URL, uuid4, uuid5
 from pydantic import ValidationError
 
 from .database import get_db
-from . import mesocycles, plan_proposals
+from . import mesocycles, plan_proposals, weekly_summary
 
 CALL_WINDOW = timedelta(days=14)  # a microcycle finished longer ago than this gets no automatic call
 
@@ -143,6 +143,72 @@ def status(source_id):
         return _status(conn, _plan(conn, source_id))
 
 
+def latest_finished():
+    """The most recently finished undeleted microcycle, however long ago and whatever its next week.
+
+    For the Dashboard's Week in review card, which looks back at a finished week even once it is
+    outside the 14-day call window or already has a next week set up. Pure read, like `rollover`."""
+    with get_db() as conn:
+        best = None
+        for row in conn.execute('SELECT * FROM mesocycles WHERE archived = 0').fetchall():
+            finished = _finished_at(conn, row)
+            if finished and (best is None or finished > best[0]):
+                best = (finished, row)
+        return None if best is None else _status(conn, best[1])
+
+
+def _day_changes(source_sessions, proposed_sessions):
+    """Per-day diff of a proposal against the finished source microcycle, by day position (1-based).
+
+    Additive to `_diff` (which compares a proposal with the *active* plan by movement only, for the
+    plain draft-preview screen). This instead compares with the microcycle this call is closing out,
+    day by day, for the card's Next week change list. Exactly one added and one removed movement on
+    the same day is shown as a single swap, not as two unrelated changes."""
+    days = []
+    unchanged_movements = unchanged_sets = 0
+    for index in range(max(len(source_sessions), len(proposed_sessions))):
+        day = index + 1
+        old = source_sessions[index] if index < len(source_sessions) else None
+        new = proposed_sessions[index] if index < len(proposed_sessions) else None
+        if old is None:
+            days.append(dict(day=day, name=new['name'], added_day=True, removed_day=False, changes=[
+                dict(op='added', exercise_template_id=e['exercise_template_id'], title=e['title'],
+                     was=None, now=plan_proposals.sets_text(e['sets'])) for e in new['exercises']]))
+            continue
+        if new is None:
+            days.append(dict(day=day, name=old['name'], added_day=False, removed_day=True, changes=[
+                dict(op='removed', exercise_template_id=e['exercise_template_id'], title=e['title'],
+                     was=plan_proposals.sets_text(e['sets']), now=None) for e in old['exercises']]))
+            continue
+        old_moves = {e['exercise_template_id']: e for e in old['exercises']}
+        new_moves = {e['exercise_template_id']: e for e in new['exercises']}
+        added = [key for key in new_moves if key not in old_moves]
+        removed = [key for key in old_moves if key not in new_moves]
+        changes = []
+        if len(added) == 1 and len(removed) == 1:
+            old_key, new_key = removed[0], added[0]
+            changes.append(dict(op='swap', exercise_template_id=new_key, title=new_moves[new_key]['title'],
+                                 was=old_moves[old_key]['title'] + ' · ' + plan_proposals.sets_text(old_moves[old_key]['sets']),
+                                 now=plan_proposals.sets_text(new_moves[new_key]['sets'])))
+            added = removed = []
+        for key in added:
+            changes.append(dict(op='added', exercise_template_id=key, title=new_moves[key]['title'],
+                                 was=None, now=plan_proposals.sets_text(new_moves[key]['sets'])))
+        for key in removed:
+            changes.append(dict(op='removed', exercise_template_id=key, title=old_moves[key]['title'],
+                                 was=plan_proposals.sets_text(old_moves[key]['sets']), now=None))
+        for key, e in new_moves.items():
+            if key in old_moves and key not in added:
+                was, now = plan_proposals.sets_text(old_moves[key]['sets']), plan_proposals.sets_text(e['sets'])
+                if was != now:
+                    changes.append(dict(op='changed', exercise_template_id=key, title=e['title'], was=was, now=now))
+                else:
+                    unchanged_movements += 1
+                    unchanged_sets += len(e['sets'])
+        days.append(dict(day=day, name=new['name'], added_day=False, removed_day=False, changes=changes))
+    return dict(days=days, unchanged_movements=unchanged_movements, unchanged_sets=unchanged_sets)
+
+
 def preview(text, conversation_id: UUID, turn_id: UUID, source_id):
     """A proposal read as a candidate next week for this call. Writes nothing."""
     with get_db() as conn:
@@ -154,6 +220,9 @@ def preview(text, conversation_id: UUID, turn_id: UUID, source_id):
                     next_name=_next_name(json.loads(source['document']), report.get('title') or 'Next week'))
         call['this_turn'] = bool(call['next'] and call['next']['proposal_id'] == call['proposal_id'])
         report['call'] = call
+        if report.get('valid'):
+            report['day_changes'] = _day_changes(_sessions(source), report['sessions'])
+        report['weekly_summary'] = weekly_summary.parse(conn, text)
         return report
 
 

@@ -167,6 +167,7 @@ const PlanProposal = (() => {
   function plain(text) {
     let value = strip(text).text;
     if (typeof PlanChange !== 'undefined') value = PlanChange.strip(value).text;
+    if (typeof WeeklySummary !== 'undefined') value = WeeklySummary.strip(value).text;
     return value.replace(/\s*\*\((?:Plan proposal|Suggested plan change) shown below\.\)\*\s*/g, '\n\n').trim();
   }
 

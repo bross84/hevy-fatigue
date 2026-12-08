@@ -8,11 +8,13 @@
 <script src="/training/static/exercise-trends.js?v=2"></script>
 <script src="/training/static/vendor/marked-9.1.6.min.js"></script>
 <script src="/training/static/training.js?v=2"></script>
-<script src="/training/static/ai-coach.js?v=3"></script>
-<script src="/training/static/plan-proposal.js?v=5"></script>
+<script src="/training/static/ai-coach.js?v=4"></script>
+<script src="/training/static/plan-proposal.js?v=6"></script>
 <script src="/training/static/plan-change.js?v=1"></script>
+<script src="/training/static/weekly-summary.js?v=1"></script>
 <script src="/static/daily-coach.js?v=5"></script>
 <script src="/static/joint-call.js?v=1"></script>
+<script src="/static/weekly-review.js?v=4"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
 <style>
@@ -2710,10 +2712,87 @@ body.ai-open main {
 .dashboard-heading h1 { font-size:24px; font-weight:600; letter-spacing:-.02em; }
 .dashboard-heading time,.dashboard-subtitle { color:var(--muted); font-size:13px; }
 .dashboard-subtitle { margin:0 0 24px; }
-#weekly-review-notice { margin:0 0 16px; padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--card); overflow-wrap:anywhere; }
-#weekly-review-notice h2 { font-size:18px; margin:0 0 6px; }
-#weekly-review-notice p { color:var(--muted); max-width:72ch; }
-#weekly-review-notice a { display:inline-flex; align-items:center; min-height:44px; margin-top:4px; color:var(--accent); text-underline-offset:3px; }
+#weekly-review-card { margin:0 0 16px; padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--card); overflow-wrap:anywhere; }
+.wr-header { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+.wr-title { font-size:16px; font-weight:600; margin:0; }
+.wr-subtitle { font-size:13px; color:var(--muted); margin:2px 0 0; }
+.wr-tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:18px; }
+.wr-tile { background:var(--chip); border-radius:8px; padding:12px; }
+.wr-tile-label { font-size:12px; color:var(--muted); margin:0; }
+.wr-tile-value { font-size:22px; font-weight:500; margin:2px 0 0; }
+.wr-tile-sub { font-size:12px; color:var(--muted); margin:2px 0 0; }
+.wr-session-bar { display:flex; gap:3px; margin-top:6px; }
+.wr-seg { flex:1; height:5px; border-radius:2px; background:var(--border-mid); }
+.wr-seg-trained { background:var(--success); }
+.wr-seg-skipped { background:repeating-linear-gradient(45deg, var(--success) 0 3px, transparent 3px 6px); }
+.wr-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:20px; margin-bottom:18px; }
+.wr-h { font-size:13px; font-weight:500; margin:0 0 8px; }
+.wr-note { font-size:12px; color:var(--muted); margin-top:4px; }
+.wr-micro-bars { display:flex; align-items:flex-end; gap:14px; height:110px; border-bottom:1px solid var(--border-mid); padding:0 6px; }
+.wr-micro-col { flex:1; text-align:center; }
+.wr-micro-value { font-size:12px; }
+.wr-micro-bar { height:4px; border-radius:4px 4px 0 0; background:var(--accent-sub); }
+.wr-micro-bar.wr-micro-current { background:var(--accent); }
+.wr-micro-bar.wr-micro-skipped { background:repeating-linear-gradient(45deg, var(--accent-sub) 0 4px, transparent 4px 8px); border:1px solid var(--accent-sub); }
+.wr-micro-bar.wr-micro-current.wr-micro-skipped { background:repeating-linear-gradient(45deg, var(--accent) 0 4px, transparent 4px 8px); border:1px solid var(--accent); }
+.wr-micro-labels { display:flex; gap:14px; padding:4px 6px 0; font-size:12px; color:var(--muted); text-align:center; }
+.wr-micro-label { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wr-stress-row { display:grid; grid-template-columns:52px minmax(0,1fr) 92px; gap:8px; align-items:center; font-size:12px; margin-bottom:8px; }
+.wr-stress-track { position:relative; height:14px; background:var(--chip); border-radius:4px; }
+.wr-stress-bar { position:absolute; left:0; top:4px; height:6px; border-radius:3px; background:var(--accent); }
+.wr-stress-bar-high { background:var(--warn); }
+.wr-stress-bar-low { background:var(--border-mid); }
+.wr-stress-tick { position:absolute; top:0; bottom:0; width:2px; background:var(--text); }
+.wr-stress-status-high { color:var(--warn); }
+.wr-stress-status-low { color:var(--muted); }
+.wr-stress-status-normal { color:var(--text); }
+.wr-trend-bar { display:flex; height:12px; border-radius:4px; overflow:hidden; gap:2px; margin-bottom:6px; }
+.wr-trend-progressing { background:var(--success); }
+.wr-trend-flat { background:var(--accent-light); }
+.wr-trend-declining { background:var(--danger); }
+.wr-trend-insufficient { background:var(--chip); }
+.wr-trend-legend { display:flex; flex-wrap:wrap; gap:14px; font-size:12px; color:var(--muted); }
+.wr-trend-legend-item { display:inline-flex; align-items:center; gap:5px; }
+.wr-swatch { display:inline-block; width:9px; height:9px; border-radius:2px; }
+.wr-swatch-progressing { background:var(--success); }
+.wr-swatch-flat { background:var(--accent-light); }
+.wr-swatch-declining { background:var(--danger); }
+.wr-swatch-insufficient { background:var(--chip); border:1px solid var(--border-mid); }
+.wr-gap { font-size:12px; color:var(--muted); margin:0; }
+.wr-next { border-top:1px solid var(--border); margin-top:18px; padding-top:16px; }
+.wr-next-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:4px; }
+.wr-next-state { font-size:12px; color:var(--muted); white-space:nowrap; }
+.wr-chat-messages { display:flex; flex-direction:column; gap:12px; padding:8px 0 4px; }
+.wr-chat-placeholder { margin:4px 0; color:var(--muted); font-size:13px; font-style:italic; }
+.wr-chat-msg { display:flex; width:auto; max-width:100%; }
+.wr-chat-msg.user { justify-content:flex-end; }
+.wr-chat-msg.assistant { justify-content:flex-start; }
+.wr-chat-bubble { font-size:14px; line-height:1.6; word-break:break-word; }
+.wr-chat-msg.user .wr-chat-bubble { background:var(--accent-sub); border:1px solid rgba(93,169,233,0.2); color:var(--text); border-radius:16px 16px 4px 16px; padding:8px 14px; max-width:80%; }
+.wr-chat-msg.assistant .wr-chat-bubble { background:none; border:none; color:var(--text); padding:4px 0; max-width:100%; font-family:Georgia,serif; }
+.wr-chat-bubble p { margin:0 0 0.5em 0; }
+.wr-chat-bubble p:last-child { margin-bottom:0; }
+.wr-chat-input-row { display:flex; align-items:flex-end; gap:8px; padding:10px 0 2px; }
+.wr-chat-input { flex:1; background:var(--card-raised); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-size:14px; font-family:inherit; resize:none; height:38px; max-height:160px; line-height:1.5; overflow-y:hidden; }
+.wr-chat-input:focus { outline:none; border-color:var(--accent); }
+.wr-chat-input:disabled { opacity:.6; }
+.wr-chat-send { min-height:38px; height:38px; white-space:nowrap; padding:0 16px; border-radius:8px; background:var(--accent); color:var(--on-accent); border:none; font-size:14px; font-weight:500; font-family:inherit; cursor:pointer; }
+.wr-chat-send:disabled { opacity:.45; cursor:not-allowed; }
+.wr-next-note { font-size:12px; color:var(--muted); margin:0; padding:10px 0; border-top:1px solid var(--border-mid); }
+.wr-change-row { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:10px; align-items:start; padding:10px 0; border-top:1px solid var(--border-mid); }
+.wr-change-icon { width:20px; height:20px; border-radius:6px; background:var(--chip); }
+.wr-change-icon-added, .wr-change-icon-up { background:color-mix(in srgb, var(--success) 25%, transparent); }
+.wr-change-icon-removed, .wr-change-icon-down { background:color-mix(in srgb, var(--warn) 25%, transparent); }
+.wr-change-icon-swap { background:color-mix(in srgb, var(--accent) 25%, transparent); }
+.wr-change-name { font-size:14px; font-weight:500; margin:0; }
+.wr-change-why { font-size:13px; color:var(--muted); margin:2px 0 0; line-height:1.4; }
+.wr-change-tag { font-size:11px; padding:1px 7px; border-radius:8px; background:var(--chip); color:var(--muted); margin-left:4px; }
+.wr-change-value { font-size:13px; white-space:nowrap; padding-top:2px; }
+.wr-next-buttons { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.wr-next-buttons .btn { width:auto; margin-top:0; }
+.wr-next-status { font-size:13px; color:var(--muted); margin:8px 0 0; }
+.wr-next-link { display:inline-block; margin-top:10px; font-size:13px; color:var(--accent); }
+@media (max-width: 700px) { .wr-grid { grid-template-columns:1fr; } .wr-change-row { grid-template-columns:20px minmax(0,1fr); } .wr-change-value { grid-column:2; padding-top:0; } }
 #joint-call-notice { margin:0 0 16px; padding:16px; border-radius:12px; overflow-wrap:anywhere; }
 #joint-call-notice.joint-call-due { border:1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); background:color-mix(in srgb, var(--warn) 10%, var(--card)); }
 #joint-call-notice.joint-call-quiet { border:1px solid var(--border); background:var(--card); padding:10px 16px; }
@@ -2959,7 +3038,7 @@ body.ai-open main {
 <section id="tab-dashboard" class="tab-content active">
   <div class="dashboard-heading"><h1 id="dashboard-title" tabindex="-1">Dashboard</h1><time id="dashboardDate"></time></div>
   <p class="dashboard-subtitle">Today’s check-in and recent training</p>
-  <section id="weekly-review-notice" aria-live="polite" aria-label="Weekly training review" hidden></section>
+  <section id="weekly-review-card" aria-live="polite" aria-label="Week in review" hidden></section>
   <section id="joint-call-notice" aria-live="polite" aria-label="Joint coaching call" hidden></section>
 
   <div class="dashboard-wrap">
@@ -4472,16 +4551,21 @@ function _aiEscapeHtml(str) {
     .replace(/\n/g, '<br>');
 }
 
-function _aiMarkdown(content) {
+// referenceUrls lets a caller outside the AI Coach tab (the Dashboard's own inline coaching chat)
+// pass its own conversation's reference list explicitly, instead of this always reading the AI Coach
+// tab's current aiConversation global — which would check a reply against the wrong conversation's
+// references, or the tab's "no review loaded" leniency, when called from elsewhere.
+function _aiMarkdown(content, referenceUrls) {
   const template = document.createElement('template');
-  template.innerHTML = marked.parse(PlanChange.strip(PlanProposal.strip(content).text).text);
+  template.innerHTML = marked.parse(WeeklySummary.strip(PlanChange.strip(PlanProposal.strip(content).text).text).text);
   const allowed = new Set(['P','BR','STRONG','EM','UL','OL','LI','H1','H2','H3','H4','BLOCKQUOTE','PRE','CODE','HR','TABLE','THEAD','TBODY','TR','TH','TD','A']);
-  const references = new Set((aiConversation?.evidence?.references || []).map(r => r.url));
+  const hasContext = referenceUrls !== undefined || !!aiConversation;
+  const references = new Set(referenceUrls !== undefined ? referenceUrls : (aiConversation?.evidence?.references || []).map(r => r.url));
   for (const el of [...template.content.querySelectorAll('*')]) {
     if (!allowed.has(el.tagName)) { el.replaceWith(document.createTextNode(el.textContent)); continue; }
     const href = el.getAttribute('href');
     for (const attr of [...el.attributes]) el.removeAttribute(attr.name);
-    if (el.tagName === 'A' && href && /^https?:\/\//i.test(href) && (!aiConversation || references.has(href))) {
+    if (el.tagName === 'A' && href && /^https?:\/\//i.test(href) && (!hasContext || references.has(href))) {
       el.setAttribute('href', href); el.setAttribute('target', '_blank'); el.setAttribute('rel', 'noopener noreferrer');
     } else if (el.tagName === 'A' && href) { el.append(document.createTextNode(' (unverified link)')); }
   }
@@ -7335,45 +7419,14 @@ document.addEventListener('click', function _dvfCustomApplyHandler(e) {
 });
 
 
-let weeklyReviewNoticeRequest = 0;
-async function loadWeeklyReviewNotice() {
-  const request = ++weeklyReviewNoticeRequest;
-  const box = document.getElementById('weekly-review-notice');
-  try {
-    const response = await fetch(trainingUrl('/api/weekly-call'));
-    if (!response.ok) throw new Error('Weekly review status unavailable');
-    const due = await response.json();
-    if (request !== weeklyReviewNoticeRequest) return;
-    if (!due) { box.hidden = true; box.replaceChildren(); return; }
-    const saved = await fetch('/api/ai/conversations/' + encodeURIComponent(due.call_id));
-    if (!saved.ok && saved.status !== 404) throw new Error('Review status unavailable');
-    const view = saved.ok ? await saved.json() : null;
-    if (request !== weeklyReviewNoticeRequest) return;
-    const turn = (view?.turns || []).at(-1);
-    const ready = turn?.status === 'complete' && !!turn.response;
-    const heading = document.createElement('h2');
-    heading.textContent = ready ? 'Weekly review ready' : turn ? 'Weekly review in progress' : 'Week complete — ready to review';
-    if (turn && ['failed', 'interrupted'].includes(turn.status)) heading.textContent = 'Weekly review needs attention';
-    const detail = document.createElement('p');
-    detail.textContent = ready ? due.source.name + ': your coach’s review is ready. Read it before deciding on next week.'
-      : due.source.name + ' is finished. Open AI Coach to review the week and discuss what comes next.';
-    const link = document.createElement('a');
-    link.textContent = ready ? 'Read weekly review' : turn ? 'Open weekly review' : 'Review this week';
-    link.href = view ? AICoach.openUrl(due.call_id) : AICoach.callUrl(due.source.id);
-    box.replaceChildren(heading, detail, link);
-    box.hidden = false;
-  } catch (error) {
-    if (request === weeklyReviewNoticeRequest) { box.hidden = true; box.replaceChildren(); }
-  }
-}
 window.addEventListener('focus', () => {
   if (document.getElementById('tab-dashboard').classList.contains('active')) {
-    loadWeeklyReviewNotice();
+    WeeklyReview.load(document.getElementById('weekly-review-card'));
     JointCall.loadNotice(document.getElementById('joint-call-notice'));
   }
 });
 async function loadTrainingLoadCard() {
-  loadWeeklyReviewNotice();
+  WeeklyReview.load(document.getElementById('weekly-review-card'));
   JointCall.loadNotice(document.getElementById('joint-call-notice'));
   const dashboardWrap = document.querySelector('.dashboard-wrap');
   if (!dashboardWrap) return;
