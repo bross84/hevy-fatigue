@@ -77,8 +77,12 @@ An edit to an existing microcycle that the AI coach suggests in a reply, shown d
 _Avoid_: AI edit, auto-update, applied recommendation
 
 **Run it back**:
-The athlete's choice in a weekly coaching call to repeat the finished microcycle unchanged as the next, active one, without waiting for the coach.
+The athlete's choice in a weekly coaching call to repeat the finished microcycle unchanged as the next, active one, without waiting for the coach. The button reads **Repeat this week**; "Run it back" was tried once as the label itself and dropped for reading like a review retry (2026-11-23).
 _Avoid_: Repeat week, copy plan
+
+**Week in review**:
+The Dashboard card for the microcycle just finished: sessions, working sets, check-ins, stress vs. usual and lift trends, computed from logged data, never from the AI. Below it, Next week shows what the weekly coaching call proposed, if the athlete has asked for it, with Accept, Repeat this week, Undo and Try again.
+_Avoid_: Weekly review (see Opening/Closing review above), weekly summary (the AI's own one-take-and-watch block inside a weekly coaching call reply, not this card)
 
 **Draft microcycle**:
 An inactive saved week, created from a plan proposal or by hand, that the athlete reviews and activates.

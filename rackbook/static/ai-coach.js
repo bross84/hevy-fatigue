@@ -14,12 +14,15 @@ const AICoach = (() => {
     start:'Review this planned training week before day 1. Use my confirmed motivation and note, daily check-ins, recent performance, actual spacing and previous coaching discussions. Explain whether to keep the plan or propose a change. Separate engagement from fatigue; state any missing goal or constraint briefly without follow-up questions. Do not apply programming changes.',
     end:'Review the microcycle I just finished like my remote coach. Compare the planned work with actual saved sessions, effort, motivation, check-ins and spacing; a skipped day was not trained. Use the movement progress summary, and how my earlier saved proposals turned out, as context rather than conclusions. Revisit our opening discussion if there was one, explain what worked and what is uncertain, and propose the next microcycle or phase for us to discuss. Use the short Overall, Trends (e1RM, Volume, Stress), and Next week format; no follow-up questions. Do not apply changes.',
     call:'This is our weekly coaching call. Review the finished microcycle in at most 200 words: Overall — how the week went; Trends — three short bullets for e1RM, Volume and Stress; Next week — keep or change the plan, with a brief evidence-based reason. Distinguish the finished week from rolling stress and longer-term progress windows. Missing data is not failed training. No exercise inventory, alternatives or follow-up questions; I will ask for detail. Keeping everything the same is a fine answer. If next week is not set up, include one plan proposal for my acceptance, with only justified changes. If it already exists, suggest one plan change or say to keep it. A new phase needs my agreement before building it. Do not apply changes.'};
-  async function reviewWeek(planId,kind,sessionId=null,onStatus=()=>{},onPrepared=()=>{}) {
+  async function reviewWeek(planId,kind,sessionId=null,onStatus=()=>{},onPrepared=()=>{},expectedSequence=0) {
     onStatus('Preparing your weekly coaching context…');
     let view=await json('/api/ai/week-reviews',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({plan_id:planId,kind,session_id:sessionId})});
     onPrepared(view);
-    return reviewPrepared(view,MESSAGES[kind]||MESSAGES.call,onStatus);
+    // expectedSequence lets a caller explicitly retry a failed/interrupted turn (e.g. the Dashboard's
+    // Try again) by passing the turn count it already read; existing callers keep the default of 0,
+    // which only sends on a truly fresh conversation, same as before this parameter existed.
+    return reviewPrepared(view,MESSAGES[kind]||MESSAGES.call,onStatus,expectedSequence);
   }
   async function reviewPrepared(view,message,onStatus=()=>{},expectedSequence=0,retryPendingTurnId=null) {
     // A stale daily turn needs explicit Retry and the server's matching turn ID.

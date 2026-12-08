@@ -29,6 +29,7 @@ import srpe_modifier
 import training_integration
 import session_scoring
 import joint_coaching
+import weekly_review
 from rackbook.local_day import local_today
 from readiness_context import historical_ranges
 
@@ -2472,6 +2473,15 @@ def coaching_week_review(data: weekly_coaching.WeekReviewInput,db: Session = Dep
         return weekly_coaching.prepare(db,data,monitoring)
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
+
+
+@app.get('/api/weekly-review/{plan_id}')
+def weekly_review_card(plan_id: str, db: Session = Depends(get_db)):
+    """Read-only, computed Week in review for one finished microcycle: no AI, same numbers every time."""
+    try:
+        return weekly_review.review(db, plan_id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 # ── Joint baseline (#154) ─────────────────────────────────────────────────────

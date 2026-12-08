@@ -13,7 +13,7 @@ import coaching_outcomes
 import coaching_progress
 import coaching_stress
 from exercise_metrics import load_trend, trend_window_start
-from rackbook import plan_changes, plan_proposals
+from rackbook import plan_changes, plan_proposals, weekly_summary
 from sqlalchemy import text
 from database import (WorkoutLog, WorkoutSession, DailyReadiness, ExerciseMapping,
                       CoachingConversation, CoachingTurn)
@@ -283,6 +283,28 @@ day and applies it only with their own tap, and can undo it, so never say it has
 changes the athlete accepted or undid in this conversation, and current_plans shows the plan as it is now, so build
 each new change on that. If the live state is unavailable, describe the change in words and omit the block. Use at most
 one plan-change or plan-proposal block per reply.
+"""
+WEEKLY_SUMMARY_EXAMPLE = json.dumps(dict(
+    version=weekly_summary.FENCE, verdict='keep', take='One or two sentences, same plain voice as the rest of this reply.',
+    watch='', reasons=[dict(day=2, exercise_template_id='<id from known_movements>', tag='stress',
+                            why='At most 120 characters, citing the evidence.')]), separators=(',', ':'))
+BRIEF += f"""In a weekly coaching call (week_context.kind call), besides the plan-proposal or plan-change block
+above, end that same reply with exactly one more fenced code block that opens with three backticks followed by
+{weekly_summary.FENCE} on the same line and closes with three backticks, containing JSON in this shape:
+```{weekly_summary.FENCE}
+{WEEKLY_SUMMARY_EXAMPLE}
+```
+verdict is keep when next week repeats the plan unchanged, adjust when you changed sets, reps or RPE on existing
+days, or new when you are proposing a different stimulus or phase that needs the athlete's agreement first. take
+is at most two sentences (240 characters): your overall read of the finished week, in the same plain voice as the
+rest of the reply, not a restatement of it. watch is at most 160 characters naming one thing to keep an eye on next
+week, or empty when there is nothing worth flagging. reasons lists only the movements that actually changed (at
+most 30), each with its day number, its exercise_template_id from known_movements, one tag (stress, trend, checkin,
+joints, volume) naming the kind of evidence, and a reason of at most 120 characters. Keeping the week exactly the
+same is a good verdict and still gets this block, with an empty reasons list. Never put sets, reps, RPE or weights
+in this block; it restates no numbers, only the plain-language take. This block is in addition to, never instead
+of, the plan-proposal or plan-change block above, and every rule already given for those blocks (movements only
+from known_movements or the live exercise_library, no weights, joint changes only on a trend) still applies to them.
 """
 
 

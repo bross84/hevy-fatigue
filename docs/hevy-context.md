@@ -2072,3 +2072,33 @@ claims a due row before network I/O, makes one attempt, and expires rows over
 connection and device permission. Sound, Silent mode, Focus and Watch routing
 follow device settings. The page itself stays silent. The lock screen shows a
 notification when rest ends, without a running countdown.
+
+## Week in review card and next-week guidance (2026-12-07, local)
+
+Dashboard gets a **Week in review card** (`#weekly-review-card`, `static/weekly-review.js`), replacing the
+old weekly-review notice. It appears once a microcycle is closed out (every day trained or skipped) and reads
+entirely from computed data — sessions, working sets vs. the last full week, tiredness/joints min–max, sets
+per microcycle, stress vs. usual per pattern, lift trends — never from the AI. Opening the Dashboard never
+starts a call.
+
+A **Next week** section below it reads the weekly coaching call (started only when the athlete taps **Plan
+next week**, which reuses `AICoach.reviewWeek`, the same call-start code the Log page uses, rather than a
+second implementation) and shows one of: not started, ready (per-day changes with reasons, a one-line coach's
+take, a watch line), ready with no changes, failed or interrupted, or already set up (by Accept or the no-AI
+**Repeat this week** path). Buttons: Plan next week, Accept as next week, Repeat this week, Undo, Try again,
+Talk it through (opens the conversation in AI Coach), and a Last week's review link. Every button is the
+athlete's own tap to an existing weekly-call route (`/training/api/weekly-call/{id}/next-week|run-it-back|
+undo`); nothing is applied on page load, and the card reloads from the server after each action rather than
+assuming the new state locally.
+
+New host route `GET /api/weekly-review/{plan_id}` (`weekly_review.py`) reuses `coaching.build_report`
+read-only. New parser `rackbook/weekly_summary.py` reads one `weekly-summary-v1` block the weekly-call
+prompt now also produces (verdict, a two-sentence take, a watch line, per-movement reasons); it is hidden
+from the AI Coach chat bubble like the existing plan-proposal/plan-change blocks, display text only, never
+stored in a plan. `weekly_call.preview` additionally returns `day_changes`, a per-day diff of the proposal
+against the *finished source microcycle* (distinct from the existing active-plan diff the plain draft-preview
+screen uses).
+
+- Unchanged: stress/progress/readiness/trial rules, TS pinning, TM behavior, completion-after-save, the Log
+  page's own weekly-call start, the "Review my training" button, host and logging databases kept separate,
+  `HEVY_WRITES_ENABLED` defaulting to 0.

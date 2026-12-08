@@ -84,7 +84,7 @@ models, except additive save-recovery fields and the retired 5/3/1 designer rout
 | `/training/microcycles`, `/training/mesocycles` | Single-week builder, activation, manual and saved completion |
 | `/training/api/plan-proposals/preview`, `/save` | AI Coach week proposals: read-only preview, explicit save as an inactive draft (`docs/adr/0001-ai-proposals-become-drafts.md`) |
 | `/training/api/plan-changes/preview`, `/accept`, `/{change_id}/undo` | AI Coach plan changes to an existing microcycle: read-only preview, applied only on the athlete's Accept tap, one-tap undo (`docs/adr/0002-coach-plan-changes-need-a-tap.md`) |
-| `/training/api/weekly-call`, `/{plan_id}`, `/preview`, `/next-week`, `/run-it-back`, `/undo` | Weekly coaching call: which finished microcycle is due, Accept as next week (creates and activates it on the athlete's tap), Run it back, and Undo while the new week is untouched (ADR 0002) |
+| `/training/api/weekly-call` (+ `?latest=1`), `/{plan_id}`, `/preview`, `/next-week`, `/run-it-back`, `/undo` | Weekly coaching call: which finished microcycle is due or, with `?latest=1`, the latest finished one regardless (for the Dashboard card); Accept as next week (creates and activates it on the athlete's tap), repeat the finished week unchanged with no AI ("Repeat this week" in the UI), and Undo while the new week is untouched (ADR 0002) |
 | `/training/recent` | Retired (2026-12-05, #198): redirects to host `/#workouts`, whose Session Log took over its history and soreness edits |
 | `/training/workout-record/{hevy_workout_id}` | Read-only: one saved workout as recorded here (order, warm-ups, planned and exact RPE) and whether soreness is editable, for the host Session Log |
 | `/training/progress` | Bodyweight, e1RM and strength score |
@@ -836,6 +836,37 @@ never generates a review or changes a plan. No due call (including after next-we
 setup), or an unavailable lookup, hides the notice. Dashboard refresh/tab entry
 and window focus refresh status; overlapping responses cannot overwrite newer data.
 The existing 14-day rollover eligibility and active-plan rules remain unchanged.
+
+Superseded (2026-12-07) by the Week in review card below, which replaces this notice box entirely.
+
+## Week in review card and next-week guidance (2026-12-07, local)
+
+`#weekly-review-card` (`static/weekly-review.js`) replaces the small notice above. New host route
+GET /api/weekly-review/{plan_id} (`weekly_review.py`) wraps `coaching.build_report` read-only and returns
+only the computed fields the card draws (microcycle sessions/sets, check-in min–max, per-pattern stress vs.
+usual, lift-trend counts, evidence gaps). The card picks which plan id to request from GET
+/training/api/weekly-call; when that is null it falls back to GET /training/api/weekly-call?latest=1
+(new, ignores the 14-day call window and any existing next week, read-only like the existing GET).
+
+Below the computed review, a **Next week** section reads the weekly coaching call conversation
+(GET /api/ai/conversations/{call_id}, the host's existing route) and, for a complete reply, POSTs it to
+the existing POST /training/api/weekly-call/{plan_id}/preview for both the plan diff and a new additive
+`weekly_summary` field (parsed by `rackbook/weekly_summary.py` from a `weekly-summary-v1` block the
+weekly-call prompt now also produces: verdict, a two-sentence take, a watch line, per-movement reasons;
+display text only, hidden from the AI Coach chat bubble like the existing plan-proposal/plan-change
+blocks, never stored in a plan). `weekly_call.preview` additionally returns `day_changes`: a per-day diff
+of the proposal against the *finished source microcycle*, distinct from the existing active-plan `_diff`
+the plain draft-preview screen uses.
+
+Buttons call only existing weekly-call routes, and only on an explicit tap: Plan next week and Try again
+call `AICoach.reviewWeek` (the same call-start code the Log page uses; `reviewWeek` gained an optional
+`expectedSequence` parameter, default 0 and unchanged for existing callers, so a failed/interrupted turn
+can be explicitly retried without changing when the Log page's own automatic call-start may resend).
+Accept as next week, Repeat this week and Undo POST to .../next-week, .../run-it-back and .../undo
+respectively; Talk it through opens `AICoach.openUrl(call_id)`. After any action the card reloads the whole
+card from the server rather than assuming the new state locally. The repeat-without-AI button reads
+**Repeat this week** (not "Run it back" — see the concise-coaching-reviews note above: that label was
+already rejected once, for being mistaken for a review retry).
 
 
 ## Compact completed-week evidence (2026-11-23, local)

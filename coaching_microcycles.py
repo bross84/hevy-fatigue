@@ -168,7 +168,8 @@ def _microcycle_summary(groups):
         skipped = len(group['skipped'])
         completed = len(group['done']) - skipped if group['source'] == 'plan' else len(group['sessions'])
         out.append(dict(
-            microcycle=group['label'], source=group['source'], first_date=str(group['first']), last_date=str(group['last']),
+            microcycle=group['label'], source=group['source'], plan_id=group['plan_id'],
+            first_date=str(group['first']), last_date=str(group['last']),
             planned_sessions=planned_sessions, completed_sessions=completed, skipped_sessions=skipped,
             pending_sessions=None if planned_sessions is None else max(0, planned_sessions - len(group['done'])),
             sessions_logged=len(group['sessions']), working_sets=len(sets),

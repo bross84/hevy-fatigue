@@ -1137,3 +1137,29 @@ Verify a local build using temporary databases and the recording sender in
 sender. Set `REST_ALERTS_RECORD_ONLY=1` for isolated startup checks.
 After a change of HTTPS origin, enable alerts again on each device that should
 receive them. Brian's on-phone acceptance checklist is in issue #237.
+
+## Week in review card release checks (2026-12-07, pending)
+
+No schema change, no new dependency, no new container and no change to the
+existing weekly-call routes' behavior — the Dashboard notice box is replaced by
+`#weekly-review-card`, one new read-only host route (`GET /api/weekly-review/{plan_id}`)
+is added, and `GET /training/api/weekly-call` gains an optional `?latest=1` (also
+read-only). Nothing here changes `DB_PATH`/`RACKBOOK_DB_PATH` separation,
+`HEVY_WRITES_ENABLED`, or any stress/progress/trial rule. Rollback is the previous
+image; no data migration is involved either way.
+
+Verified locally: full `tests/` and `rackbook/tests/` unittest suites, every
+required and `rackbook/tests/*.cjs` script including the two new ones
+(`tests/test_weekly_review_ui.cjs`, `tests/test_weekly_review_next_week.cjs`),
+and `tools/check_review_copy_browser.py` (mocked provider, no real Hevy
+account), which now also clicks Accept, Undo and Repeat this week against a
+mocked server and confirms each posts to its own route only on the tap, then
+reloads from the server. Screenshots of every Next week state (not started,
+ready, ready with no changes, failed, accepted, repeat used) are in
+`artifacts/review-copy/`.
+
+Still needs Brian's own check, on his phone, with real data: a full
+microcycle's numbers against what he remembers training, light and dark theme,
+and one real weekly coaching call carried through Plan next week → Accept (or
+Repeat this week) → Undo, since that exercises the real AI Coach call-start
+path (`AICoach.reviewWeek`) that mocked tests stand in for.

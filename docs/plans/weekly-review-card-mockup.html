@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Week in review card mockup</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+<style>
+:root{--bg:#111923;--card:#1a2533;--neutral:#202d3d;--border:#344358;--border-strong:#4a5d78;--text:#e8eef8;--muted:#a5b4c9;--faint:#7f8ea3;
+--ok-bg:#163a2a;--ok:#4ade80;--warn-bg:#3a2e12;--warn:#f59e0b;--blue:#378ADD;--blue-dark:#185FA5;--blue-light:#85B7EB;--hot:#D85A30;--cool:#888780;--green:#1D9E75}
+body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;margin:0;padding:24px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem 1.25rem;width:100%;max-width:680px;box-sizing:border-box}
+.t{background:var(--neutral);border-radius:8px;padding:.75rem 1rem}
+.l{font-size:12px;color:var(--muted);margin:0}.v{font-size:22px;font-weight:500;margin:2px 0 0}.s{font-size:12px;margin:0;color:var(--faint)}
+.h{font-size:13px;font-weight:500;margin:0 0 8px}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) 92px;gap:8px;align-items:center;font-size:12px;margin-bottom:8px}
+.trk{position:relative;height:14px;background:var(--neutral);border-radius:4px}
+.bar{position:absolute;left:0;top:4px;height:6px;border-radius:3px}
+.tick{position:absolute;top:0;bottom:0;width:2px;background:var(--text)}
+.c{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:start;padding:10px 0;border-top:1px solid var(--border)}
+.ic{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px}
+.n{margin:0;font-size:14px;font-weight:500}.w{margin:2px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
+.ch{font-size:13px;white-space:nowrap;padding-top:2px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:8px;background:var(--neutral);color:var(--muted);margin-left:4px}
+button{background:transparent;color:var(--text);border:1px solid var(--border-strong);border-radius:8px;padding:8px 14px;font-size:13px}
+button.primary{background:#95baff;color:#111923;border:none}
+.note{max-width:680px;font-size:12px;color:var(--faint)}
+</style>
+</head>
+<body>
+<p class="note">Approved mockup, 2026-12-07. Numbers are from Brian's KBR1.4 review; the Next week changes and the
+exercise names other than overhead press and safety bar box squat are examples. In the build, the stress row uses a
+tick at the usual level (median), not a band. The block bar from the chat mockup is out of scope (#187).</p>
+
+<div class="card">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px">
+<div><p style="margin:0;font-weight:500;font-size:16px">Week in review</p><p class="s" style="font-size:13px">KBR1.4 · Nov 29 – Dec 6</p></div>
+<span style="background:var(--ok-bg);color:var(--ok);font-size:13px;padding:5px 12px;border-radius:8px"><i class="ti ti-check"></i> Keep the plan</span>
+</div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:18px">
+<div class="t"><p class="l">Sessions</p><p class="v">4 / 4</p><div style="display:flex;gap:3px;margin-top:6px"><span style="flex:1;height:5px;border-radius:2px;background:var(--green)"></span><span style="flex:1;height:5px;border-radius:2px;background:var(--green)"></span><span style="flex:1;height:5px;border-radius:2px;background:var(--green)"></span><span style="flex:1;height:5px;border-radius:2px;background:var(--green)"></span></div></div>
+<div class="t"><p class="l">Working sets</p><p class="v">71</p><p class="s" style="color:var(--ok)">+10 vs last full week</p></div>
+<div class="t"><p class="l">Tiredness</p><p class="v">0–2</p><p class="s">Low</p></div>
+<div class="t"><p class="l">Joints</p><p class="v">0–1</p><p class="s">Low, no flags</p></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:20px;margin-bottom:18px">
+<div>
+<p class="h">Sets per microcycle</p>
+<div style="display:flex;align-items:flex-end;gap:14px;height:110px;border-bottom:1px solid var(--border-strong);padding:0 6px">
+<div style="flex:1;text-align:center"><div style="font-size:12px">61</div><div style="height:77px;background:var(--blue-light);border-radius:4px 4px 0 0"></div></div>
+<div style="flex:1;text-align:center"><div style="font-size:12px">33</div><div style="height:42px;border-radius:4px 4px 0 0;background:repeating-linear-gradient(45deg,var(--blue-light) 0 4px,transparent 4px 8px);border:1px solid var(--blue-light)"></div></div>
+<div style="flex:1;text-align:center"><div style="font-size:12px;font-weight:500">71</div><div style="height:90px;background:var(--blue-dark);border-radius:4px 4px 0 0"></div></div>
+</div>
+<div style="display:flex;gap:14px;padding:4px 6px 0;font-size:12px;color:var(--muted);text-align:center"><span style="flex:1">1.2</span><span style="flex:1">1.3</span><span style="flex:1">1.4</span></div>
+<p class="s" style="margin-top:4px">Striped = one session skipped</p>
+</div>
+<div>
+<p class="h">Stress vs your usual <span style="font-weight:400;color:var(--faint)">· last 7 days</span></p>
+<div class="row"><span>Push</span><div class="trk"><div class="bar" style="width:100%;background:var(--hot)"></div><div class="tick" style="left:49%"></div></div><span style="color:var(--warn)">High · 3 wks</span></div>
+<div class="row"><span>Pull</span><div class="trk"><div class="bar" style="width:71%;background:var(--hot)"></div><div class="tick" style="left:35%"></div></div><span style="color:var(--warn)">High</span></div>
+<div class="row"><span>Knee</span><div class="trk"><div class="bar" style="width:87%;background:var(--hot)"></div><div class="tick" style="left:50%"></div></div><span style="color:var(--warn)">High</span></div>
+<div class="row"><span>Hip</span><div class="trk"><div class="bar" style="width:35%;background:var(--cool)"></div><div class="tick" style="left:50%"></div></div><span style="color:var(--muted)">Low</span></div>
+<p class="s">Line = your usual level</p>
+</div>
+</div>
+<p class="h">Lift trends <span style="font-weight:400;color:var(--faint)">· last 4 weeks vs the 4 before</span></p>
+<div style="display:flex;height:12px;border-radius:4px;overflow:hidden;gap:2px;margin-bottom:6px"><div style="width:4%;background:var(--green)"></div><div style="width:10%;background:var(--blue-light)"></div><div style="width:86%;background:var(--neutral)"></div></div>
+<div style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-bottom:10px">
+<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--green)"></span> Progressing 1 · OHP +7.9%</span>
+<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--blue-light)"></span> Holding</span>
+<span>Declining 0</span>
+<span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--neutral);border:1px solid var(--border-strong)"></span> Too new to judge 46</span>
+</div>
+<div style="border-top:1px solid var(--border);padding-top:12px">
+<p style="margin:0 0 4px;font-size:12px;color:var(--muted)"><i class="ti ti-message-circle"></i> Coach's take</p>
+<p style="margin:0;font-family:Georgia,serif;font-size:15px;line-height:1.6">A complete week with lifts steady or improving. Push and knee work are already running hot, so keep next week the same rather than adding more.</p>
+</div>
+</div>
+
+<div class="card">
+<p style="margin:0 0 6px;font-weight:500;font-size:16px">Next week · KBR1.5</p>
+<p style="margin:0 0 4px;font-family:Georgia,serif;font-size:15px;line-height:1.6">Same 4 days and same lifts. Three small changes to bring push and knee stress back toward normal, and one to use the room on hip.</p>
+<div class="c"><div class="ic" style="background:var(--warn-bg);color:var(--warn)"><i class="ti ti-arrow-down"></i></div><div><p class="n">Day 2 · Incline DB press</p><p class="w">Push has been above normal for 3 weeks.<span class="tag">Stress</span></p></div><div class="ch">3 → 2 sets</div></div>
+<div class="c"><div class="ic" style="background:var(--warn-bg);color:var(--warn)"><i class="ti ti-arrow-down"></i></div><div><p class="n">Day 4 · Dips</p><p class="w">Same reason. Keeps your main press untouched.<span class="tag">Stress</span></p></div><div class="ch">RPE 8 → 7</div></div>
+<div class="c"><div class="ic" style="background:var(--neutral);color:var(--muted)"><i class="ti ti-equal"></i></div><div><p class="n">Day 3 · Safety bar box squat</p><p class="w">Knee stress is high. Hold here, don't add sets.<span class="tag">Stress</span></p></div><div class="ch">Hold 4 × 5</div></div>
+<div class="c"><div class="ic" style="background:var(--ok-bg);color:var(--ok)"><i class="ti ti-arrow-up"></i></div><div><p class="n">Day 3 · Romanian deadlift</p><p class="w">Hip is below normal, so there's room.<span class="tag">Stress</span></p></div><div class="ch">2 → 3 sets</div></div>
+<div style="border-top:1px solid var(--border);padding:10px 0 2px;font-size:13px;color:var(--muted)"><i class="ti ti-circle-check"></i> Everything else stays as KBR1.4 · 61 of 71 sets unchanged</div>
+<div style="border-top:1px solid var(--border);padding:10px 0 2px;font-size:13px;color:var(--muted)"><i class="ti ti-eye"></i> Watch this week: push stress. If it's still high after KBR1.5, week 6 becomes an easier week.</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="primary">Accept as next week</button><button>Run it back</button><button>Talk it through</button></div>
+</div>
+</body>
+</html>

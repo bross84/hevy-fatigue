@@ -32,6 +32,11 @@ def proposal(title='Same again, less RDL'):
     return 'Here is next week.\n```plan-proposal-v1\n' + json.dumps(body) + '\n```'
 
 
+def proposal_text(sessions, title='Next week', rationale='Nothing notable.'):
+    body = dict(version='plan-proposal-v1', title=title, rationale=rationale, sessions=sessions)
+    return 'Here is next week.\n```plan-proposal-v1\n' + json.dumps(body) + '\n```'
+
+
 class CallCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -97,6 +102,33 @@ class RolloverTests(CallCase):
         self.finish()
         weekly_call.run_it_back(self.source)
         self.assertIsNone(weekly_call.rollover())
+
+
+class LatestFinishedTests(CallCase):
+    def test_none_with_no_finished_microcycle_yet(self):
+        self.assertIsNone(weekly_call.latest_finished())
+
+    def test_ignores_the_14_day_call_window(self):
+        self.finish()
+        later = datetime.now(timezone.utc) + weekly_call.CALL_WINDOW + timedelta(days=1)
+        self.assertIsNone(weekly_call.rollover(now=later))
+        self.assertEqual(self.source, weekly_call.latest_finished()['source']['id'])
+
+    def test_ignores_an_existing_next_week(self):
+        self.finish()
+        weekly_call.run_it_back(self.source)
+        self.assertIsNone(weekly_call.rollover())
+        found = weekly_call.latest_finished()
+        self.assertEqual(self.source, found['source']['id'])
+        self.assertEqual('repeat', found['next']['origin'])
+
+    def test_route_param_selects_latest_over_rollover(self):
+        later = datetime.now(timezone.utc) + weekly_call.CALL_WINDOW + timedelta(days=1)
+        with patch('rackbook.weekly_call._now', return_value=later):
+            self.finish()
+            self.assertIsNone(self.client.get('/api/weekly-call').json())
+            found = self.client.get('/api/weekly-call', params={'latest': 1}).json()
+        self.assertEqual(self.source, found['source']['id'])
 
 
 class AcceptTests(CallCase):
@@ -228,6 +260,91 @@ class UndoTests(CallCase):
         self.assertIn('trained or skipped', str(trained.exception))
         with self.assertRaises(weekly_call.CallError):
             weekly_call.undo(mesocycles.save_plan(week())['id'])
+
+
+class DayChangesTests(CallCase):
+    """preview()'s additive day_changes: the proposal against the finished source microcycle, by day
+    position, for the Dashboard card's Next week change list (not the active-plan movement diff)."""
+    def setUp(self):
+        super().setUp()
+        with get_db() as conn:
+            conn.execute("INSERT INTO hevy_exercise_cache (id, title) VALUES ('bench', 'Bench Press (Barbell)')")
+
+    def changes(self, text):
+        self.finish()
+        return weekly_call.preview(text, self.call(), uuid4(), self.source)['day_changes']
+
+    def test_identical_week_has_no_changes_and_counts_unchanged(self):
+        same = proposal_text([
+            dict(name='Squat day', exercises=[dict(exercise_template_id='squat', sets=[dict(reps=3, rpe=8, ts=True), dict(reps=5, rpe=7)])]),
+            dict(name='Hinge day', exercises=[dict(exercise_template_id='rdl', sets=[dict(reps=8, rpe=7)])])])
+        result = self.changes(same)
+        self.assertEqual([d['changes'] for d in result['days']], [[], []])
+        self.assertEqual([d['added_day'] for d in result['days']], [False, False])
+        self.assertEqual([d['removed_day'] for d in result['days']], [False, False])
+        self.assertEqual(result['unchanged_movements'], 2)
+        self.assertEqual(result['unchanged_sets'], 3)
+
+    def test_one_set_change_on_an_existing_movement(self):
+        result = self.changes(proposal())
+        self.assertEqual(result['days'][0]['changes'], [])
+        self.assertEqual(result['days'][1]['changes'], [dict(op='changed', exercise_template_id='rdl',
+            title='Romanian Deadlift', was='1×8 @7', now='2×8 @7')])
+        self.assertEqual(result['unchanged_movements'], 1)
+        self.assertEqual(result['unchanged_sets'], 2)
+
+    def test_a_swapped_movement_is_one_change_not_two(self):
+        swap = proposal_text([
+            dict(name='Squat day', exercises=[dict(exercise_template_id='bench', sets=[dict(reps=3, rpe=8, ts=True), dict(reps=5, rpe=7)])]),
+            dict(name='Hinge day', exercises=[dict(exercise_template_id='rdl', sets=[dict(reps=8, rpe=7)])])])
+        result = self.changes(swap)
+        day1 = result['days'][0]
+        self.assertEqual(len(day1['changes']), 1)
+        self.assertEqual(day1['changes'][0]['op'], 'swap')
+        self.assertEqual(day1['changes'][0]['exercise_template_id'], 'bench')
+        self.assertIn('Squat (Barbell)', day1['changes'][0]['was'])
+        self.assertFalse(day1['added_day'] or day1['removed_day'])
+
+    def test_an_added_day(self):
+        added = proposal_text([
+            dict(name='Squat day', exercises=[dict(exercise_template_id='squat', sets=[dict(reps=3, rpe=8, ts=True), dict(reps=5, rpe=7)])]),
+            dict(name='Hinge day', exercises=[dict(exercise_template_id='rdl', sets=[dict(reps=8, rpe=7)])]),
+            dict(name='Bench day', exercises=[dict(exercise_template_id='bench', sets=[dict(reps=5, rpe=8)])])])
+        result = self.changes(added)
+        self.assertEqual(len(result['days']), 3)
+        day3 = result['days'][2]
+        self.assertTrue(day3['added_day'])
+        self.assertFalse(day3['removed_day'])
+        self.assertEqual(day3['changes'], [dict(op='added', exercise_template_id='bench', title='Bench Press (Barbell)',
+            was=None, now='1×5 @8')])
+
+    def test_a_removed_day(self):
+        removed = proposal_text([
+            dict(name='Squat day', exercises=[dict(exercise_template_id='squat', sets=[dict(reps=3, rpe=8, ts=True), dict(reps=5, rpe=7)])])])
+        result = self.changes(removed)
+        self.assertEqual(len(result['days']), 2)
+        day2 = result['days'][1]
+        self.assertTrue(day2['removed_day'])
+        self.assertFalse(day2['added_day'])
+        self.assertEqual(day2['changes'], [dict(op='removed', exercise_template_id='rdl', title='Romanian Deadlift',
+            was='1×8 @7', now=None)])
+
+    def test_day_changes_absent_when_the_proposal_is_invalid(self):
+        self.finish()
+        self.assertNotIn('day_changes', weekly_call.preview('Keep it the same.', self.call(), uuid4(), self.source))
+
+    def test_preview_also_parses_the_weekly_summary_block_when_present(self):
+        text = proposal() + '\n```weekly-summary-v1\n' + json.dumps(dict(
+            version='weekly-summary-v1', verdict='adjust', take='Day 2 ran hot; easing it back.', watch='',
+            reasons=[dict(day=2, exercise_template_id='rdl', tag='stress', why='Above target twice.')])) + '\n```'
+        result = weekly_call.preview(text, self.call(), uuid4(), self.source)
+        self.assertEqual(result['weekly_summary']['verdict'], 'adjust')
+        self.assertEqual(result['weekly_summary']['reasons'][0]['exercise_template_id'], 'rdl')
+
+    def test_preview_weekly_summary_is_none_when_absent_or_invalid(self):
+        self.assertIsNone(weekly_call.preview(proposal(), self.call(), uuid4(), self.source)['weekly_summary'])
+        bad = proposal() + '\n```weekly-summary-v1\n{"version":"weekly-summary-v1","verdict":"discard"}\n```'
+        self.assertIsNone(weekly_call.preview(bad, self.call(), uuid4(), self.source)['weekly_summary'])
 
 
 class RouteTests(CallCase):

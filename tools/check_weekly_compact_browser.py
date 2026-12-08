@@ -32,29 +32,25 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             size=page.request.get(URL+'/mock/weekly-size').json()
             assert size['raw_chars']>79000,size
             page.goto(URL+'/')
-            notice=page.locator('#weekly-review-notice')
-            expect(notice).to_contain_text('Week complete — ready to review')
+            review_card=page.locator('#weekly-review-card')
+            expect(review_card).to_contain_text('Large completed week')
             assert page.request.get(URL+'/mock/ai-calls').json()['calls']==0
-            notice.get_by_role('link',name='Review this week').click()
-            expect(page.locator('#ai-chat-messages')).to_contain_text('Large completed week · Weekly coaching call')
-            expect(page.locator('#ai-chat-send')).to_be_enabled()
+            for width in (390,1280):
+                page.set_viewport_size(dict(width=width,height=900))
+                review_card.screenshot(path=str(OUT/f'ready-{width}.png'))
+            # The weekly coaching call still starts on the Log page at rollover; the Dashboard card
+            # only shows the computed review and never starts one itself.
+            page.goto(URL+'/training/log')
+            expect(page.locator('#weeklyCall')).to_contain_text('Large completed week · Weekly coaching call')
+            assert page.request.get(URL+'/mock/ai-calls').json()['calls']==1, posted
             saved=page.request.get(URL+'/api/ai/conversations/'+size['call_id']).json()
             assert saved['turns'][0]['status']=='complete',saved
             assert saved['evidence']['week_context']['saved_workout_count']==3
             assert saved['evidence']['compact_details']['version']=='weekly-evidence-v2'
             assert len(saved['evidence']['week_context']['actual_workouts'])==3
-            assert page.request.get(URL+'/mock/ai-calls').json()['calls']==1, posted
-            page.goto(URL+'/training/log')
-            expect(page.locator('#weeklyCall')).to_contain_text('Large completed week · Weekly coaching call')
-            assert page.request.get(URL+'/mock/ai-calls').json()['calls']==1, posted
             assert not any(plan['active'] for plan in page.request.get(URL+'/training/api/mesocycles').json())
             page.goto(URL+'/')
-            expect(notice).to_contain_text('Weekly review ready')
-            for width in (390,1280):
-                page.set_viewport_size(dict(width=width,height=900))
-                notice.screenshot(path=str(OUT/f'ready-{width}.png'))
-            notice.get_by_role('link',name='Read weekly review').click()
-            expect(page.locator('#ai-chat-messages')).to_contain_text('Recorded sessions')
+            expect(review_card).to_contain_text('Large completed week')
             assert page.request.get(URL+'/mock/ai-calls').json()['calls']==1, posted
             print(json.dumps(dict(raw_week_chars=size['raw_chars'],frozen_report_chars=len(json.dumps(saved['evidence'],ensure_ascii=False,separators=(',',':'))),provider_calls=1,dashboard='passed',logger='passed',plan_changes=0)))
             browser.close()

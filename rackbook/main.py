@@ -931,9 +931,12 @@ def _call(function, *args):
 
 
 @app.get('/api/weekly-call')
-def weekly_call_due():
-    """Read-only: the finished microcycle whose weekly coaching call is due on the Log page, or null."""
-    return weekly_call.rollover()
+def weekly_call_due(latest: bool = False):
+    """Read-only: the finished microcycle whose weekly coaching call is due on the Log page, or null.
+
+    latest=1 ignores the 14-day call window and any existing next week, for the Dashboard's
+    Week in review card, which looks back at a finished microcycle even once its call has passed."""
+    return weekly_call.latest_finished() if latest else weekly_call.rollover()
 
 
 @app.get('/api/weekly-call/{plan_id}')
