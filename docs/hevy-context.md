@@ -2146,3 +2146,17 @@ in `coaching.messages` (evidence + instructions + live planning + every turn) is
 Reply (60k) and message (12k) caps and the daily review's own 36,000 limit are unchanged. The active AI
 model must accept roughly 128k tokens. Saved conversations are rechecked against the new cap at send
 time, so one that hit "Conversation context is full" under the old cap can continue.
+
+## AI Coach conversation space meter (2026-12-08, local)
+
+The AI Coach tab shows a thin "Conversation space" bar above the message box for the open review.
+`coaching.context_usage(view, live)` measures the request a send would make (instructions, frozen
+evidence, live planning, every turn, empty new message) with the same `_request` builder `messages()`
+uses, against `MAX_CONTEXT_CHARS + MAX_REPLY_CHARS`. Status `ok`; `nearly_full` from 80%; `full` once
+fewer than 2,000 characters remain (a typical question no longer fits), always drawn as 100%.
+`GET /api/ai/conversations/{id}` and `POST /api/ai/conversations` add `context_usage` to the returned
+view; it is computed per read and never stored. The bar refreshes when a review loads and after each
+reply (the tab reloads the conversation); it is hidden with no review or no size. Display only: limits,
+evidence and sends are unchanged. Not yet on the Dashboard weekly call card. Tests:
+`tests/test_coaching.py` (measurement equals a send, thresholds, routes) and
+`tests/test_context_meter_ui.cjs`.
