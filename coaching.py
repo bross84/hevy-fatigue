@@ -705,29 +705,92 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
                      or protected_plan_id is not None and row.get('plan_id') == protected_plan_id]
                for key in ('pretraining_checkins', 'motivation_checkins', 'confirmed_session_checkins')})
     report['limitations'].append('Prior review excerpts: latest three conversations, last four completed turns each, at most 4000 characters per message/response. They are historical claims, not verified outcomes.')
-    # Drop bounded detail first, always record every omitted section. Do not silently send oversized prompts.
-    def report_size():
-        return len(encode(encode_report(report)))
-    for section in ('prior_review_excerpts','recommendation_feedback','proposal_outcomes','preserved_sessions','saved_plans','pretraining_checkins','motivation_checkins','confirmed_session_checkins','recent_sessions'):
-        while report_size()>context_limit and report[section]:
-            report[section].pop(-1 if section in ('prior_review_excerpts','recommendation_feedback','proposal_outcomes','saved_plans') else 0)
-            note=f'{section}: older detail omitted for context size.'
-            if note not in report['limitations']: report['limitations'].append(note)
-    if report_size()>context_limit:
-        for ex in report['exercises']: ex['recent_exposures']=[]
-        report['limitations'].append('Per-exercise raw sets omitted for context size; summaries retained.')
-    if report_size()>context_limit:
-        for ex in report['exercises']: (ex.get('stress') or {}).pop('recent_sessions',None)
-        report['limitations'].append('Per-session stress detail omitted for context size; stress summaries retained.')
-    if report_size()>context_limit:
-        for ex in report['exercises']: (ex.get('progress') or {}).pop('recent_points',None)
-        report['limitations'].append('Per-exposure progress points omitted for context size; progress summaries retained.')
-    if report_size()>context_limit:
-        for ex in report['exercises']: ex['microcycles']['rows']=ex['microcycles']['rows'][-3:]
-        report['limitations'].append('Per-movement microcycle history trimmed to the latest three microcycles for context size; load trends retained.')
-    if report_size()>context_limit:
-        raise ContextBudgetError('Training context exceeds the review limit; no incomplete assessment was sent.')
+    current_ids=_current_exercise_ids(ordered,local['plans'],report['exercises'],protected_workouts)
+    _trim_to_budget(report,context_limit,lambda: len(encode(encode_report(report))),current_ids,
+                    {k for k,v in known.items() if v['in_saved_plan']})
     return encode_report(report)
+
+
+# Bounded history that is older or second-hand; dropped before any movement-level detail.
+HISTORY_SECTIONS = ('prior_review_excerpts','recommendation_feedback','proposal_outcomes','preserved_sessions')
+# Current intent and check-ins; dropped after stale movements, before recent raw sets.
+INTENT_SECTIONS = ('saved_plans','pretraining_checkins','motivation_checkins','confirmed_session_checkins')
+NEWEST_FIRST_SECTIONS = ('prior_review_excerpts','recommendation_feedback','proposal_outcomes','saved_plans')
+CURRENT_EXERCISE_DAYS = 28
+
+
+def _current_exercise_ids(ordered, plans, exercises, protected_workouts):
+    """Movements whose full entry always survives trimming: trained within 28 days, in the
+    latest sessions or the reviewed week, or in a saved plan that is not archived."""
+    current = {ex['exercise_id'] for ex in exercises if ex['days_since_last'] <= CURRENT_EXERCISE_DAYS}
+    for session in ordered[-RECENT_SESSIONS:] + [s for s in ordered if s['id'] in protected_workouts]:
+        current.update(s['exercise_id'] for s in session['sets'])
+    for plan in plans:
+        if plan['archived']:
+            continue
+        for week in parsed(plan['document'], {}).get('weeks', []):
+            for planned in week.get('sessions', []):
+                current.update(m['exercise_template_id'] for m in planned.get('exercises', []))
+    return current
+
+
+def _trim_to_budget(report, context_limit, report_size, current_ids, saved_plan_ids):
+    """Fit the report under context_limit, keeping recent, specific movement detail longest.
+
+    Order: older history -> whole entries for stale movements (least recent and least
+    trained first) -> plans and check-ins -> per-movement history detail -> per-movement
+    raw sets (oldest exposure first) -> recent sessions (oldest first). Movements in
+    current_ids are never dropped. Every omission is recorded in limitations; below the
+    budget nothing changes. Raises ContextBudgetError when nothing more can be cut.
+    """
+    notes = report['limitations']
+    def over():
+        return report_size() > context_limit
+    def note(text):
+        if text not in notes: notes.append(text)
+    def drain(section):
+        while over() and report[section]:
+            report[section].pop(-1 if section in NEWEST_FIRST_SECTIONS else 0)
+            note(f'{section}: older detail omitted for context size.')
+    for section in HISTORY_SECTIONS:
+        drain(section)
+    if over():
+        stale = sorted((ex for ex in report['exercises'] if ex['exercise_id'] not in current_ids),
+                       key=lambda ex: (ex['exercise_id'] in saved_plan_ids, ex['last_date'],
+                                       ex['exposure_count'], str(ex['exercise_id'])))
+        dropped = 0
+        for ex in stale:
+            if not over(): break
+            report['exercises'].remove(ex)
+            dropped += 1
+        if dropped:
+            note(f'exercises: {dropped} entries for movements not trained in the last {CURRENT_EXERCISE_DAYS} days, '
+                 'not in the latest sessions and not in a current saved plan were omitted for context size, least '
+                 f'recent and least trained first. known_movements still lists up to {KNOWN_MOVEMENTS} of them with last '
+                 'date and exposure count (imports without a template id are not listed); full-window summaries were '
+                 'calculated before trimming.')
+    for section in INTENT_SECTIONS:
+        drain(section)
+    if over():
+        for ex in report['exercises']: (ex.get('stress') or {}).pop('recent_sessions',None)
+        note('Per-session stress detail omitted for context size; stress summaries retained.')
+    if over():
+        for ex in report['exercises']: (ex.get('progress') or {}).pop('recent_points',None)
+        note('Per-exposure progress points omitted for context size; progress summaries retained.')
+    if over():
+        for ex in report['exercises']: ex['microcycles']['rows']=ex['microcycles']['rows'][-3:]
+        note('Per-movement microcycle history trimmed to the latest three microcycles for context size; load trends retained.')
+    keep = RECENT_EXPOSURES
+    while over() and keep:
+        keep -= 1
+        for ex in report['exercises']: ex['recent_exposures']=ex['recent_exposures'][-keep:] if keep else []
+    if keep < RECENT_EXPOSURES:
+        notes[:] = [n for n in notes if not n.startswith('Per-exercise raw sets ')]
+        note('Per-exercise raw sets omitted for context size; summaries retained.' if not keep else
+             f'Per-exercise raw sets trimmed to the latest {keep} exposures per movement for context size; summaries retained.')
+    drain('recent_sessions')
+    if over():
+        raise ContextBudgetError('Training context exceeds the review limit; no incomplete assessment was sent.')
 
 
 def parse_daily_recommendation(response):

@@ -353,6 +353,118 @@ class CoachingTests(TestCase):
         self.assertEqual(report['saved_plans'],[])
         self.assertTrue(any('saved_plans' in note and 'omitted' in note for note in report['limitations']))
 
+    def lifted(self, identity, day, lifts):
+        self.db.add(WorkoutSession(hevy_workout_id=identity,workout_date=day,workout_title='Strength'))
+        for exercise_id,title in lifts:
+            for number in range(1,4):
+                self.db.add(WorkoutLog(workout_id=identity,date=day,exercise_id=exercise_id,exercise_title=title,
+                                       set_number=number,weight_lbs=100+number*5,reps=8,rpe=7))
+
+    def long_history(self, today):
+        """Twelve recent sessions, eight stale accessories and one old lift kept in the active plan."""
+        for k in range(12):
+            self.lifted(f'recent{k}',today-timedelta(days=2*k),[('sq','Squat'),('bench','Bench Press')])
+        for i in range(8):
+            for k in range(6):
+                self.lifted(f'old{i}-{k}',today-timedelta(days=40+i*12+k),[(f'old{i}',f'Old accessory {i}')])
+        self.lifted('plan-old',today-timedelta(days=150),[('planold','Planned lift')])
+        self.db.commit()
+        plan=dict(weeks=[dict(sessions=[dict(id='s1',exercises=[dict(exercise_template_id='planold',title='Planned lift')])])])
+        with logger.get_db() as conn:
+            conn.execute('INSERT INTO mesocycles(id,document,active) VALUES (?,?,1)',('p',json.dumps(plan)))
+        return {f'old{i}' for i in range(8)}
+
+    def sweep(self, today):
+        """Build at falling limits until the report can no longer fit; every build must fit."""
+        full=coaching.build_report(self.db,today=today,context_limit=10**8)
+        size=len(coaching.encode(full))
+        built=[]
+        for limit in range(size,0,-max(1,size//80)):
+            try:
+                report=coaching.build_report(self.db,today=today,context_limit=limit)
+            except coaching.ContextBudgetError:
+                break
+            self.assertLessEqual(len(coaching.encode(report)),limit)
+            built.append(report)
+        return full,built
+
+    def test_stale_movements_are_dropped_before_recent_sessions_and_raw_sets(self):
+        stale=self.long_history(DAY)
+        full,built=self.sweep(DAY)
+        by_id={ex['exercise_id']:ex for ex in full['exercises']}
+        self.assertEqual(set(by_id),stale|{'sq','bench','planold'})
+        def first(prefix):
+            return next(r for r in built if any(n.startswith(prefix) for n in r['limitations']))
+        # The first cut removes whole stale entries, least recent first; recent detail is untouched.
+        report=first('exercises:')
+        kept={ex['exercise_id'] for ex in report['exercises']}
+        dropped=set(by_id)-kept
+        self.assertTrue(dropped and dropped<stale)
+        self.assertLess(max(by_id[i]['last_date'] for i in dropped),min(by_id[i]['last_date'] for i in stale-dropped))
+        self.assertEqual(report['recent_sessions'],full['recent_sessions'])
+        for ex in report['exercises']:
+            self.assertEqual(ex['recent_exposures'],by_id[ex['exercise_id']]['recent_exposures'])
+        self.assertLessEqual(dropped,{m['exercise_template_id'] for m in report['known_movements']})
+        self.assertFalse(any('raw sets' in n or 'recent_sessions' in n for n in report['limitations']))
+        # Recent sessions are the last detail cut: every stale entry and every per-movement raw set
+        # is gone first, while movements in the latest sessions and the active plan keep their entries.
+        report=first('recent_sessions:')
+        self.assertEqual({ex['exercise_id'] for ex in report['exercises']},{'sq','bench','planold'})
+        self.assertTrue(all(ex['recent_exposures']==[] for ex in report['exercises']))
+        for prefix in ('exercises: 8 entries','Per-session stress detail omitted','Per-exposure progress points omitted',
+                       'Per-movement microcycle history trimmed','Per-exercise raw sets omitted'):
+            self.assertTrue(any(n.startswith(prefix) for n in report['limitations']),prefix)
+        # Raw sets shrink oldest exposure first before they are omitted.
+        partial=first('Per-exercise raw sets trimmed')
+        self.assertEqual(partial['recent_sessions'],full['recent_sessions'])
+        self.assertTrue(all(0<len(ex['recent_exposures'])<coaching.RECENT_EXPOSURES and
+                            ex['recent_exposures']==by_id[ex['exercise_id']]['recent_exposures'][-len(ex['recent_exposures']):]
+                            for ex in partial['exercises'] if by_id[ex['exercise_id']]['exposure_count']>1))
+        # The summaries were calculated from the full window before any trimming.
+        for key in ('progress_summary','pattern_stress_index','microcycle_summary','workload_windows','coverage','known_movements'):
+            self.assertEqual(built[-1][key],full[key])
+
+    def test_evidence_under_budget_is_unchanged(self):
+        self.long_history(DAY)
+        report=coaching.build_report(self.db,today=DAY)
+        untrimmed=coaching.build_report(self.db,today=DAY,context_limit=10**8)
+        self.assertLess(len(coaching.encode(untrimmed)),coaching.MAX_CONTEXT_CHARS)
+        self.assertEqual({**report,'captured_at':None},{**untrimmed,'captured_at':None})
+        self.assertFalse(any('context size' in n for n in report['limitations']))
+
+    def test_every_ai_entry_point_fits_by_dropping_stale_movements_first(self):
+        import daily_coaching, joint_baseline, joint_coaching
+        today=coaching.local_day.local_today()
+        stale=self.long_history(today)
+        self.db.add(DailyReadiness(date=today,**{k:1 for k in coaching.RATINGS}))
+        self.db.commit()
+        full=coaching.build_report(self.db,today=today,monitoring_context={},context_limit=10**8)
+        limit=len(coaching.encode(full))-3000
+        def check(evidence, recent_sessions):
+            ids={ex['exercise_id'] for ex in evidence['exercises']}
+            self.assertTrue({'sq','bench'}<=ids and stale-ids)
+            self.assertTrue(any(n.startswith('exercises:') for n in evidence['limitations']))
+            self.assertEqual(evidence['recent_sessions'],recent_sessions)
+        snapshot=dict(date=str(today),score_source=None,recommendation_v2=None,combined_score=None,training_load=None,joint_advisory=None)
+        with patch.object(coaching,'MAX_CONTEXT_CHARS',limit),patch.object(main,'_build_diagnostics_snapshot',return_value=snapshot):
+            # General AI Coach chat: the default budget with no wrapper.
+            result=self.client.post('/api/ai/conversations',json=dict(id=str(uuid4())))
+            self.assertEqual(result.status_code,200,result.text)
+            self.assertLessEqual(len(coaching.encode(result.json()['evidence'])),limit)
+            check(result.json()['evidence'],full['recent_sessions'])
+            # Joint call: the same default budget before its joint context is added.
+            with patch.object(joint_baseline,'call_context',return_value=dict(call_id=str(uuid4()),regions=['upper'])):
+                joint=joint_coaching.prepare(self.db,{},today)['evidence']
+            joint.pop('joint_context')
+            joint['limitations']=joint['limitations'][:-1]
+            self.assertLessEqual(len(coaching.encode(joint)),limit)
+            check(joint,full['recent_sessions'])
+            # Daily review: built from the previous day's report, then held to its own 36k budget.
+            daily=daily_coaching.prepare(self.db,today,[])['evidence']
+            self.assertLessEqual(len(coaching.encode(daily)),36000)
+            self.assertTrue({'sq','bench'}<={ex['exercise_id'] for ex in daily['exercises']})
+            self.assertEqual(len(daily['recent_sessions']),4)
+
     def test_provider_error_event_is_failed_not_complete(self):
         identity,_=self.create()
         provider,_=self.provider(['data: {"error":{"message":"Mock provider failure"}}\n\ndata: [DONE]\n\n'])
