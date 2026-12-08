@@ -85,17 +85,35 @@ const review = {
   assert.ok(text.includes('Usual not set yet'));
   assert.equal(classesOf(box, 'wr-stress-bar-normal').length, 2, 'knee (provisional) must not render a bar');
 
-  // 4. Hidden when no microcycle: neither the due call nor the latest-finished lookup has one.
+  // 4. Dose, not "stress": the heading and per-pattern labels read as a dose comparison, not a
+  // fatigue/readiness verdict, and the streak still carries through to the displayed label.
+  assert.ok(text.includes('Dose vs your usual'));
+  assert.ok(!text.includes('Stress vs your usual'));
+  assert.ok(text.includes('Above usual · 2 wks'), 'push is High with a streak of 2');
+
+  // 5. Readiness note: this fixture's week has no pending sessions, so Next week shows "Week
+  // complete" rather than a disabled reply box with no explanation.
+  assert.ok(text.includes('Week complete'));
+
+  // 6. Same week with a session still open: the note names it instead, so a later failed "Plan next
+  // week" tap has a visible reason rather than looking like nothing happened.
+  box = element('section');
+  responses = {'/api/weekly-call': {source: {id: 'finished'}, call_id: 'call-1', next: null},
+    '/api/weekly-review/': {...review, microcycle: {...review.microcycle, pending_sessions: 2}}, '/api/ai/conversations/': null};
+  await WeeklyReview.load(box);
+  assert.ok(allText(box).includes('2 sessions still open'));
+
+  // 7. Hidden when no microcycle: neither the due call nor the latest-finished lookup has one.
   box = element('section');
   responses = {'/api/weekly-call': null};
   await WeeklyReview.load(box);
   assert.equal(box.hidden, true);
   assert.equal(box.children.length, 0);
 
-  // 5. No AI call starts on load: the card reads the call's saved conversation (GET) to show Next
+  // 8. No AI call starts on load: the card reads the call's saved conversation (GET) to show Next
   // week, but never posts to start, resend or write anything. ADR 0001/0002: the AI never writes.
   assert.ok(calls.length > 0);
   assert.ok(calls.every(c => c.method === 'GET'), JSON.stringify(calls));
 
-  console.log('Weekly review UI: sample payload, striped skipped bar, provisional stress row, hidden with no microcycle, no AI call on load passed.');
+  console.log('Weekly review UI: sample payload, striped skipped bar, provisional stress row, dose relabel, readiness note, hidden with no microcycle, no AI call on load passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

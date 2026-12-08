@@ -23,12 +23,6 @@ const WeeklyReview = (() => {
     return data;
   }
 
-  async function pickCall() {
-    const due = await getJSON(trainingUrl('/api/weekly-call'));
-    if (due) return due;
-    return getJSON(trainingUrl('/api/weekly-call?latest=1'));
-  }
-
   function tile(label, value, sub) {
     const t = node('div', null, 'wr-tile');
     t.append(node('p', label, 'wr-tile-label'), node('p', value, 'wr-tile-value'));
@@ -82,16 +76,20 @@ const WeeklyReview = (() => {
     return wrap;
   }
 
+  // The server's label (High/Normal/Low) names a dose comparison, not a verdict; displayed words say
+  // that plainly so it can't be misread as a fatigue/readiness reading like other apps' "stress."
+  const STRESS_DISPLAY_LABEL = {High: 'Above usual', Normal: 'At usual', Low: 'Below usual'};
+
   function stressRows(stress) {
     const wrap = node('div');
-    wrap.append(node('p', 'Stress vs your usual', 'wr-h'));
+    wrap.append(node('p', 'Dose vs your usual', 'wr-h'));
     for (const p of PATTERN_ORDER) {
       const row = stress[p];
       const line = node('div', null, 'wr-stress-row');
       line.append(node('span', PATTERN_LABEL[p]));
       const track = node('div', null, 'wr-stress-track');
       if (row.provisional || row.median == null) {
-        track.setAttribute('aria-label', PATTERN_LABEL[p] + ': usual stress level not set yet');
+        track.setAttribute('aria-label', PATTERN_LABEL[p] + ': usual dose level not set yet');
         line.append(track, node('span', 'Usual not set yet', 'wr-stress-status wr-stress-status-low'));
       } else {
         const scale = Math.max(row.latest, row.median * 2, 0.0001);
@@ -100,8 +98,9 @@ const WeeklyReview = (() => {
         const tick = node('div', null, 'wr-stress-tick');
         tick.style.left = Math.min(100, row.median / scale * 100) + '%';
         track.append(bar, tick);
-        track.setAttribute('aria-label', PATTERN_LABEL[p] + ': latest ' + row.latest + ', usual ' + row.median + ', ' + row.label);
-        const status = row.label + (row.high_streak >= 2 ? ' · ' + row.high_streak + ' wks' : '');
+        const displayLabel = STRESS_DISPLAY_LABEL[row.label] || row.label;
+        track.setAttribute('aria-label', PATTERN_LABEL[p] + ': latest ' + row.latest + ', usual ' + row.median + ', ' + displayLabel);
+        const status = displayLabel + (row.high_streak >= 2 ? ' · ' + row.high_streak + ' wks' : '');
         line.append(track, node('span', status, 'wr-stress-status wr-stress-status-' + row.label.toLowerCase()));
       }
       wrap.append(line);
@@ -142,12 +141,28 @@ const WeeklyReview = (() => {
 
   const REASON_LABEL = {stress: 'Stress', trend: 'Trend', checkin: 'Check-in', joints: 'Joints', volume: 'Volume'};
 
+  // Whether last week is actually closed out (every session trained or marked skipped) is exactly
+  // what gates a weekly call: week_context() refuses one while a session is still pending. Surfacing
+  // it here, before the athlete taps Plan next week, replaces a silent failure with a plain reason.
+  function readinessNote(pendingSessions) {
+    const note = node('p', null, 'wr-next-readiness');
+    if (pendingSessions > 0) {
+      note.append(node('span', pendingSessions + (pendingSessions === 1 ? ' session still open' : ' sessions still open'), 'wr-next-open'),
+        node('span', ' · train or mark ' + (pendingSessions === 1 ? 'it' : 'them') + ' before planning next week'));
+    } else {
+      note.append(node('span', 'Week complete', 'wr-next-ready'), node('span', ' · every session trained or marked skipped'));
+    }
+    return note;
+  }
+
   // Next week only ever comes from the weekly coaching call (read here, never started here); Opening
-  // the Dashboard never triggers a call — Plan next week, Accept, Repeat this week, Undo, Try again
-  // and sending a chat reply are all explicit taps (see nextWeekSection), each a request to an
-  // existing weekly-call or AI Coach route. conversation is the full read (all turns, for the inline
-  // chat history), already fetched once by load(); this only interprets its latest turn.
-  async function loadNextWeek(call, planId, conversation) {
+  // the Dashboard never triggers a call — Plan next week, Accept, Repeat this week, Try again and
+  // sending a chat reply are all explicit taps (see nextWeekSection), each a request to an existing
+  // weekly-call or AI Coach route. conversation is the full read (all turns, for the inline chat
+  // history), already fetched once by load(); this only interprets its latest turn. /api/weekly-call
+  // (no latest=1) already excludes a plan whose next week is set, so that state never reaches here —
+  // the whole card disappears instead (see load()).
+  async function loadNextWeek(callId, planId, conversation) {
     let dayChanges = null, summary = null, nextName = null, failure = null, turnText = null, turnId = null;
     const turns = (conversation && conversation.turns) || [];
     const turn = turns.length ? turns[turns.length - 1] : null;
@@ -156,14 +171,13 @@ const WeeklyReview = (() => {
         failure = (typeof turn.failure === 'string' && turn.failure.trim()) || 'That weekly call did not finish.';
       } else if (turn && turn.status === 'complete') {
         const preview = await postJSON(trainingUrl('/api/weekly-call/' + encodeURIComponent(planId) + '/preview'),
-          {text: turn.response, conversation_id: call.call_id, turn_id: turn.id});
+          {text: turn.response, conversation_id: callId, turn_id: turn.id});
         if (preview.valid) {
           dayChanges = preview.day_changes; summary = preview.weekly_summary; nextName = preview.call.next_name;
           turnText = turn.response; turnId = turn.id;
         } else failure = 'No usable plan was found in that reply.';
       }
     } catch (error) { /* preview failed; not_started/failed below still render something sensible */ }
-    if (call.next) return {kind: call.next.origin === 'repeat' ? 'run_it_back' : 'accepted', next: call.next, dayChanges, summary, turns};
     if (failure) return {kind: 'failed', failure, turnCount: turns.length, turns};
     if (!dayChanges) return {kind: 'not_started', turns};
     const noChanges = dayChanges.days.every(d => !d.added_day && !d.removed_day && d.changes.length === 0);
@@ -311,9 +325,10 @@ const WeeklyReview = (() => {
     return row;
   }
 
-  // The conversation stays part of this card permanently once started (not a toggle or a link out to
-  // AI Coach): every state renders the same message history and reply box, with only the heading,
-  // day-changes list and action buttons varying by state.
+  // The conversation stays part of this card for as long as the week is still due (not a toggle or a
+  // link out to AI Coach): every reachable state (not_started, failed, ready, ready_no_changes) renders
+  // the same message history and reply box, with only the heading, day-changes list and action buttons
+  // varying by state. Once next week is accepted or repeated, the whole card disappears (see load()).
   function nextWeekSection(nextWeek, ctx) {
     const section = node('div', null, 'wr-next');
     const status = node('p', null, 'wr-next-status');
@@ -325,10 +340,10 @@ const WeeklyReview = (() => {
     const head = node('div', null, 'wr-next-head');
     if (nextWeek.kind === 'not_started') head.append(node('p', 'Next week', 'wr-title'), node('span', 'Not started', 'wr-next-state'));
     else if (nextWeek.kind === 'failed') head.append(node('p', 'Next week', 'wr-title'), node('span', "Didn't finish", 'wr-next-state'));
-    else if (nextWeek.kind === 'ready' || nextWeek.kind === 'ready_no_changes')
-      head.append(node('p', 'Next week' + (nextWeek.nextName ? ' · ' + nextWeek.nextName : ''), 'wr-title'), node('span', 'Ready to accept', 'wr-next-state'));
-    else head.append(node('p', (nextWeek.next.name || 'Next week') + ' is set', 'wr-title'));
+    else head.append(node('p', 'Next week' + (nextWeek.nextName ? ' · ' + nextWeek.nextName : ''), 'wr-title'), node('span', 'Ready to accept', 'wr-next-state'));
     section.append(head);
+
+    if (nextWeek.kind === 'not_started' || nextWeek.kind === 'failed') section.append(readinessNote(ctx.pendingSessions));
 
     section.append(chatMessages(nextWeek.turns, ctx.conversation && ctx.conversation.evidence));
 
@@ -336,8 +351,6 @@ const WeeklyReview = (() => {
       section.append(...dayChangeRows(nextWeek.dayChanges, nextWeek.summary));
       section.append(node('p', 'Everything else stays as before · ' + nextWeek.dayChanges.unchanged_movements + ' movements unchanged', 'wr-next-note'));
       if (nextWeek.summary && nextWeek.summary.watch) section.append(node('p', 'Watch this week: ' + nextWeek.summary.watch, 'wr-next-note'));
-    } else if ((nextWeek.kind === 'accepted' || nextWeek.kind === 'run_it_back') && nextWeek.dayChanges) {
-      section.append(...dayChangeRows(nextWeek.dayChanges, nextWeek.summary));
     }
 
     if (ctx.conversation) section.append(chatInputRow(ctx.conversation, status, ctx.reload));
@@ -348,21 +361,12 @@ const WeeklyReview = (() => {
     } else if (nextWeek.kind === 'failed') {
       addButton('Try again', true, setStatus => AICoach.reviewWeek(ctx.planId, 'call', null, setStatus, () => {}, nextWeek.turnCount).then(ctx.reload));
       addButton('Repeat this week', false, repeatThisWeek);
-    } else if (nextWeek.kind === 'ready' || nextWeek.kind === 'ready_no_changes') {
+    } else {
       addButton('Accept as next week', true, () => postJSON(writeUrl('/next-week'),
         {text: nextWeek.turnText, conversation_id: ctx.callId, turn_id: nextWeek.turnId}).then(ctx.reload));
       addButton('Repeat this week', false, repeatThisWeek);
-    } else if (nextWeek.next.can_undo) {
-      addButton('Undo', false, () => postJSON(writeUrl('/undo')).then(ctx.reload));
-    } else section.append(node('p', nextWeek.next.undo_problem, 'wr-next-note'));
-    if (buttons.children.length) section.append(buttons, status);
-
-    if (nextWeek.kind === 'accepted' || nextWeek.kind === 'run_it_back') {
-      const link = node('a', "Last week's review", 'wr-next-link');
-      link.href = '#';
-      link.addEventListener('click', event => { event.preventDefault(); ctx.card.scrollIntoView({behavior: 'smooth', block: 'start'}); });
-      section.append(link);
     }
+    if (buttons.children.length) section.append(buttons, status);
     return section;
   }
 
@@ -379,7 +383,7 @@ const WeeklyReview = (() => {
     grid.append(microcyclesChart(data.microcycles), stressRows(data.stress));
     box.append(header, tiles, grid, trendsBlock(data.trends));
     if (data.gaps && data.gaps.length) box.append(node('p', data.gaps[0], 'wr-gap'));
-    if (nextWeek) box.append(nextWeekSection(nextWeek, {...ctx, card: box}));
+    if (nextWeek) box.append(nextWeekSection(nextWeek, {...ctx, pendingSessions: data.microcycle.pending_sessions}));
     box.hidden = false;
   }
 
@@ -387,7 +391,7 @@ const WeeklyReview = (() => {
   async function load(box) {
     const mine = ++request;
     try {
-      const call = await pickCall();
+      const call = await getJSON(trainingUrl('/api/weekly-call'));
       if (mine !== request) return;
       if (!call) { box.hidden = true; box.replaceChildren(); return; }
       const planId = call.source.id;
@@ -397,7 +401,7 @@ const WeeklyReview = (() => {
       try { conversation = await getJSON('/api/ai/conversations/' + encodeURIComponent(call.call_id)); } catch (error) { conversation = null; }
       if (mine !== request) return;
       let nextWeek;
-      try { nextWeek = await loadNextWeek(call, planId, conversation); } catch (error) { nextWeek = {kind: 'not_started', turns: (conversation && conversation.turns) || []}; }
+      try { nextWeek = await loadNextWeek(call.call_id, planId, conversation); } catch (error) { nextWeek = {kind: 'not_started', turns: (conversation && conversation.turns) || []}; }
       if (mine !== request) return;
       render(box, data, nextWeek, {planId, callId: call.call_id, conversation, reload: () => load(box)});
     } catch (error) {

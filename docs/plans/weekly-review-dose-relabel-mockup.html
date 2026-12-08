@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Week in review card — dose relabel mockup</title>
+<style>
+[data-theme="dark"] {
+  --bg:#111923; --card:#1a2533; --card-raised:#202d3d;
+  --border:#344358; --border-mid:#4a5d78; --text:#e8eef8; --muted:#a5b4c9;
+  --accent:#95baff; --accent-light:#95baff; --accent-sub:#243b5b; --on-accent:#111923; --chip:#243246;
+  --success:#22C55E; --warn:#F59E0B; --danger:#F87171;
+}
+html,body { background:var(--bg); color:var(--text); margin:0; padding:0; }
+body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; display:flex; flex-direction:column; align-items:center; gap:18px; padding:28px 16px 60px; }
+.row { display:flex; gap:24px; flex-wrap:wrap; justify-content:center; width:100%; }
+.col { flex:1; min-width:320px; max-width:420px; }
+.col h2 { font-size:13px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin:0 0 8px; }
+.note { max-width:680px; font-size:12px; color:var(--muted); line-height:1.5; }
+.note b { color:var(--text); }
+.card { margin:0; padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--card); box-sizing:border-box; }
+.wr-h { font-size:13px; font-weight:500; margin:0 0 8px; }
+.wr-stress-row { display:grid; grid-template-columns:52px minmax(0,1fr) 108px; gap:8px; align-items:center; font-size:12px; margin-bottom:8px; }
+.wr-stress-track { position:relative; height:14px; background:var(--chip); border-radius:4px; }
+.wr-stress-bar { position:absolute; left:0; top:4px; height:6px; border-radius:3px; background:var(--accent); }
+.wr-stress-bar-high { background:var(--warn); }
+.wr-stress-bar-low { background:var(--border-mid); }
+.wr-stress-tick { position:absolute; top:0; bottom:0; width:2px; background:var(--text); }
+.wr-stress-status-high { color:var(--warn); }
+.wr-stress-status-low { color:var(--muted); }
+.wr-note { font-size:12px; color:var(--muted); margin-top:4px; }
+.wr-next { width:100%; }
+.wr-next-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:4px; }
+.wr-next-state { font-size:12px; color:var(--muted); white-space:nowrap; }
+.wr-next-state.wr-next-ready { color:var(--success); }
+.wr-next-state.wr-next-open { color:var(--warn); }
+.wr-chat-placeholder { margin:4px 0; color:var(--muted); font-size:13px; font-style:italic; }
+.wr-next-buttons { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.btn { padding:8px 16px; border-radius:6px; border:none; cursor:pointer; font-size:13px; font-weight:500; }
+.btn-primary { background:var(--accent); color:var(--on-accent,#111923); }
+.btn-secondary { background:var(--bg); border:1px solid var(--border); color:var(--text); }
+</style>
+</head>
+<body data-theme="dark">
+<div class="note">
+  <b>Why:</b> "Stress" and "High" read like a readiness/fatigue verdict (that's what they mean in
+  TRAC/RTS). Here they only ever mean "dose relative to your own 8-week usual" &mdash; a descriptive
+  number, not an alarm. Same data, same bars, new words only.
+</div>
+<div class="row">
+  <div class="col">
+    <h2>Before</h2>
+    <div class="card">
+      <p class="wr-h">Stress vs your usual</p>
+      <div class="wr-stress-row"><span>Push</span>
+        <div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-high" style="width:92%"></div><div class="wr-stress-tick" style="left:58%"></div></div>
+        <span class="wr-stress-status-high">High &middot; 3 wks</span></div>
+      <div class="wr-stress-row"><span>Pull</span>
+        <div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-high" style="width:88%"></div><div class="wr-stress-tick" style="left:60%"></div></div>
+        <span class="wr-stress-status-high">High</span></div>
+      <div class="wr-stress-row"><span>Knee</span>
+        <div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-high" style="width:90%"></div><div class="wr-stress-tick" style="left:62%"></div></div>
+        <span class="wr-stress-status-high">High</span></div>
+      <div class="wr-stress-row"><span>Hip</span>
+        <div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-low" style="width:22%"></div><div class="wr-stress-tick" style="left:55%"></div></div>
+        <span class="wr-stress-status-low">Low</span></div>
+      <p class="wr-note">Line = your usual level</p>
+    </div>
+  </div>
+  <div class="col">
+    <h2>After</h2>
+    <div class="card">
+      <p class="wr-h">Dose vs your usual</p>
+      <div class="wr-stress-row"><span>Push</span>
+        <div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-high" style="width:92%"></div><div class="wr-stress-tick" style="left:58%"></div></div>
+        <span class="wr-stress-status-high">Above usual &middot; 3 wks</span></div>
+      <div class="wr-stress-row"><span>Pull</span>
+        <div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-high" style="width:88%"></div><div class="wr-stress-tick" style="left:60%"></div></div>
+        <span class="wr-stress-status-high">Above usual</span></div>
+      <div class="wr-stress-row"><span>Knee</span>
+        <div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-high" style="width:90%"></div><div class="wr-stress-tick" style="left:62%"></div></div>
+        <span class="wr-stress-status-high">Above usual</span></div>
+      <div class="wr-stress-row"><span>Hip</span>
+        <div class="wr-stress-track"><div class="wr-stress-bar wr-stress-bar-low" style="width:22%"></div><div class="wr-stress-tick" style="left:55%"></div></div>
+        <span class="wr-stress-status-low">Below usual</span></div>
+      <p class="wr-note">Line = your usual level</p>
+    </div>
+  </div>
+</div>
+<div class="note">
+  Also renaming to match: "Stress index" on the Exercises tab and anywhere else the word shows up
+  describing this same number &mdash; not the Pattern Stress card, which is a different quantity and
+  keeps its own name.
+</div>
+
+<div class="note" style="margin-top:18px;">
+  <b>Separate change:</b> a plain line under "Next week" saying whether last week is actually closed
+  out (every session trained or marked skipped) before you tap Plan next week &mdash; the thing that
+  silently fails right now when a session's still open.
+</div>
+<div class="row">
+  <div class="col">
+    <h2>Ready</h2>
+    <div class="card">
+      <div class="wr-next">
+        <div class="wr-next-head"><p class="wr-h" style="margin:0;">Next week</p><span class="wr-next-state">Not started</span></div>
+        <p class="wr-next-note" style="border:none;padding:0;margin:2px 0 10px;"><span class="wr-next-state wr-next-ready">Week complete</span> &middot; every session trained or marked skipped</p>
+        <p class="wr-chat-placeholder">No conversation for this week yet.</p>
+        <div class="wr-next-buttons"><button class="btn btn-primary">Plan next week</button><button class="btn btn-secondary">Repeat this week</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <h2>Not ready</h2>
+    <div class="card">
+      <div class="wr-next">
+        <div class="wr-next-head"><p class="wr-h" style="margin:0;">Next week</p><span class="wr-next-state">Not started</span></div>
+        <p class="wr-next-note" style="border:none;padding:0;margin:2px 0 10px;"><span class="wr-next-state wr-next-open">2 sessions still open</span> &middot; train or mark them before planning next week</p>
+        <p class="wr-chat-placeholder">No conversation for this week yet.</p>
+        <div class="wr-next-buttons"><button class="btn btn-primary">Plan next week</button><button class="btn btn-secondary">Repeat this week</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -14,7 +14,7 @@
 <script src="/training/static/weekly-summary.js?v=1"></script>
 <script src="/static/daily-coach.js?v=5"></script>
 <script src="/static/joint-call.js?v=1"></script>
-<script src="/static/weekly-review.js?v=5"></script>
+<script src="/static/weekly-review.js?v=7"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
 <style>
@@ -2762,6 +2762,9 @@ body.ai-open main {
 .wr-next { border-top:1px solid var(--border); margin-top:18px; padding-top:16px; }
 .wr-next-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:4px; }
 .wr-next-state { font-size:12px; color:var(--muted); white-space:nowrap; }
+.wr-next-readiness { font-size:12px; color:var(--muted); margin:2px 0 10px; }
+.wr-next-ready { color:var(--success); font-weight:500; }
+.wr-next-open { color:var(--warn); font-weight:500; }
 .wr-chat-messages { display:flex; flex-direction:column; gap:12px; padding:8px 0 4px; }
 .wr-chat-placeholder { margin:4px 0; color:var(--muted); font-size:13px; font-style:italic; }
 .wr-chat-msg { display:flex; width:auto; max-width:100%; }
@@ -2791,7 +2794,6 @@ body.ai-open main {
 .wr-next-buttons { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
 .wr-next-buttons .btn { width:auto; margin-top:0; }
 .wr-next-status { font-size:13px; color:var(--muted); margin:8px 0 0; }
-.wr-next-link { display:inline-block; margin-top:10px; font-size:13px; color:var(--accent); }
 @media (max-width: 700px) { .wr-grid { grid-template-columns:1fr; } .wr-change-row { grid-template-columns:20px minmax(0,1fr); } .wr-change-value { grid-column:2; padding-top:0; } }
 #joint-call-notice { margin:0 0 16px; padding:16px; border-radius:12px; overflow-wrap:anywhere; }
 #joint-call-notice.joint-call-due { border:1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); background:color-mix(in srgb, var(--warn) 10%, var(--card)); }

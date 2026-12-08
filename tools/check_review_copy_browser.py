@@ -71,6 +71,9 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             page.goto(URL+'/')
             review_card=page.locator('#weekly-review-card')
             expect(review_card).to_contain_text('Week in review')
+            expect(review_card).to_contain_text('Dose vs your usual')
+            expect(review_card).to_contain_text('At usual')
+            assert 'Stress vs your usual' not in review_card.inner_text()
             expect(review_card).to_contain_text('KBR1.2')
             expect(review_card).to_contain_text('Overhead Press')
             for width in (390,1280):
@@ -87,7 +90,8 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             assert not mutations,mutations
 
             # STOP 2: Next week (from the weekly coaching call, read here, never started here) in every
-            # state from the plan's table, for Brian to see before Accept/Run it back/Undo are wired up.
+            # reachable state. Once next week is accepted or repeated, /api/weekly-call has nothing due
+            # and the whole card disappears instead of lingering (see the click-through scenarios below).
             page.route('**/api/weekly-review/finished',lambda route:route.fulfill(json=review))
             page.set_viewport_size(dict(width=1280,height=900))
             day_changes=dict(days=[
@@ -105,9 +109,9 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
                 reasons=[dict(day=2,exercise_template_id='incline-db',tag='stress',why='Push has been above normal for 3 weeks.'),
                          dict(day=3,exercise_template_id='rdl',tag='stress',why='Hip is below normal, so there is room to ease elsewhere.')])
 
-            def set_next_week(turn=None,call_next=None,preview=None):
+            def set_next_week(turn=None,preview=None):
                 page.route('**/training/api/weekly-call',lambda route:route.fulfill(
-                    json=dict(source=dict(id='finished',name='KBR1.2'),call_id='review',next=call_next)))
+                    json=dict(source=dict(id='finished',name='KBR1.2'),call_id='review')))
                 # Real conversations 404 until the first weekly call ever prepares one (coaching.conversation
                 # raises LookupError); mirror that here so the inline chat's disabled-input state is genuine.
                 if turn:
@@ -122,8 +126,16 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             set_next_week()
             page.goto(URL+'/')
             expect(review_card).to_contain_text('No conversation for this week yet.')
+            expect(review_card).to_contain_text('Week complete')
             expect(review_card.locator('.wr-chat-input')).to_have_count(0)
             review_card.screenshot(path=str(OUT/'next-not-started.png'))
+
+            # A session still open: the readiness note names it instead of "Week complete", so a Plan
+            # next week tap that then fails has a visible, plain-language reason.
+            page.route('**/api/weekly-review/finished',lambda route:route.fulfill(json=dict(review,microcycle=dict(review['microcycle'],pending_sessions=1))))
+            page.goto(URL+'/')
+            expect(review_card).to_contain_text('1 session still open')
+            page.route('**/api/weekly-review/finished',lambda route:route.fulfill(json=review))
 
             # Ready: a complete reply with real changes, shown inline in the conversation itself now,
             # not only behind a link to the AI Coach tab.
@@ -156,54 +168,35 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             expect(review_card.get_by_role('button',name='Try again')).to_be_visible()
             review_card.screenshot(path=str(OUT/'next-failed.png'))
 
-            # Accepted: the next week is already active; a compact change list plus Undo.
-            set_next_week(turn=dict(id='t1',status='complete',response='(mocked reply)'),
-                call_next=dict(plan_id='kbr15',name='KBR1.5',origin='coach',can_undo=True,undo_problem=None),
-                preview=dict(valid=True,call=dict(next_name='KBR1.5'),day_changes=day_changes,weekly_summary=summary))
+            # Accepted or Run it back: /api/weekly-call now has nothing due (the backend excludes a
+            # plan whose next week is set), so the whole card disappears rather than lingering.
+            page.route('**/training/api/weekly-call',lambda route:route.fulfill(content_type='application/json',body='null'))
             page.goto(URL+'/')
-            expect(review_card).to_contain_text('KBR1.5 is set')
-            expect(review_card.get_by_role('button',name='Undo')).to_be_visible()
-            expect(review_card.get_by_role('link',name="Last week's review")).to_be_visible()
-            review_card.screenshot(path=str(OUT/'next-accepted.png'))
-
-            # Run it back used: same as Accepted, by the repeat-without-AI path.
-            set_next_week(call_next=dict(plan_id='kbr15b',name='KBR1.5',origin='repeat',can_undo=True,undo_problem=None))
-            page.goto(URL+'/')
-            expect(review_card).to_contain_text('KBR1.5 is set')
-            review_card.screenshot(path=str(OUT/'next-run-it-back.png'))
+            expect(review_card).to_be_hidden()
 
             assert not mutations,mutations
 
             # Click-through (Step 4): the buttons are real taps to the existing weekly-call routes, not
             # inert placeholders, and nothing is applied until the tap. Each reloads from the server
-            # afterward rather than assuming the new state locally.
+            # afterward rather than assuming the new state locally; once accepted/repeated, nothing is
+            # due any more and the whole card disappears instead of lingering with an Undo option.
             set_next_week(turn=dict(id='t1',status='complete',response='(mocked reply)'),
                 preview=dict(valid=True,call=dict(next_name='KBR1.5'),day_changes=day_changes,weekly_summary=summary))
             page.goto(URL+'/')
             assert not mutations,mutations  # Accept must not have posted just by loading the card.
             page.route('**/training/api/weekly-call/finished/next-week',lambda route:route.fulfill(json=dict(already_applied=False)))
-            set_next_week(turn=dict(id='t1',status='complete',response='(mocked reply)'),
-                call_next=dict(plan_id='kbr15',name='KBR1.5',origin='coach',can_undo=True,undo_problem=None),
-                preview=dict(valid=True,call=dict(next_name='KBR1.5'),day_changes=day_changes,weekly_summary=summary))
+            page.route('**/training/api/weekly-call',lambda route:route.fulfill(content_type='application/json',body='null'))  # the reload's end state
             review_card.get_by_role('button',name='Accept as next week').click()
-            expect(review_card).to_contain_text('KBR1.5 is set')
-            expect(review_card.get_by_role('button',name='Undo')).to_be_visible()
+            expect(review_card).to_be_hidden()
             assert len(mutations)==1 and mutations[0].endswith('/next-week'),mutations
-
-            mutations.clear()
-            page.route('**/training/api/weekly-call/finished/undo',lambda route:route.fulfill(json=dict()))
-            set_next_week()  # the state Undo's reload will see once it succeeds
-            review_card.get_by_role('button',name='Undo').click()
-            expect(review_card).to_contain_text('No conversation for this week yet.')
-            assert len(mutations)==1 and mutations[0].endswith('/undo'),mutations
 
             mutations.clear()
             set_next_week()  # not started, so Repeat this week is visible before anything has been asked
             page.goto(URL+'/')
             page.route('**/training/api/weekly-call/finished/run-it-back',lambda route:route.fulfill(json=dict(already_applied=False)))
-            set_next_week(call_next=dict(plan_id='kbr15b',name='KBR1.5',origin='repeat',can_undo=True,undo_problem=None))  # the reload's end state
+            page.route('**/training/api/weekly-call',lambda route:route.fulfill(content_type='application/json',body='null'))  # the reload's end state
             review_card.get_by_role('button',name='Repeat this week').click()
-            expect(review_card).to_contain_text('KBR1.5 is set')
+            expect(review_card).to_be_hidden()
             assert len(mutations)==1 and mutations[0].endswith('/run-it-back'),mutations
 
             # Sending a chat reply: the same send route and SSE stream the AI Coach tab uses, reused
