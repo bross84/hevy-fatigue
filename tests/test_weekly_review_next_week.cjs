@@ -45,6 +45,10 @@ function sendButton(root) {
   assert.equal(found.length, 1, 'expected exactly one Send button');
   return found[0];
 }
+function noChatInput(root) {
+  assert.equal(findAll(root, n => n.tag === 'textarea' && n.className === 'wr-chat-input').length, 0, 'expected no chat input when there is no conversation to reply to');
+  assert.equal(findAll(root, n => n.tag === 'button' && n.textContent === 'Send').length, 0, 'expected no Send button when there is no conversation to reply to');
+}
 async function click(node) { for (const handler of (node.listeners.click || [])) await handler({preventDefault() {}}); }
 
 const REVIEW = {
@@ -109,8 +113,8 @@ function makeContext(state) {
 
 (async () => {
   // 1. Not started: no conversation yet. Plan next week and Repeat this week both present; the chat
-  // placeholder shows and its input is disabled (there is no conversation to post a message to yet);
-  // no write route hit on load.
+  // placeholder shows but there is no input to type into (no conversation exists yet to post a
+  // message to); no write route hit on load.
   {
     const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null}, conversation: null};
     const {WeeklyReview, calls} = makeContext(state);
@@ -118,8 +122,7 @@ function makeContext(state) {
     await WeeklyReview.load(box);
     assert.ok(allText(box).includes('No conversation for this week yet.'));
     button(box, 'Plan next week'); button(box, 'Repeat this week');
-    assert.equal(chatInput(box).disabled, true);
-    assert.equal(sendButton(box).disabled, true);
+    noChatInput(box);
     assert.ok(calls.every(c => c.method === 'GET'), 'no write route on page load: ' + JSON.stringify(calls));
   }
 
@@ -237,7 +240,7 @@ function makeContext(state) {
   }
 
   // 8. Run it back used (the repeat-without-AI path, no conversation ever started): same compact
-  // summary, Undo still available, and the chat input is disabled rather than claiming a conversation
+  // summary, Undo still available, and no chat input at all rather than claiming a conversation
   // exists.
   {
     const state = {due: {source: {id: 'finished'}, call_id: 'call-1',
@@ -247,7 +250,7 @@ function makeContext(state) {
     await WeeklyReview.load(box);
     assert.ok(allText(box).includes('KBR1.5 is set'));
     button(box, 'Undo');
-    assert.equal(chatInput(box).disabled, true);
+    noChatInput(box);
   }
 
   // 9. Sending a chat reply: typing in the box and clicking Send (or pressing Enter) posts the
@@ -293,5 +296,5 @@ function makeContext(state) {
     assert.equal(loadsAfterSend, loadsBeforeSend, 'a failed send must not reload (nothing changed)');
   }
 
-  console.log('Weekly review Next week: every state renders the inline chat (never the canned call prompt as a "you" bubble), Accept/Run it back/Undo/Try again/Send post only on a click with correct bodies, reload after success, Undo hidden with undo_problem shown, disabled input when no conversation exists, no write route on page load passed.');
+  console.log('Weekly review Next week: every state renders the inline chat (never the canned call prompt as a "you" bubble), Accept/Run it back/Undo/Try again/Send post only on a click with correct bodies, reload after success, Undo hidden with undo_problem shown, no chat input when no conversation exists, no write route on page load passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

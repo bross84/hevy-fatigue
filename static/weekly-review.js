@@ -280,11 +280,8 @@ const WeeklyReview = (() => {
     input.className = 'wr-chat-input'; input.rows = 1;
     const send = node('button', 'Send', 'wr-chat-send');
     send.type = 'button';
-    const pending = !!(conversation && conversation.turns.some(t => t.status === 'pending'));
-    if (!conversation) {
-      input.placeholder = 'No conversation for this week yet.';
-      input.disabled = true; send.disabled = true;
-    } else if (pending) {
+    const pending = conversation.turns.some(t => t.status === 'pending');
+    if (pending) {
       input.placeholder = 'A response is pending. Reload to check its status.';
       input.disabled = true; send.disabled = true;
     } else {
@@ -343,7 +340,7 @@ const WeeklyReview = (() => {
       section.append(...dayChangeRows(nextWeek.dayChanges, nextWeek.summary));
     }
 
-    section.append(chatInputRow(ctx.conversation, status, ctx.reload));
+    if (ctx.conversation) section.append(chatInputRow(ctx.conversation, status, ctx.reload));
 
     if (nextWeek.kind === 'not_started') {
       addButton('Plan next week', true, setStatus => AICoach.reviewWeek(ctx.planId, 'call', null, setStatus).then(ctx.reload));
