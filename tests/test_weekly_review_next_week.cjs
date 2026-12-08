@@ -1,6 +1,6 @@
 /* The Week in review card's Next week section: the permanent inline coaching chat (ADR 0002's weekly
    coaching call, now embedded on the Dashboard instead of linking out to AI Coach) plus its action
-   buttons (Plan next week, Accept, Repeat this week, Undo, Try again). Exercises the real renderer
+   buttons (Plan next week, Accept, Repeat this week, Try again). Exercises the real renderer
    (static/weekly-review.js) against a stubbed AICoach and fetch, never a stub of its own output.
    Nothing here is applied, and no message is sent, without a click (ADR 0001/0002). */
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict'), path = require('node:path');
@@ -31,9 +31,6 @@ function button(root, label) {
   const found = findAll(root, n => n.tag === 'button' && n.textContent === label);
   assert.equal(found.length, 1, 'expected exactly one button labeled "' + label + '", found ' + found.length);
   return found[0];
-}
-function noButton(root, label) {
-  assert.equal(findAll(root, n => n.tag === 'button' && n.textContent === label).length, 0, 'expected no button labeled "' + label + '"');
 }
 function chatInput(root) {
   const found = findAll(root, n => n.tag === 'textarea' && n.className === 'wr-chat-input');
@@ -85,14 +82,12 @@ function makeContext(state) {
       return reply({});
     }
     if (url.endsWith('/run-it-back')) return reply(state.onRunItBack ? state.onRunItBack() : {already_applied: false});
-    if (url.endsWith('/undo')) return reply(state.onUndo ? state.onUndo() : {});
     if (url.endsWith('/next-week')) return reply(state.onAccept ? state.onAccept() : {already_applied: false});
     if (url.endsWith('/preview')) return reply(state.preview);
-    if (url.includes('/api/weekly-call?latest=1')) return reply(state.due);
     if (url.endsWith('/api/weekly-call')) return reply(state.due);
     if (url.endsWith('/api/settings/ai')) return reply(state.settings || {configured: true, model: 'gpt-test'});
     if (url.includes('/api/ai/conversations/')) return state.conversation ? reply(state.conversation) : reply({detail: 'not found'}, false, 404);
-    if (url.includes('/api/weekly-review/')) return reply(REVIEW);
+    if (url.includes('/api/weekly-review/')) return reply(state.review || REVIEW);
     throw new Error('Unhandled fetch in test: ' + url);
   };
   const context = vm.createContext({
@@ -116,20 +111,34 @@ function makeContext(state) {
   // placeholder shows but there is no input to type into (no conversation exists yet to post a
   // message to); no write route hit on load.
   {
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null}, conversation: null};
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'}, conversation: null};
     const {WeeklyReview, calls} = makeContext(state);
     const box = element('section');
     await WeeklyReview.load(box);
     assert.ok(allText(box).includes('No conversation for this week yet.'));
+    assert.ok(allText(box).includes('Week complete'), 'this fixture has no pending sessions');
     button(box, 'Plan next week'); button(box, 'Repeat this week');
     noChatInput(box);
     assert.ok(calls.every(c => c.method === 'GET'), 'no write route on page load: ' + JSON.stringify(calls));
   }
 
+  // 1b. Not started, with a session still open: the readiness note names it instead of "Week
+  // complete", so a Plan next week tap that then fails (week_context refuses an unfinished week)
+  // has a visible, plain-language reason rather than looking like nothing happened.
+  {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'}, conversation: null,
+      review: {...REVIEW, microcycle: {...REVIEW.microcycle, pending_sessions: 1}}};
+    const {WeeklyReview} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    assert.ok(allText(box).includes('1 session still open'));
+    assert.ok(!allText(box).includes('Week complete'));
+  }
+
   // 2. Not started -> Plan next week: calls AICoach.reviewWeek (the shared call-start code, not a
   // reimplementation) with this plan's id, then reloads the card from the server.
   {
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null}, conversation: null,
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'}, conversation: null,
       onReviewWeek: async () => ({id: 'call-1', turns: [{id: 't1', status: 'complete', response: '(mocked)'}]})};
     const {WeeklyReview, calls, aiCalls} = makeContext(state);
     const box = element('section');
@@ -147,7 +156,7 @@ function makeContext(state) {
   // already read, so a failed/interrupted turn can be resent (unlike a fresh conversation, where
   // sending always starts at turn 0).
   {
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
       conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'failed', response: null, failure: 'The model provider timed out.'}]},
       onReviewWeek: async () => ({id: 'call-1', turns: [{id: 't1', status: 'failed'}]})};
     const {WeeklyReview, aiCalls} = makeContext(state);
@@ -165,7 +174,7 @@ function makeContext(state) {
   // never before. Repeat this week is also offered; there is no more link out to the AI Coach tab.
   {
     let acceptCalls = 0;
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
       conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'}]},
       preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY},
       onAccept: () => { acceptCalls++; return {already_applied: false}; }};
@@ -190,7 +199,7 @@ function makeContext(state) {
   {
     let runItBackCalls = 0;
     const noChanges = {days: [{day: 1, name: 'Day 1', added_day: false, removed_day: false, changes: []}], unchanged_movements: 8, unchanged_sets: 20};
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
       conversation: {id: 'call-1', turns: [{id: 't2', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked)'}]},
       preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: noChanges, weekly_summary: {...SUMMARY, verdict: 'keep', reasons: []}},
       onRunItBack: () => { runItBackCalls++; return {already_applied: false}; }};
@@ -203,62 +212,24 @@ function makeContext(state) {
     assert.equal(calls.find(c => c.url.endsWith('/run-it-back')).method, 'POST');
   }
 
-  // 6. Accepted, can_undo true: Undo is visible and posts only on a click; the card reloads after. The
-  // conversation that led here stays visible and its input stays usable (it "stays there full time").
+  // 6. Once next week is accepted or repeated, /api/weekly-call no longer has anything due (the
+  // backend excludes a plan whose next week is set), so the whole card disappears rather than
+  // lingering with an Undo option — reloading after Accept/Repeat this week must hide it.
   {
-    let undoCalls = 0;
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1',
-      next: {plan_id: 'kbr15', name: 'KBR1.5', origin: 'coach', can_undo: true, undo_problem: null}},
-      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked)'}]},
-      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY},
-      onUndo: () => { undoCalls++; return {}; }};
-    const {WeeklyReview, calls} = makeContext(state);
-    const box = element('section');
-    await WeeklyReview.load(box);
-    assert.ok(allText(box).includes('KBR1.5 is set'));
-    assert.ok(allText(box).includes('(mocked)'), 'the earlier conversation stays visible once accepted');
-    assert.equal(chatInput(box).disabled, false, 'the conversation stays usable once accepted');
-    assert.equal(undoCalls, 0);
-    const loadsBeforeClick = calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
-    await click(button(box, 'Undo'));
-    assert.equal(undoCalls, 1);
-    assert.ok(calls.filter(c => c.url.endsWith('/api/weekly-call')).length > loadsBeforeClick, 'card must reload after Undo');
-  }
-
-  // 7. Accepted, can_undo false: Undo is hidden and the plain-word reason is shown instead.
-  {
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1',
-      next: {plan_id: 'kbr15', name: 'KBR1.5', origin: 'coach', can_undo: false,
-        undo_problem: 'A day of the next week has been trained or skipped, so it cannot be undone here.'}},
-      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked)'}]},
-      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    const state = {due: null};
     const {WeeklyReview} = makeContext(state);
     const box = element('section');
     await WeeklyReview.load(box);
-    noButton(box, 'Undo');
-    assert.ok(allText(box).includes('cannot be undone here'));
+    assert.equal(box.hidden, true);
+    assert.equal(box.children.length, 0);
   }
 
-  // 8. Run it back used (the repeat-without-AI path, no conversation ever started): same compact
-  // summary, Undo still available, and no chat input at all rather than claiming a conversation
-  // exists.
-  {
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1',
-      next: {plan_id: 'kbr15b', name: 'KBR1.5', origin: 'repeat', can_undo: true, undo_problem: null}}, conversation: null};
-    const {WeeklyReview} = makeContext(state);
-    const box = element('section');
-    await WeeklyReview.load(box);
-    assert.ok(allText(box).includes('KBR1.5 is set'));
-    button(box, 'Undo');
-    noChatInput(box);
-  }
-
-  // 9. Sending a chat reply: typing in the box and clicking Send (or pressing Enter) posts the
+  // 7. Sending a chat reply: typing in the box and clicking Send (or pressing Enter) posts the
   // athlete's own text to the conversation's existing /messages route with the turn count already
   // read as expected_sequence, streams the reply via AICoach.readStream (not a reimplementation), then
   // reloads the whole card from the server — never applying anything itself.
   {
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
       conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'}]},
       preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
     const {WeeklyReview, calls, sentMessages} = makeContext(state);
@@ -277,10 +248,10 @@ function makeContext(state) {
     assert.ok(loadsAfterSend > loadsBeforeSend, 'card must reload from the server after sending, not assume locally');
   }
 
-  // 10. A send that fails leaves the card's existing state alone and reports the error; nothing is
+  // 8. A send that fails leaves the card's existing state alone and reports the error; nothing is
   // reloaded or silently retried.
   {
-    const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
       conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'}]},
       preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY},
       streamDone: false};
@@ -296,5 +267,5 @@ function makeContext(state) {
     assert.equal(loadsAfterSend, loadsBeforeSend, 'a failed send must not reload (nothing changed)');
   }
 
-  console.log('Weekly review Next week: every state renders the inline chat (never the canned call prompt as a "you" bubble), Accept/Run it back/Undo/Try again/Send post only on a click with correct bodies, reload after success, Undo hidden with undo_problem shown, no chat input when no conversation exists, no write route on page load passed.');
+  console.log('Weekly review Next week: every state renders the inline chat (never the canned call prompt as a "you" bubble), Accept/Run it back/Try again/Send post only on a click with correct bodies, reload after success, card disappears once accepted/repeated (nothing due), no chat input when no conversation exists, no write route on page load passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

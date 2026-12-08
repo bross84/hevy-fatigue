@@ -2113,3 +2113,30 @@ screen uses).
 - Unchanged: stress/progress/readiness/trial rules, TS pinning, TM behavior, completion-after-save, the Log
   page's own weekly-call start, the "Review my training" button, host and logging databases kept separate,
   `HEVY_WRITES_ENABLED` defaulting to 0.
+
+## AI evidence trimming keeps recent movement detail longest (2026-12-08, local)
+
+Every AI conversation (weekly call, daily review, joint call, general AI Coach chat) is built by
+`coaching.build_report`. When the evidence exceeds its character budget, `_trim_to_budget` now cuts in
+this order, each step only while still over budget:
+
+1. Older or second-hand history: prior review excerpts, recommendation feedback, proposal outcomes,
+   preserved sessions (unchanged rules).
+2. Whole `exercises` entries for stale movements, least recent then least trained first (saved-plan
+   movements last). A movement is never dropped here if it was trained in the last 28 days, appears in
+   the latest 12 sessions or the reviewed week, or is in a saved plan that is not archived.
+   `known_movements` still lists dropped movements with last date and exposure count.
+3. Saved plans and check-ins (pretraining, motivation, confirmed session), unchanged rules.
+4. Per-movement history detail: stress per-session rows, progress points, microcycle rows to three.
+5. Per-movement raw sets (`recent_exposures`), oldest exposure first, down to none.
+6. `recent_sessions`, oldest first.
+7. Otherwise `ContextBudgetError` with the existing message (and the existing weekly 422 text).
+
+Previously `recent_sessions` and every `recent_exposures` were emptied before any exercise entry was
+reduced, so large histories reached the model with no record of what was actually lifted recently, or
+failed outright. Every omission is still recorded in `limitations`; evidence under budget is unchanged;
+summaries (`progress_summary`, `pattern_stress_index`, `microcycle_summary`, workload windows, coverage)
+are still calculated from the full window first; `completed_week_evidence` is captured before trimming
+and never trimmed. The Week in review card (`weekly_review.py`, 10M limit) never trims.
+Tests: `tests/test_coaching.py` stale-movement priority, under-budget equality, and all four entry
+points with a reduced budget.
