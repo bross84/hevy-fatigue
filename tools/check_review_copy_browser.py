@@ -108,32 +108,45 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             def set_next_week(turn=None,call_next=None,preview=None):
                 page.route('**/training/api/weekly-call',lambda route:route.fulfill(
                     json=dict(source=dict(id='finished',name='KBR1.2'),call_id='review',next=call_next)))
-                page.route('**/api/ai/conversations/review',lambda route:route.fulfill(
-                    json=dict(id='review',turns=[turn] if turn else [])))
+                # Real conversations 404 until the first weekly call ever prepares one (coaching.conversation
+                # raises LookupError); mirror that here so the inline chat's disabled-input state is genuine.
+                if turn:
+                    page.route('**/api/ai/conversations/review',lambda route:route.fulfill(json=dict(id='review',turns=[turn])))
+                else:
+                    page.route('**/api/ai/conversations/review',lambda route:route.fulfill(status=404,json=dict(detail='Review conversation not found.')))
                 if preview is not None:
                     page.route('**/training/api/weekly-call/finished/preview',lambda route:route.fulfill(json=preview))
 
-            # Not started: the coach has not been asked yet.
+            # Not started: the coach has not been asked yet. The inline chat has no conversation to post
+            # to, so its reply box is disabled rather than silently failing.
             set_next_week()
             page.goto(URL+'/')
-            expect(review_card).to_contain_text("hasn't planned next week yet")
+            expect(review_card).to_contain_text('No conversation for this week yet.')
+            expect(review_card.locator('.wr-chat-input')).to_be_disabled()
             review_card.screenshot(path=str(OUT/'next-not-started.png'))
 
-            # Ready: a complete reply with real changes.
+            # Ready: a complete reply with real changes, shown inline in the conversation itself now,
+            # not only behind a link to the AI Coach tab.
             set_next_week(turn=dict(id='t1',status='complete',response='(mocked reply)'),
                 preview=dict(valid=True,call=dict(next_name='KBR1.5'),day_changes=day_changes,weekly_summary=summary))
             page.goto(URL+'/')
             expect(review_card).to_contain_text('KBR1.5')
+            expect(review_card).to_contain_text('(mocked reply)')
             expect(review_card).to_contain_text('Incline DB Press')
             expect(review_card).to_contain_text('Push stress')
+            expect(review_card.get_by_role('link',name='Talk it through')).to_have_count(0)
+            expect(review_card.locator('.wr-chat-input')).to_be_enabled()
             review_card.screenshot(path=str(OUT/'next-ready.png'))
 
-            # Ready, no changes: a complete reply that keeps the week as it is.
-            set_next_week(turn=dict(id='t2',status='complete',response='(mocked reply)'),
+            # Ready, no changes: a complete reply that keeps the week as it is. The coach's own words
+            # (shown inline now) carry that, so there is no separate condensed "no changes" label;
+            # the day-changes list itself is simply empty of any change rows.
+            set_next_week(turn=dict(id='t2',status='complete',response='(mocked, keep the week as it is)'),
                 preview=dict(valid=True,call=dict(next_name='KBR1.5'),day_changes=no_changes,
                              weekly_summary=dict(summary,verdict='keep',reasons=[])))
             page.goto(URL+'/')
-            expect(review_card).to_contain_text('Same week again')
+            expect(review_card).to_contain_text('(mocked, keep the week as it is)')
+            expect(review_card.locator('.wr-change-row')).to_have_count(0)
             review_card.screenshot(path=str(OUT/'next-ready-no-changes.png'))
 
             # Failed / interrupted.
@@ -181,7 +194,7 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             page.route('**/training/api/weekly-call/finished/undo',lambda route:route.fulfill(json=dict()))
             set_next_week()  # the state Undo's reload will see once it succeeds
             review_card.get_by_role('button',name='Undo').click()
-            expect(review_card).to_contain_text("hasn't planned next week yet")
+            expect(review_card).to_contain_text('No conversation for this week yet.')
             assert len(mutations)==1 and mutations[0].endswith('/undo'),mutations
 
             mutations.clear()
@@ -192,6 +205,24 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             review_card.get_by_role('button',name='Repeat this week').click()
             expect(review_card).to_contain_text('KBR1.5 is set')
             assert len(mutations)==1 and mutations[0].endswith('/run-it-back'),mutations
+
+            # Sending a chat reply: the same send route and SSE stream the AI Coach tab uses, reused
+            # here rather than reimplemented; the card reloads to show the recorded second turn.
+            mutations.clear()
+            page.route('**/api/settings/ai',lambda route:route.fulfill(json=dict(configured=True,model='gpt-test')))
+            page.route('**/api/ai/conversations/review/messages',lambda route:route.fulfill(
+                content_type='text/event-stream',
+                body='data: {"choices":[{"delta":{"content":"Sounds good, holding it as is."}}]}\n\ndata: [DONE]\n\n'))
+            set_next_week(turn=dict(id='t1',status='complete',response='(mocked reply)'),
+                preview=dict(valid=True,call=dict(next_name='KBR1.5'),day_changes=day_changes,weekly_summary=summary))
+            page.goto(URL+'/')
+            page.route('**/api/ai/conversations/review',lambda route:route.fulfill(json=dict(id='review',turns=[
+                dict(id='t1',message='(the canned call prompt)',status='complete',response='(mocked reply)'),
+                dict(id='t2',message='Can we hold hip steady instead?',status='complete',response='Sounds good, holding it as is.')])))
+            review_card.locator('.wr-chat-input').fill('Can we hold hip steady instead?')
+            review_card.get_by_role('button',name='Send').click()
+            expect(review_card).to_contain_text('Sounds good, holding it as is.')
+            expect(review_card).to_contain_text('Can we hold hip steady instead?')
             assert not errors,errors
 
             browser.close()

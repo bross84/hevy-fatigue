@@ -1,11 +1,14 @@
-/* The Week in review card's Next week buttons: Plan next week, Accept, Repeat this week, Undo, Try
-   again. Exercises the real renderer (static/weekly-review.js) against a stubbed AICoach and fetch,
-   never a stub of its own output. Nothing here is applied without a click (ADR 0001/0002). */
+/* The Week in review card's Next week section: the permanent inline coaching chat (ADR 0002's weekly
+   coaching call, now embedded on the Dashboard instead of linking out to AI Coach) plus its action
+   buttons (Plan next week, Accept, Repeat this week, Undo, Try again). Exercises the real renderer
+   (static/weekly-review.js) against a stubbed AICoach and fetch, never a stub of its own output.
+   Nothing here is applied, and no message is sent, without a click (ADR 0001/0002). */
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict'), path = require('node:path');
 
 function element(tag) {
   return {
-    tag, children: [], style: {}, attrs: {}, textContent: null, className: '', hidden: false, disabled: false, href: null,
+    tag, children: [], style: {}, attrs: {}, textContent: null, innerHTML: null, className: '', hidden: false,
+    disabled: false, href: null, placeholder: null, value: '', rows: null, type: null,
     listeners: {},
     append(...nodes) { this.children.push(...nodes); },
     replaceChildren(...nodes) { this.children = nodes; },
@@ -20,7 +23,9 @@ function flatten(node, out) {
   for (const child of node.children || []) flatten(child, out);
   return out;
 }
-function allText(node) { return flatten(node).map(n => n.textContent || '').join(' '); }
+// A chat bubble's text is set via innerHTML (same as the AI Coach tab's own _appendAIMessage), not
+// textContent, so the text search must read either.
+function allText(node) { return flatten(node).map(n => n.textContent || n.innerHTML || '').join(' '); }
 function findAll(node, pred) { return flatten(node).filter(pred); }
 function button(root, label) {
   const found = findAll(root, n => n.tag === 'button' && n.textContent === label);
@@ -29,6 +34,16 @@ function button(root, label) {
 }
 function noButton(root, label) {
   assert.equal(findAll(root, n => n.tag === 'button' && n.textContent === label).length, 0, 'expected no button labeled "' + label + '"');
+}
+function chatInput(root) {
+  const found = findAll(root, n => n.tag === 'textarea' && n.className === 'wr-chat-input');
+  assert.equal(found.length, 1, 'expected exactly one chat input');
+  return found[0];
+}
+function sendButton(root) {
+  const found = findAll(root, n => n.tag === 'button' && n.textContent === 'Send');
+  assert.equal(found.length, 1, 'expected exactly one Send button');
+  return found[0];
 }
 async function click(node) { for (const handler of (node.listeners.click || [])) await handler({preventDefault() {}}); }
 
@@ -52,18 +67,27 @@ const SUMMARY = {version: 'weekly-summary-v1', verdict: 'adjust', take: 'A stead
 
 // Builds a fresh vm context around the real module, with a fetch mock whose routing mirrors the
 // actual server paths (never ambiguous substring matches) and a stub AICoach that records every call.
+// _aiMarkdown/_aiEscapeHtml stand in for the AI Coach tab's own renderers (normally global by the time
+// weekly-review.js runs in the real page); kept as simple, inspectable passthroughs here.
 function makeContext(state) {
-  const calls = [], aiCalls = [];
+  const calls = [], aiCalls = [], sentMessages = [];
   const fetchImpl = async (url, options) => {
-    calls.push({url, method: (options && options.method) || 'GET', body: options && options.body ? JSON.parse(options.body) : undefined});
-    const reply = (body, ok = true) => ({ok, json: async () => body});
+    const body = options && options.body ? JSON.parse(options.body) : undefined;
+    calls.push({url, method: (options && options.method) || 'GET', body});
+    const reply = (responseBody, ok = true, status) => ({ok, status: status || (ok ? 200 : 400), json: async () => responseBody, body: {}});
+    if (url.endsWith('/messages')) {
+      sentMessages.push(body);
+      if (state.onMessage) return reply(state.onMessage(body));
+      return reply({});
+    }
     if (url.endsWith('/run-it-back')) return reply(state.onRunItBack ? state.onRunItBack() : {already_applied: false});
     if (url.endsWith('/undo')) return reply(state.onUndo ? state.onUndo() : {});
     if (url.endsWith('/next-week')) return reply(state.onAccept ? state.onAccept() : {already_applied: false});
     if (url.endsWith('/preview')) return reply(state.preview);
     if (url.includes('/api/weekly-call?latest=1')) return reply(state.due);
     if (url.endsWith('/api/weekly-call')) return reply(state.due);
-    if (url.includes('/api/ai/conversations/')) return reply(state.conversation);
+    if (url.endsWith('/api/settings/ai')) return reply(state.settings || {configured: true, model: 'gpt-test'});
+    if (url.includes('/api/ai/conversations/')) return state.conversation ? reply(state.conversation) : reply({detail: 'not found'}, false, 404);
     if (url.includes('/api/weekly-review/')) return reply(REVIEW);
     throw new Error('Unhandled fetch in test: ' + url);
   };
@@ -71,24 +95,31 @@ function makeContext(state) {
     document: {createElement: element},
     trainingUrl: p => '/training' + p,
     fetch: fetchImpl,
+    crypto: {randomUUID: () => 'turn-uuid'},
+    _aiEscapeHtml: s => String(s == null ? '' : s),
+    _aiMarkdown: (content) => String(content == null ? '' : content),
     AICoach: {
       reviewWeek: async (...args) => { aiCalls.push(args); return state.onReviewWeek ? state.onReviewWeek(...args) : {id: 'call-1', turns: []}; },
-      openUrl: id => '/?coaching_conversation=' + encodeURIComponent(id) + '#ai',
+      readStream: async () => (state.streamDone === undefined ? true : state.streamDone),
     },
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/weekly-review.js'), 'utf8') + ';this.WeeklyReview=WeeklyReview', context);
-  return {WeeklyReview: context.WeeklyReview, calls, aiCalls};
+  return {WeeklyReview: context.WeeklyReview, calls, aiCalls, sentMessages};
 }
 
 (async () => {
-  // 1. Not started: Plan next week and Repeat this week both present; no write route hit on load.
+  // 1. Not started: no conversation yet. Plan next week and Repeat this week both present; the chat
+  // placeholder shows and its input is disabled (there is no conversation to post a message to yet);
+  // no write route hit on load.
   {
     const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null}, conversation: null};
     const {WeeklyReview, calls} = makeContext(state);
     const box = element('section');
     await WeeklyReview.load(box);
-    assert.ok(allText(box).includes("hasn't planned next week yet"));
+    assert.ok(allText(box).includes('No conversation for this week yet.'));
     button(box, 'Plan next week'); button(box, 'Repeat this week');
+    assert.equal(chatInput(box).disabled, true);
+    assert.equal(sendButton(box).disabled, true);
     assert.ok(calls.every(c => c.method === 'GET'), 'no write route on page load: ' + JSON.stringify(calls));
   }
 
@@ -108,16 +139,19 @@ function makeContext(state) {
     assert.ok(loadsAfterClick > loadsBeforeClick, 'card must reload from the server after the call, not assume locally');
   }
 
-  // 3. Failed: Try again passes the turn count it already read, so a failed/interrupted turn can be
-  // resent (unlike a fresh conversation, where sending always starts at turn 0).
+  // 3. Failed: the first turn's canned call-start message is never shown as something the athlete
+  // said; its failure shows as part of the conversation itself. Try again passes the turn count it
+  // already read, so a failed/interrupted turn can be resent (unlike a fresh conversation, where
+  // sending always starts at turn 0).
   {
     const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
-      conversation: {id: 'call-1', turns: [{id: 't1', status: 'failed', response: null, failure: 'The model provider timed out.'}]},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'failed', response: null, failure: 'The model provider timed out.'}]},
       onReviewWeek: async () => ({id: 'call-1', turns: [{id: 't1', status: 'failed'}]})};
     const {WeeklyReview, aiCalls} = makeContext(state);
     const box = element('section');
     await WeeklyReview.load(box);
     assert.ok(allText(box).includes('The model provider timed out.'));
+    assert.ok(!allText(box).includes('(the canned call prompt)'), 'the call-starting turn\'s own message must not render as something the athlete said');
     button(box, 'Try again'); button(box, 'Repeat this week');
     await click(button(box, 'Try again'));
     assert.equal(aiCalls.length, 1);
@@ -125,11 +159,11 @@ function makeContext(state) {
   }
 
   // 4. Ready: Accept posts only after a click, with the exact reply text/ids the preview itself read,
-  // never before. Talk it through and Repeat this week are also offered.
+  // never before. Repeat this week is also offered; there is no more link out to the AI Coach tab.
   {
     let acceptCalls = 0;
     const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
-      conversation: {id: 'call-1', turns: [{id: 't1', status: 'complete', response: '(mocked reply)'}]},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'}]},
       preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY},
       onAccept: () => { acceptCalls++; return {already_applied: false}; }};
     const {WeeklyReview, calls} = makeContext(state);
@@ -140,8 +174,8 @@ function makeContext(state) {
     // writes nothing (ADR 0001/0002) — the same distinction tools/check_review_copy_browser.py draws.
     assert.ok(calls.every(c => c.method === 'GET' || c.url.endsWith('/preview')), 'no write route on page load: ' + JSON.stringify(calls));
     assert.ok(allText(box).includes('Incline DB Press'));
-    const link = findAll(box, n => n.tag === 'a' && n.textContent === 'Talk it through')[0];
-    assert.ok(link, 'expected a Talk it through link'); assert.equal(link.href, '/?coaching_conversation=call-1#ai');
+    assert.ok(allText(box).includes('(mocked reply)'), 'the coach\'s reply must show inline, not only behind a link');
+    assert.equal(findAll(box, n => n.tag === 'a' && n.textContent === 'Talk it through').length, 0, 'Talk it through is gone: the conversation is inline now');
     await click(button(box, 'Accept as next week'));
     assert.equal(acceptCalls, 1);
     const posted = calls.find(c => c.url.endsWith('/next-week'));
@@ -154,30 +188,33 @@ function makeContext(state) {
     let runItBackCalls = 0;
     const noChanges = {days: [{day: 1, name: 'Day 1', added_day: false, removed_day: false, changes: []}], unchanged_movements: 8, unchanged_sets: 20};
     const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
-      conversation: {id: 'call-1', turns: [{id: 't2', status: 'complete', response: '(mocked)'}]},
+      conversation: {id: 'call-1', turns: [{id: 't2', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked)'}]},
       preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: noChanges, weekly_summary: {...SUMMARY, verdict: 'keep', reasons: []}},
       onRunItBack: () => { runItBackCalls++; return {already_applied: false}; }};
     const {WeeklyReview, calls} = makeContext(state);
     const box = element('section');
     await WeeklyReview.load(box);
-    assert.ok(allText(box).includes('Same week again'));
+    assert.ok(allText(box).includes('Ready to accept'));
     await click(button(box, 'Repeat this week'));
     assert.equal(runItBackCalls, 1);
     assert.equal(calls.find(c => c.url.endsWith('/run-it-back')).method, 'POST');
   }
 
-  // 6. Accepted, can_undo true: Undo is visible and posts only on a click; the card reloads after.
+  // 6. Accepted, can_undo true: Undo is visible and posts only on a click; the card reloads after. The
+  // conversation that led here stays visible and its input stays usable (it "stays there full time").
   {
     let undoCalls = 0;
     const state = {due: {source: {id: 'finished'}, call_id: 'call-1',
       next: {plan_id: 'kbr15', name: 'KBR1.5', origin: 'coach', can_undo: true, undo_problem: null}},
-      conversation: {id: 'call-1', turns: [{id: 't1', status: 'complete', response: '(mocked)'}]},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked)'}]},
       preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY},
       onUndo: () => { undoCalls++; return {}; }};
     const {WeeklyReview, calls} = makeContext(state);
     const box = element('section');
     await WeeklyReview.load(box);
     assert.ok(allText(box).includes('KBR1.5 is set'));
+    assert.ok(allText(box).includes('(mocked)'), 'the earlier conversation stays visible once accepted');
+    assert.equal(chatInput(box).disabled, false, 'the conversation stays usable once accepted');
     assert.equal(undoCalls, 0);
     const loadsBeforeClick = calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
     await click(button(box, 'Undo'));
@@ -190,7 +227,7 @@ function makeContext(state) {
     const state = {due: {source: {id: 'finished'}, call_id: 'call-1',
       next: {plan_id: 'kbr15', name: 'KBR1.5', origin: 'coach', can_undo: false,
         undo_problem: 'A day of the next week has been trained or skipped, so it cannot be undone here.'}},
-      conversation: {id: 'call-1', turns: [{id: 't1', status: 'complete', response: '(mocked)'}]},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked)'}]},
       preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
     const {WeeklyReview} = makeContext(state);
     const box = element('section');
@@ -199,7 +236,9 @@ function makeContext(state) {
     assert.ok(allText(box).includes('cannot be undone here'));
   }
 
-  // 8. Run it back used (the repeat-without-AI path): same compact summary, Undo still available.
+  // 8. Run it back used (the repeat-without-AI path, no conversation ever started): same compact
+  // summary, Undo still available, and the chat input is disabled rather than claiming a conversation
+  // exists.
   {
     const state = {due: {source: {id: 'finished'}, call_id: 'call-1',
       next: {plan_id: 'kbr15b', name: 'KBR1.5', origin: 'repeat', can_undo: true, undo_problem: null}}, conversation: null};
@@ -208,7 +247,51 @@ function makeContext(state) {
     await WeeklyReview.load(box);
     assert.ok(allText(box).includes('KBR1.5 is set'));
     button(box, 'Undo');
+    assert.equal(chatInput(box).disabled, true);
   }
 
-  console.log('Weekly review Next week: every state, Accept/Run it back/Undo/Try again post only on a click, correct bodies, reload after success, Undo hidden with undo_problem shown, no write route on page load passed.');
+  // 9. Sending a chat reply: typing in the box and clicking Send (or pressing Enter) posts the
+  // athlete's own text to the conversation's existing /messages route with the turn count already
+  // read as expected_sequence, streams the reply via AICoach.readStream (not a reimplementation), then
+  // reloads the whole card from the server — never applying anything itself.
+  {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    const {WeeklyReview, calls, sentMessages} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    const input = chatInput(box);
+    assert.equal(input.disabled, false);
+    input.value = 'Can we hold hip steady instead?';
+    const loadsBeforeSend = calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
+    await click(sendButton(box));
+    assert.equal(sentMessages.length, 1);
+    assert.equal(sentMessages[0].message, 'Can we hold hip steady instead?');
+    assert.equal(sentMessages[0].expected_sequence, 1, 'expected_sequence must equal the turn count already read, not a guess');
+    assert.ok(calls.some(c => c.url.endsWith('/api/settings/ai')), 'must check AI is configured before sending, same as the AI Coach tab');
+    const loadsAfterSend = calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
+    assert.ok(loadsAfterSend > loadsBeforeSend, 'card must reload from the server after sending, not assume locally');
+  }
+
+  // 10. A send that fails leaves the card's existing state alone and reports the error; nothing is
+  // reloaded or silently retried.
+  {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1', next: null},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY},
+      streamDone: false};
+    const {WeeklyReview, calls} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    const input = chatInput(box);
+    input.value = 'Hello';
+    const loadsBeforeSend = calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
+    await click(sendButton(box));
+    assert.ok(allText(box).includes('Nothing was changed'));
+    const loadsAfterSend = calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
+    assert.equal(loadsAfterSend, loadsBeforeSend, 'a failed send must not reload (nothing changed)');
+  }
+
+  console.log('Weekly review Next week: every state renders the inline chat (never the canned call prompt as a "you" bubble), Accept/Run it back/Undo/Try again/Send post only on a click with correct bodies, reload after success, Undo hidden with undo_problem shown, disabled input when no conversation exists, no write route on page load passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

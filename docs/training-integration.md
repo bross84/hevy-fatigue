@@ -848,8 +848,10 @@ usual, lift-trend counts, evidence gaps). The card picks which plan id to reques
 /training/api/weekly-call; when that is null it falls back to GET /training/api/weekly-call?latest=1
 (new, ignores the 14-day call window and any existing next week, read-only like the existing GET).
 
-Below the computed review, a **Next week** section reads the weekly coaching call conversation
-(GET /api/ai/conversations/{call_id}, the host's existing route) and, for a complete reply, POSTs it to
+Below the computed review, a **Next week** section embeds the weekly coaching call's own conversation
+permanently on the card (2026-12-07, superseding the first cut of this section, which only read the latest
+turn and linked out to the AI Coach tab for any reply) — reading the whole conversation
+(GET /api/ai/conversations/{call_id}, the host's existing route) and, for a complete last turn, POSTing it to
 the existing POST /training/api/weekly-call/{plan_id}/preview for both the plan diff and a new additive
 `weekly_summary` field (parsed by `rackbook/weekly_summary.py` from a `weekly-summary-v1` block the
 weekly-call prompt now also produces: verdict, a two-sentence take, a watch line, per-movement reasons;
@@ -858,13 +860,26 @@ blocks, never stored in a plan). `weekly_call.preview` additionally returns `day
 of the proposal against the *finished source microcycle*, distinct from the existing active-plan `_diff`
 the plain draft-preview screen uses.
 
+Every turn renders as a chat bubble, same visual style as the AI Coach tab (`.wr-chat-*` CSS, a smaller
+sibling of `.ai-chat-*`), using that tab's own `_aiMarkdown`/`_aiEscapeHtml` renderers rather than a second
+implementation. `_aiMarkdown` gained an optional `referenceUrls` parameter (default: read the AI Coach tab's
+own open conversation, unchanged for its existing call sites) so this card's reply-link checking uses the
+weekly call's own evidence references, not whatever the AI Coach tab happens to have open. The call's own
+first turn always carries its fixed starting instructions, not something the athlete said, so only turns
+after it ever render as a "you" bubble. A reply box below the messages lets the athlete keep talking: Send
+(or Enter) POSTs the typed text to the existing POST /api/ai/conversations/{id}/messages with
+`expected_sequence` set to the turn count already read, streams the reply with `AICoach.readStream` (the AI
+Coach tab's own reader, not reimplemented), then reloads the card. The box is disabled when no conversation
+exists yet for this week (the route 404s until one is prepared) or while a turn is still pending.
+
 Buttons call only existing weekly-call routes, and only on an explicit tap: Plan next week and Try again
 call `AICoach.reviewWeek` (the same call-start code the Log page uses; `reviewWeek` gained an optional
 `expectedSequence` parameter, default 0 and unchanged for existing callers, so a failed/interrupted turn
 can be explicitly retried without changing when the Log page's own automatic call-start may resend).
 Accept as next week, Repeat this week and Undo POST to .../next-week, .../run-it-back and .../undo
-respectively; Talk it through opens `AICoach.openUrl(call_id)`. After any action the card reloads the whole
-card from the server rather than assuming the new state locally. The repeat-without-AI button reads
+respectively. After any action, or after sending a reply, the card reloads the whole card from the server
+rather than assuming the new state locally. "Talk it through" and its link to the AI Coach tab are gone —
+the conversation is inline now, so there is nowhere left to go to. The repeat-without-AI button reads
 **Repeat this week** (not "Run it back" — see the concise-coaching-reviews note above: that label was
 already rejected once, for being mistaken for a review retry).
 

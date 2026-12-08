@@ -33,10 +33,10 @@ const context = vm.createContext({
     return { ok: true, json: async () => body };
   },
   // Only the button click handlers (not a cold render) ever call AICoach; the Next week states this
-  // file renders never reach that eagerly except for the "Talk it through" link's href. The full
-  // button-wiring behavior (what AICoach.reviewWeek is called with, etc.) is covered by
+  // file renders never reach that eagerly on a cold load. The full button-wiring and inline-chat
+  // behavior (what AICoach.reviewWeek/readStream are called with, etc.) is covered by
   // tests/test_weekly_review_next_week.cjs.
-  AICoach: {reviewWeek: async () => ({id: 'call-1', turns: []}), openUrl: id => '/?coaching_conversation=' + id + '#ai'},
+  AICoach: {reviewWeek: async () => ({id: 'call-1', turns: []}), readStream: async () => true},
 });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/weekly-review.js'), 'utf8') + ';this.WeeklyReview=WeeklyReview', context);
 const WeeklyReview = context.WeeklyReview;

@@ -14,7 +14,7 @@
 <script src="/training/static/weekly-summary.js?v=1"></script>
 <script src="/static/daily-coach.js?v=5"></script>
 <script src="/static/joint-call.js?v=1"></script>
-<script src="/static/weekly-review.js?v=3"></script>
+<script src="/static/weekly-review.js?v=4"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
 <style>
@@ -2760,7 +2760,24 @@ body.ai-open main {
 .wr-swatch-insufficient { background:var(--chip); border:1px solid var(--border-mid); }
 .wr-gap { font-size:12px; color:var(--muted); margin:0; }
 .wr-next { border-top:1px solid var(--border); margin-top:18px; padding-top:16px; }
-.wr-next-lead { font-size:15px; line-height:1.6; margin:0 0 10px; font-family:Georgia,serif; }
+.wr-next-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:4px; }
+.wr-next-state { font-size:12px; color:var(--muted); white-space:nowrap; }
+.wr-chat-messages { display:flex; flex-direction:column; gap:12px; padding:8px 0 4px; }
+.wr-chat-placeholder { margin:4px 0; color:var(--muted); font-size:13px; font-style:italic; }
+.wr-chat-msg { display:flex; width:auto; max-width:100%; }
+.wr-chat-msg.user { justify-content:flex-end; }
+.wr-chat-msg.assistant { justify-content:flex-start; }
+.wr-chat-bubble { font-size:14px; line-height:1.6; word-break:break-word; }
+.wr-chat-msg.user .wr-chat-bubble { background:var(--accent-sub); border:1px solid rgba(93,169,233,0.2); color:var(--text); border-radius:16px 16px 4px 16px; padding:8px 14px; max-width:80%; }
+.wr-chat-msg.assistant .wr-chat-bubble { background:none; border:none; color:var(--text); padding:4px 0; max-width:100%; font-family:Georgia,serif; }
+.wr-chat-bubble p { margin:0 0 0.5em 0; }
+.wr-chat-bubble p:last-child { margin-bottom:0; }
+.wr-chat-input-row { display:flex; align-items:flex-end; gap:8px; padding:10px 0 2px; }
+.wr-chat-input { flex:1; background:var(--card-raised); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-size:14px; font-family:inherit; resize:none; height:38px; max-height:160px; line-height:1.5; overflow-y:hidden; }
+.wr-chat-input:focus { outline:none; border-color:var(--accent); }
+.wr-chat-input:disabled { opacity:.6; }
+.wr-chat-send { min-height:38px; height:38px; white-space:nowrap; padding:0 16px; border-radius:8px; background:var(--accent); color:var(--on-accent); border:none; font-size:14px; font-weight:500; font-family:inherit; cursor:pointer; }
+.wr-chat-send:disabled { opacity:.45; cursor:not-allowed; }
 .wr-next-note { font-size:12px; color:var(--muted); margin:0; padding:10px 0; border-top:1px solid var(--border-mid); }
 .wr-change-row { display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:10px; align-items:start; padding:10px 0; border-top:1px solid var(--border-mid); }
 .wr-change-icon { width:20px; height:20px; border-radius:6px; background:var(--chip); }
@@ -4534,16 +4551,21 @@ function _aiEscapeHtml(str) {
     .replace(/\n/g, '<br>');
 }
 
-function _aiMarkdown(content) {
+// referenceUrls lets a caller outside the AI Coach tab (the Dashboard's own inline coaching chat)
+// pass its own conversation's reference list explicitly, instead of this always reading the AI Coach
+// tab's current aiConversation global — which would check a reply against the wrong conversation's
+// references, or the tab's "no review loaded" leniency, when called from elsewhere.
+function _aiMarkdown(content, referenceUrls) {
   const template = document.createElement('template');
   template.innerHTML = marked.parse(WeeklySummary.strip(PlanChange.strip(PlanProposal.strip(content).text).text).text);
   const allowed = new Set(['P','BR','STRONG','EM','UL','OL','LI','H1','H2','H3','H4','BLOCKQUOTE','PRE','CODE','HR','TABLE','THEAD','TBODY','TR','TH','TD','A']);
-  const references = new Set((aiConversation?.evidence?.references || []).map(r => r.url));
+  const hasContext = referenceUrls !== undefined || !!aiConversation;
+  const references = new Set(referenceUrls !== undefined ? referenceUrls : (aiConversation?.evidence?.references || []).map(r => r.url));
   for (const el of [...template.content.querySelectorAll('*')]) {
     if (!allowed.has(el.tagName)) { el.replaceWith(document.createTextNode(el.textContent)); continue; }
     const href = el.getAttribute('href');
     for (const attr of [...el.attributes]) el.removeAttribute(attr.name);
-    if (el.tagName === 'A' && href && /^https?:\/\//i.test(href) && (!aiConversation || references.has(href))) {
+    if (el.tagName === 'A' && href && /^https?:\/\//i.test(href) && (!hasContext || references.has(href))) {
       el.setAttribute('href', href); el.setAttribute('target', '_blank'); el.setAttribute('rel', 'noopener noreferrer');
     } else if (el.tagName === 'A' && href) { el.append(document.createTextNode(' (unverified link)')); }
   }
