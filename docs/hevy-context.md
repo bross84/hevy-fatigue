@@ -1545,7 +1545,7 @@ protected before historical trimming. Existing historical omissions are recorded
 the completed week's plan, actual sets and session reviews are never trimmed.
 
 The half-budget rejection is replaced by a measured shared budget: at most 160k
-characters of frozen evidence, and the existing 220k total message limit including
+characters of frozen evidence (400k since 2026-12-08), and the existing 220k total message limit (460k since 2026-12-08) including
 instructions, live planning and the maximum accepted 12k first user message.
 The send route checks the actual request again before recording a pending turn.
 A preparation budget failure saves no conversation and sends no provider request;
@@ -2140,3 +2140,9 @@ are still calculated from the full window first; `completed_week_evidence` is ca
 and never trimmed. The Week in review card (`weekly_review.py`, 10M limit) never trims.
 Tests: `tests/test_coaching.py` stale-movement priority, under-budget equality, and all four entry
 points with a reduced budget.
+
+Budget raised (2026-12-08): `MAX_CONTEXT_CHARS` is 400,000 (was 160,000), so the whole-conversation cap
+in `coaching.messages` (evidence + instructions + live planning + every turn) is 460,000 (was 220,000).
+Reply (60k) and message (12k) caps and the daily review's own 36,000 limit are unchanged. The active AI
+model must accept roughly 128k tokens. Saved conversations are rechecked against the new cap at send
+time, so one that hit "Conversation context is full" under the old cap can continue.

@@ -624,7 +624,7 @@ class CoachingTests(TestCase):
         import weekly_coaching
         plan = self.large_completed_week()
         body = dict(plan_id=plan['id'], kind='call')
-        with patch.object(coaching, 'live_planning', return_value={'large': 'x' * 210_000}):
+        with patch.object(coaching, 'live_planning', return_value={'large': 'x' * (coaching.MAX_CONTEXT_CHARS + coaching.MAX_REPLY_CHARS)}):
             response = self.client.post('/api/ai/week-reviews', json=body)
         self.assertEqual(response.status_code, 422)
         self.assertIn('No AI review was sent', response.json()['detail'])
