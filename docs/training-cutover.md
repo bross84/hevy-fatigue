@@ -1151,6 +1151,16 @@ by `RACKBOOK_READ_ONLY_PREVIEW` or `REST_ALERTS_RECORD_ONLY`. A new
 subscriptions made under an earlier key stop working, so each phone must turn
 alerts on again. Check the container is not running either recording flag.
 
+Skip rest placement (#255): while a rest runs, the bottom bar shows a plain, muted
+"Skip rest" button first, then −15 and +15; the accent `#restMain` button is hidden
+then and keeps its place only for Start (idle) and Dismiss (rest over). The header
+pill's running-rest sheet styles Skip like −15 / +15. Skipping from either place
+shows "Rest skipped" with an Undo button for five seconds. Undo restores the
+remaining time, rest total and exercise, restarts the timer, saves, and schedules
+the lock-screen alert again. Starting a new rest or ticking a set clears the
+pending undo. Rest-over Dismiss, Keep, saved rest times and the silent timer are
+unchanged, and no stored keys changed.
+
 ## Week in review card release checks (2026-12-07, pending)
 
 No schema change, no new dependency, no new container and no change to the

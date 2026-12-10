@@ -1137,3 +1137,15 @@ deliveries, removed subscriptions, a recording-sender startup and a newly
 generated `rest-alert-vapid.pem`, after which every phone must enable alerts
 again. The timer stays silent, requests use `trainingUrl`, and the worker scope
 stays `/training/` and network-only. Routes, storage and schema are unchanged.
+
+## Skip rest placement and undo (#255, local)
+
+Skip rest placement (#255): while a rest runs, the bottom bar shows a plain, muted
+"Skip rest" button first, then −15 and +15; the accent `#restMain` button is hidden
+then and keeps its place only for Start (idle) and Dismiss (rest over). The header
+pill's running-rest sheet styles Skip like −15 / +15. Skipping from either place
+shows "Rest skipped" with an Undo button for five seconds. Undo restores the
+remaining time, rest total and exercise, restarts the timer, saves, and schedules
+the lock-screen alert again. Starting a new rest or ticking a set clears the
+pending undo. Rest-over Dismiss, Keep, saved rest times and the silent timer are
+unchanged, and no stored keys changed.

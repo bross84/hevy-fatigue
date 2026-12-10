@@ -65,7 +65,7 @@ async function checkWorker() {
   assert.deepEqual(calls.slice(0, 3).map(c => c[2].remaining_seconds), [120, 135, 120]);
   assert.equal(calls[0][2].exercise_title, 'Bench Press');
   assert.equal(calls[0][2].next_set_label, 'set 3 of 5');
-  assert.match(html, /if \(v === "skip"\) restStop\(\)/);
+  assert.match(html, /if \(v === "skip"\) restSkip\(\)/);
   offline = true;
   context.restStart(90, exercise);
   context.restNudge(-15);

@@ -2084,6 +2084,16 @@ only), for a startup with the recording sender, and when a new VAPID key file is
 generated. A regenerated `rest-alert-vapid.pem` means every phone must turn
 alerts on again. The page stays silent.
 
+Skip rest placement (#255): while a rest runs, the bottom bar shows a plain, muted
+"Skip rest" button first, then −15 and +15; the accent `#restMain` button is hidden
+then and keeps its place only for Start (idle) and Dismiss (rest over). The header
+pill's running-rest sheet styles Skip like −15 / +15. Skipping from either place
+shows "Rest skipped" with an Undo button for five seconds. Undo restores the
+remaining time, rest total and exercise, restarts the timer, saves, and schedules
+the lock-screen alert again. Starting a new rest or ticking a set clears the
+pending undo. Rest-over Dismiss, Keep, saved rest times and the silent timer are
+unchanged, and no stored keys changed.
+
 ## Week in review card and next-week guidance (2026-12-07, local)
 
 Dashboard gets a **Week in review card** (`#weekly-review-card`, `static/weekly-review.js`), replacing the

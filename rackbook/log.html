@@ -197,6 +197,7 @@
     .bar-msg .msg { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 6px 6px 12px; transition: opacity .3s; }
     .bar-msg .msg.leaving { opacity: 0; }
     .bar-msg .msg-text { flex: 1; min-width: 0; }
+    .bar-msg .msg-action { flex: none; min-height: 44px; padding: 0 14px; font-weight: 500; }
     .bar-msg .msg-close { flex: none; width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; }
     .bar > .bar-msg { max-width: 560px; margin: 0 auto; }
     .bar > .bar-msg[hidden] { display: none; }
@@ -211,6 +212,8 @@
     .restprog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .25s linear; }
     .rest.active { display: grid; grid-template-columns: 1fr 1fr 1.4fr; }
     .rest.active .resttime { grid-column: 1 / -1; text-align: center; font-size: 36px; }
+    .rest.active.running { grid-template-columns: 0.8fr 1fr 1fr; }
+    .rest.active #restSkip { background: transparent; color: var(--muted); font-size: 13px; }
     .rest.active #restMain { background: var(--accent); color: var(--card); border-color: transparent; font-weight: 500; }
     .rest.done .resttime { color: var(--accent); }
     .overlay { position: fixed; inset: 0; background: var(--bg); z-index: 5; overflow-y: auto; padding: 12px; }
@@ -434,6 +437,7 @@
   <div id="rest" class="rest">
     <button id="restPick" class="restdef" type="button" aria-label="Choose the rest time"></button>
     <span id="restTime" class="resttime" hidden></span>
+    <button id="restSkip" type="button" hidden>Skip rest</button>
     <button id="restMinus" type="button" hidden aria-label="15 seconds less">−15</button>
     <button id="restPlus" type="button" hidden aria-label="15 seconds more">+15</button>
     <button id="restMain" type="button"></button>
@@ -825,11 +829,16 @@
     const close = el("button", "msg-close", "✕");
     close.type = "button"; close.setAttribute("aria-label", "Dismiss message");
     close.addEventListener("click", () => { if (currentMsg === text) say(""); });
+    if (opts && opts.action) {
+      const act = el("button", "msg-action", opts.action.label); act.type = "button";
+      act.addEventListener("click", () => { opts.action.onClick(); });
+      box.append(act);
+    }
     box.append(close); dock.append(box); dock.hidden = false;
     if (!(opts && opts.sticky)) msgTimer = setTimeout(() => {
       box.classList.add("leaving");
       msgTimer = setTimeout(() => { if (currentMsg === text) say(""); }, 300);
-    }, 6000);
+    }, (opts && opts.duration) || 6000);
   }
 
   function show(name) {
@@ -2456,6 +2465,7 @@
         // Where to go next: the superset partner after each set, else the next exercise with sets left once this one is done.
         const flow = s.done && s.type !== "warmup" && typeof LoggerLayout !== 'undefined' && LoggerLayout.afterSet ? LoggerLayout.afterSet(ex) : null;
         const rest = restFor(ex);
+        if (typeof clearSkipUndo === "function") clearSkipUndo();
         if (s.done && s.type !== "warmup" && rest > 0 && !(flow && flow.skipRest)) restStart(rest, ex);   // the rest timer, this movement's own time; warm-ups don't start it
         if (flow && flow.next) LoggerLayout.select(flow.next);
         // A ticked warm-up is dropped from the workout (so it is not saved to Hevy either) after a moment, so a mis-tap can be undone.
@@ -3023,12 +3033,14 @@
     const running = restEnd !== null, active = running || restDone;
     $("rest").classList.toggle("done", restDone);
     $("rest").classList.toggle("active", active);
+    $("rest").classList.toggle("running", running);
     $("bar").classList.toggle("restactive", active);
     $("restPick").hidden = active;
     $("restTime").hidden = !active;
-    $("restMinus").hidden = !running; $("restPlus").hidden = !running;
+    $("restMinus").hidden = !running; $("restPlus").hidden = !running; $("restSkip").hidden = !running;
+    $("restMain").hidden = running;
     $("restPick").textContent = "Default rest " + restLabel(restSecs) + " ▾";
-    $("restMain").textContent = running ? "Skip" : restDone ? "Dismiss" : "Start";
+    $("restMain").textContent = restDone ? "Dismiss" : "Start";
     if (running) {
       const left = Math.max(0, restEnd - Date.now());
       $("restTime").textContent = mmss(Math.ceil(left / 1000));
@@ -3075,10 +3087,10 @@
     if (restDone) { restStop(); return; }
     if (restEnd !== null) {
       restSheet = openSheet("Rest " + $("restTime").textContent, "\u221215 and +15 change only this rest. Keep makes it the exercise's rest from now on.",
-        [{ v: "minus", label: "\u221215", stay: true }, { v: "plus", label: "+15", stay: true }, { v: "skip", label: "Skip", cls: "primary" },
+        [{ v: "minus", label: "\u221215", stay: true }, { v: "plus", label: "+15", stay: true }, { v: "skip", label: "Skip" },
           { v: "keep", label: "Keep", stay: true, cls: "keep", hidden: true }, ...restAlertItems()], 3,
         (v) => {
-          if (v === "skip") restStop();
+          if (v === "skip") restSkip();
           else if (v === "alerts") toggleRestAlerts(restSheet.buttons.alerts);
           else if (v === "keep") {
             const ex = restExercise(); if (!ex) return;
@@ -3110,11 +3122,37 @@
     restRender();
   }
   function restStart(secs, ex) {
+    clearSkipUndo();
     restEnd = Date.now() + secs * 1000; restTotal = secs; restDone = false; restKept = false; restExId = ex ? ex.id : null; restSave();
     clearInterval(restTimer); restTimer = setInterval(restLoop, 250); restRender();
     globalThis.RestAlerts?.sync(restEnd, ex);
   }
   function restStop() { restEnd = null; restDone = false; clearInterval(restTimer); restSave(); restRender(); globalThis.RestAlerts?.sync(null); }
+  // Skipping a rest can be undone for five seconds: the remaining time, total and exercise are kept for that long.
+  let skipUndo = null, skipUndoTimer = null;
+  function clearSkipUndo() {
+    if (!skipUndo) return;
+    const pending = skipUndo;
+    clearTimeout(skipUndoTimer); skipUndo = null;
+    if (shownMessage() === pending.text) say("");
+  }
+  function restSkip() {
+    if (restEnd === null) return;
+    clearSkipUndo();
+    const kept = { left: Math.max(0, restEnd - Date.now()), total: restTotal, exId: restExId, kept: restKept, text: "Rest skipped" };
+    restStop();
+    skipUndo = kept;
+    skipUndoTimer = setTimeout(clearSkipUndo, 5000);
+    say(kept.text, { kind: "ok", duration: 5000, action: { label: "Undo", onClick: restUndoSkip } });
+  }
+  function restUndoSkip() {
+    const kept = skipUndo;
+    if (!kept || restEnd !== null) return;
+    clearSkipUndo();
+    restEnd = Date.now() + kept.left; restTotal = kept.total; restDone = false; restKept = kept.kept; restExId = kept.exId;
+    restSave(); clearInterval(restTimer); restTimer = setInterval(restLoop, 250); restRender();
+    globalThis.RestAlerts?.sync(restEnd, restExercise());
+  }
   async function keepAwake() {
     try {
       if (navigator.wakeLock && !document.hidden && !wake) {
@@ -3134,6 +3172,7 @@
   }
   $("restMinus").addEventListener("click", () => restNudge(-15));
   $("restPlus").addEventListener("click", () => restNudge(15));
+  $("restSkip").addEventListener("click", restSkip);
   $("restPick").addEventListener("click", () => openSheet(
     "Default rest", "For exercises without their own rest time (set on each exercise). Starts when you tick a working set. Warm-ups don't start it.",
     REST_OPTIONS.map((v) => ({ v, label: restLabel(v), on: v === restSecs })), 4,
