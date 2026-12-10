@@ -9,7 +9,7 @@
   <script src="/training/static/draft-transfer.js?v=3"></script>
   <script src="/training/static/session-review.js?v=4"></script>
   <script src="/training/static/joint-hold.js?v=1"></script>
-  <script src="/training/static/session-advice.js?v=3"></script>
+  <script src="/training/static/session-advice.js?v=4"></script>
   <script src="/training/static/session-motivation.js?v=4"></script>
   <script src="/training/static/plan-proposal.js?v=6"></script>
   <script src="/training/static/plan-change.js?v=1"></script>
@@ -360,7 +360,7 @@
     .workout-log.typing main { padding-bottom: 60vh; }
     .workout-log.keypad-open main { padding-bottom: calc(var(--keypad-height, 250px) + 32px); }
   </style>
-  <link rel="stylesheet" href="/training/static/logger-layout.css?v=21" />
+  <link rel="stylesheet" href="/training/static/logger-layout.css?v=22" />
 </head>
 <body class="workout-log">
 <button id="loggerNavScrim" type="button" aria-label="Close navigation" hidden></button>
@@ -2202,6 +2202,7 @@
     const card = el("section", "card");
     const head = el("div", "exhead"), left = el("div", "exleft"), right = el("div", "exright");
     const chips = el("div", "ex-chips");
+    const adviceLine = el("button", "advice-line"); adviceLine.type = "button"; adviceLine.hidden = true;
     // The sheets: Info is the existing numbers column; the others are built here. Only one opens at a time.
     const targetsPanel = el("div", "ex-panel ex-targets"), notePanel = el("div", "ex-panel ex-note-panel"), platesPanel = el("div", "ex-panel ex-plates");
     card.append(head, chips, left, right, targetsPanel, notePanel, platesPanel);
@@ -2254,6 +2255,7 @@
     const updateCollapse = () => {
       left.hidden = right.hidden = chips.hidden = Boolean(ex.collapsed);
       chip.hidden = rest.hidden = more.hidden = Boolean(ex.collapsed);
+      adviceLine.hidden = Boolean(ex.collapsed) || !adviceLine.textContent;
       toggle.textContent = ex.collapsed ? "Reopen" : "Collapse";
       toggle.setAttribute("aria-expanded", String(!ex.collapsed));
       toggle.setAttribute("aria-label", (ex.collapsed ? "Reopen " : "Collapse ") + ex.title);
@@ -2283,7 +2285,11 @@
       const adviceBox=el('section'); left.append(adviceBox);
       adviceBox.setAttribute('data-session-advice',ex.id);
       adviceBox.setAttribute('aria-label','Session advice for '+ex.title);
-      SessionAdvice.mount(draft,ex,adviceBox,saveDraft,Boolean(draft.soreness?.[sorenessPatterns?.[ex.title]]?.pain));
+      // One line on the card; tapping it opens Info at the full advice.
+      adviceLine.setAttribute('aria-label','Session advice for '+ex.title+'. Open details');
+      adviceLine.addEventListener('click',()=>{openPanel(card,'info');requestAnimationFrame(()=>adviceBox.scrollIntoView?.({block:'start'}));});
+      card.insertBefore(adviceLine,chips);
+      SessionAdvice.mount(draft,ex,adviceBox,saveDraft,Boolean(draft.soreness?.[sorenessPatterns?.[ex.title]]?.pain),adviceLine);
     }
     // e1RM, TM, LSe1RM and stress: open whenever the Info sheet is.
     const numbers = el("details", "numbers"), numbersLine = el("summary", "numbers-summary");
@@ -2401,6 +2407,7 @@
       // Reps and the RPE you performed share one box: "3 @7".
       const repCell = el("div", "repcell");
       repCell.append(reps, actualRpe);
+      bindRepCellTap(repCell, reps);
 
       // The Targets sheet shows the plan's range and edits fixed reps and target RPE.
       const tRow = el("div", "target-row");
@@ -3236,6 +3243,17 @@
     input.addEventListener("keydown", (e) => {
       if (padInput === input && e.key === "Escape") { e.preventDefault(); input.blur(); closeNumberPad(); }
     });
+  }
+  // On touch, the whole reps + RPE box is one target: a tap on the gauge or "@7" opens the number pad on the
+  // reps input (its RPE row sets the RPE), not the separate RPE sheet. A mouse keeps the typed RPE box and picker.
+  function bindRepCellTap(cell, reps) {
+    cell.addEventListener("click", (e) => {
+      if (e.target === reps || e.pointerType === "mouse" || !window.matchMedia("(pointer: coarse)").matches) return;
+      e.preventDefault(); e.stopPropagation();
+      reps.inputMode = "none";
+      reps.focus({ preventScroll: true });
+      if (padInput !== reps) openNumberPad(reps);
+    }, true);
   }
   const numberpad = $("numberpad");
   let padInput = null;

@@ -1135,7 +1135,10 @@ use the same code paths as before.
   head chips, collapse toggle and grip stay in the DOM but are hidden (the grip shows at 1900px).
 - **Sheets** live inside the card (`.exleft` is Info; `.ex-targets`, `.ex-note-panel`, `.ex-plates`), so
   live numbers, stress and the loader keep updating; `openPanel` sets `data-panel` and redraws reopen it.
-  Info holds the e1RM/TM/LSe1RM tiles, stress and session advice. Targets edits each set's planned reps
+  Info holds the e1RM/TM/LSe1RM tiles, stress and session advice. Each card also shows a one-line
+  "Advice: add a set / drop a set / hold the sets" button (plus the recorded decision) above the chips, painted by
+  `SessionAdvice.mount`; it is hidden while loading, on error, while saving and when collapsed, and tapping it opens
+  Info at the advice (issue #257). Targets edits each set's planned reps
   (`s.tReps`, also the unticked reps) and RPE target (the existing RPErx control), and the exercise's rest
   in 15-second steps (`exercise_refs.rest_sec`, as before). Note edits `ex.notes`, which is already sent
   to Hevy.
