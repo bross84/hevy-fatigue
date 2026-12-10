@@ -2401,6 +2401,7 @@
       // Reps and the RPE you performed share one box: "3 @7".
       const repCell = el("div", "repcell");
       repCell.append(reps, actualRpe);
+      bindRepCellTap(repCell, reps);
 
       // The Targets sheet shows the plan's range and edits fixed reps and target RPE.
       const tRow = el("div", "target-row");
@@ -3236,6 +3237,17 @@
     input.addEventListener("keydown", (e) => {
       if (padInput === input && e.key === "Escape") { e.preventDefault(); input.blur(); closeNumberPad(); }
     });
+  }
+  // On touch, the whole reps + RPE box is one target: a tap on the gauge or "@7" opens the number pad on the
+  // reps input (its RPE row sets the RPE), not the separate RPE sheet. A mouse keeps the typed RPE box and picker.
+  function bindRepCellTap(cell, reps) {
+    cell.addEventListener("click", (e) => {
+      if (e.target === reps || e.pointerType === "mouse" || !window.matchMedia("(pointer: coarse)").matches) return;
+      e.preventDefault(); e.stopPropagation();
+      reps.inputMode = "none";
+      reps.focus({ preventScroll: true });
+      if (padInput !== reps) openNumberPad(reps);
+    }, true);
   }
   const numberpad = $("numberpad");
   let padInput = null;
