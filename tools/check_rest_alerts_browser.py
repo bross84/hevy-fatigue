@@ -54,6 +54,16 @@ with sync_playwright() as playwright:
         page.reload()
     assert restored.value.status == 204
     pill.click()
+    # The running-rest sheet offers the alerts row; turning alerts back on mid-rest schedules this rest.
+    on_row = page.get_by_role("button", name="Rest alerts on ✓", exact=False)
+    expect(on_row).to_be_visible()
+    on_row.click()
+    off_row = page.get_by_role("button", name="Turn on rest alerts", exact=False)
+    expect(off_row).to_be_visible()
+    with response("PUT") as rescheduled:
+        off_row.click()
+    assert rescheduled.value.status == 204
+    expect(on_row).to_be_visible()
     with response("DELETE") as cancelled:
         page.get_by_role("button", name="Skip", exact=True).click()
     assert cancelled.value.status == 204

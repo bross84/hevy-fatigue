@@ -3955,7 +3955,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   _updateWoPendingBadge();
   if (tabIds.has(location.hash.slice(1))) activateTab(location.hash.slice(1));
   autoSync({ first: true });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    // A tab left open overnight still shows yesterday's check-in state; reload for the new day.
+    if (todayStr() !== _pageLoadedDate) { location.reload(); return; }
+    autoSync();
+  });
   setInterval(() => { if (!_autoSyncBusy && !document.getElementById('sync-note')?.classList.contains('fail')) _showSyncNote(); }, 60000);
 });
 
@@ -3970,6 +3975,8 @@ document.addEventListener('click', e => {
     e.stopPropagation();
   }
 });
+
+const _pageLoadedDate = todayStr();
 
 function todayStr() {
   const d = new Date();

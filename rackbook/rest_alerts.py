@@ -16,6 +16,7 @@ from .config import database_path
 from .database import get_db
 
 MAX_LATENESS = 60
+log = logging.getLogger(__name__)
 
 
 def key_path():
@@ -53,6 +54,8 @@ def initialize():
                 os.fsync(tmp.fileno())
             # Initialization holds the logging DB write lock until the complete key is visible.
             os.replace(tmp.name, path)
+            log.warning("Rest alert VAPID key was generated. Subscriptions made with an earlier key stop "
+                        "working; turn rest alerts on again on each device.")
         finally:
             Path(tmp.name).unlink(missing_ok=True)
 
@@ -150,10 +153,14 @@ def deliver_due(sender):
         subscription = {"endpoint": row["endpoint"], "keys": {"p256dh": row["p256dh"], "auth": row["auth"]}}
         try:
             code = sender(subscription, {"title": row["title"], "body": row["body"]})
-        except Exception:
+        except Exception as exc:
+            log.warning("Rest alert delivery failed: %s", type(exc).__name__)
             continue
+        if not 200 <= code < 300:
+            log.warning("Rest alert delivery failed: push service answered %s", code)
         with get_db() as db:
             if code in (404, 410):
+                log.warning("Rest alert subscription removed: push service answered %s", code)
                 db.execute("DELETE FROM push_subscriptions WHERE id=?", (row["subscription_id"],))
             elif 200 <= code < 300:
                 db.execute("UPDATE rest_alerts SET status='sent' WHERE id=?", (row["id"],))
@@ -165,6 +172,9 @@ def start(app):
     sender = getattr(app.state, "rest_alert_sender", None)
     if sender is None:
         record_only = any(os.getenv(flag) == "1" for flag in ("RACKBOOK_READ_ONLY_PREVIEW", "REST_ALERTS_RECORD_ONLY"))
+        if record_only:
+            log.warning("Rest alerts use the recording sender (RACKBOOK_READ_ONLY_PREVIEW or "
+                        "REST_ALERTS_RECORD_ONLY is set): nothing will reach any phone.")
         sender = RecordingSender() if record_only else web_push
     stop = asyncio.Event()
 
@@ -173,7 +183,7 @@ def start(app):
             try:
                 await asyncio.to_thread(deliver_due, sender)
             except Exception:
-                logging.getLogger(__name__).warning("Rest alert delivery check failed")
+                log.warning("Rest alert delivery check failed")
             try:
                 await asyncio.wait_for(stop.wait(), timeout=1)
             except asyncio.TimeoutError:

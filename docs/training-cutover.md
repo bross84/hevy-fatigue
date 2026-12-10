@@ -1138,6 +1138,29 @@ sender. Set `REST_ALERTS_RECORD_ONLY=1` for isolated startup checks.
 After a change of HTTPS origin, enable alerts again on each device that should
 receive them. Brian's on-phone acceptance checklist is in issue #237.
 
+Follow-up (#254): the rest alerts row is also in the sheet that opens from the
+header pill while a rest is running, so alerts can be turned on mid-workout;
+turning them on then schedules the current rest at once. If the server no longer
+holds a phone's subscription, the rest-alert PUT answers 404, the phone clears
+its "on" flag and shows "Rest alerts stopped on this phone. Turn them on again."
+The server now logs warnings (status code or exception class only, never the
+endpoint, keys or key contents) for any non-2xx delivery, for a subscription
+removed after a 404 or 410, and at startup when the recording sender is selected
+by `RACKBOOK_READ_ONLY_PREVIEW` or `REST_ALERTS_RECORD_ONLY`. A new
+`rest-alert-vapid.pem` (first start, or a restore without the key) is logged too;
+subscriptions made under an earlier key stop working, so each phone must turn
+alerts on again. Check the container is not running either recording flag.
+
+Skip rest placement (#255): while a rest runs, the bottom bar shows a plain, muted
+"Skip rest" button first, then −15 and +15; the accent `#restMain` button is hidden
+then and keeps its place only for Start (idle) and Dismiss (rest over). The header
+pill's running-rest sheet styles Skip like −15 / +15. Skipping from either place
+shows "Rest skipped" with an Undo button for five seconds. Undo restores the
+remaining time, rest total and exercise, restarts the timer, saves, and schedules
+the lock-screen alert again. Starting a new rest or ticking a set clears the
+pending undo. Rest-over Dismiss, Keep, saved rest times and the silent timer are
+unchanged, and no stored keys changed.
+
 ## Week in review card release checks (2026-12-07, pending)
 
 No schema change, no new dependency, no new container and no change to the

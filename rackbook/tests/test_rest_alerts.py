@@ -1,9 +1,11 @@
+import asyncio
 import concurrent.futures
 import os
 from pathlib import Path
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest.mock import patch
 
@@ -72,6 +74,75 @@ class RestAlertsTest(unittest.TestCase):
         self.deliver(106)
         self.assertEqual(["failed"], self.statuses())
         self.assertFalse(self.sender.calls)
+
+    def test_unavailable_endpoint_logs_status_and_removal_without_secrets(self):
+        self.schedule()
+        with self.assertLogs(alerts.log, "WARNING") as logged:
+            self.deliver(105, lambda *_: 410)
+        text = "\n".join(logged.output)
+        self.assertIn("410", text)
+        self.assertIn("removed", text)
+        for secret in (DEVICE, "fixture-key", "fixture-auth"):
+            self.assertNotIn(secret, text)
+        self.assertFalse(alerts.schedule(DEVICE, 10, "Bench", ""))
+
+    def test_other_failures_log_status_and_stay_failed(self):
+        self.schedule()
+        with self.assertLogs(alerts.log, "WARNING") as logged:
+            self.deliver(105, lambda *_: 403)
+        text = "\n".join(logged.output)
+        self.assertIn("403", text)
+        self.assertNotIn(DEVICE, text)
+        self.assertEqual(["failed"], self.statuses())
+        self.assertTrue(alerts.schedule(DEVICE, 10, "Bench", ""))
+
+    def test_sender_exception_logs_class_name_only(self):
+        self.schedule()
+
+        def broken(subscription, payload):
+            raise ConnectionError(subscription["endpoint"])
+
+        with self.assertLogs(alerts.log, "WARNING") as logged:
+            self.deliver(105, broken)
+        text = "\n".join(logged.output)
+        self.assertIn("ConnectionError", text)
+        self.assertNotIn(DEVICE, text)
+        self.assertEqual(["failed"], self.statuses())
+
+    def test_recording_sender_startup_warns(self):
+        for flag in ("RACKBOOK_READ_ONLY_PREVIEW", "REST_ALERTS_RECORD_ONLY"):
+            with self.subTest(flag=flag), patch.dict(os.environ, {flag: "1"}):
+                app = types.SimpleNamespace(state=types.SimpleNamespace())
+
+                async def run():
+                    with self.assertLogs(alerts.log, "WARNING") as logged:
+                        alerts.start(app)
+                    await alerts.stop(app)
+                    return logged.output
+
+                output = asyncio.run(run())
+                self.assertIn("recording sender", "\n".join(output))
+
+    def test_real_sender_startup_is_quiet(self):
+        with patch.dict(os.environ, {"RACKBOOK_READ_ONLY_PREVIEW": "0", "REST_ALERTS_RECORD_ONLY": "0"}):
+            app = types.SimpleNamespace(state=types.SimpleNamespace())
+
+            async def run():
+                with self.assertNoLogs(alerts.log, "WARNING"):
+                    alerts.start(app)
+                await alerts.stop(app)
+
+            asyncio.run(run())
+
+    def test_new_key_generation_warns_once(self):
+        alerts.key_path().unlink()
+        with self.assertLogs(alerts.log, "WARNING") as logged:
+            alerts.initialize()
+        text = "\n".join(logged.output)
+        self.assertIn("turn rest alerts on again", text)
+        self.assertNotIn("PRIVATE KEY", text)
+        with self.assertNoLogs(alerts.log, "WARNING"):
+            alerts.initialize()
 
     def test_claim_committed_before_worker_io(self):
         entered = threading.Event()

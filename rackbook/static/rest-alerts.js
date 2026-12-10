@@ -10,7 +10,7 @@
       body: payload ? JSON.stringify(payload) : undefined,
       signal: AbortSignal.timeout(8000)
     });
-    if (!response.ok) throw new Error("Rest alert request failed");
+    if (!response.ok) throw Object.assign(new Error("Rest alert request failed"), {status: response.status});
     return response;
   }
   function sync(end, exercise) {
@@ -27,7 +27,12 @@
       if (seconds > 0) return request("rest-alert", "PUT", {
         endpoint: device, remaining_seconds: seconds, exercise_title, next_set_label
       });
-    }).catch(() => {});
+    }).catch(error => {
+      // 404 means the server no longer has this phone's subscription, so "on" would be a lie.
+      if (error?.status !== 404 || end === null || endpoint() !== device) return;
+      try { localStorage.removeItem(storageKey); } catch { /* storage unavailable */ }
+      try { api.onLost?.(); } catch { /* the message is best effort */ }
+    });
   }
   function describe() {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -80,5 +85,6 @@
     } catch { /* The row remains available for another tap. */ }
     render(button, describe());
   }
-  globalThis.RestAlerts = {sync, describe, render, toggle};
+  const api = {sync, describe, render, toggle, onLost: null};
+  globalThis.RestAlerts = api;
 })();
