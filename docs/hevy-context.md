@@ -2073,6 +2073,17 @@ connection and device permission. Sound, Silent mode, Focus and Watch routing
 follow device settings. The page itself stays silent. The lock screen shows a
 notification when rest ends, without a running countdown.
 
+Rest alerts follow-up (#254): the alerts row is in both the idle Rest timer sheet
+and the running-rest sheet (−15 / +15 / Skip / Keep), and turning alerts on during
+a rest schedules that rest immediately. When the server has lost the device's
+subscription the rest-alert PUT returns 404; `RestAlerts.sync` then removes
+`training.restAlertEndpoint` and the page shows "Rest alerts stopped on this
+phone. Turn them on again." Other sync errors stay quiet. The server logs warnings
+for non-2xx deliveries and removed subscriptions (status code or exception class
+only), for a startup with the recording sender, and when a new VAPID key file is
+generated. A regenerated `rest-alert-vapid.pem` means every phone must turn
+alerts on again. The page stays silent.
+
 ## Week in review card and next-week guidance (2026-12-07, local)
 
 Dashboard gets a **Week in review card** (`#weekly-review-card`, `static/weekly-review.js`), replacing the

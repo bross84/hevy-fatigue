@@ -1124,3 +1124,16 @@ See ADR 0003 (Phase 3). Interface changes:
   registered with `rackbook.host_reader` by `training_integration.enable()`; it reads `WorkoutSession`/`WorkoutLog`
   read-only, excludes `source='app'` sessions, and converts pounds to kg.
 - The worker refreshes the picker catalog every six hours (`exercise_catalog_synced_at` in `app_settings`), only when On.
+
+## Rest alerts follow-up (#254, local)
+
+The rest alerts row is offered in the running-rest sheet as well as the idle one,
+and enabling alerts mid-rest schedules the current rest. A 404 from the rest-alert
+PUT clears the device's `training.restAlertEndpoint` flag and shows a sticky
+"Rest alerts stopped on this phone. Turn them on again." message; other sync
+errors stay quiet and requests stay serialized. The server logs warnings (status
+code or exception class only; never endpoints, keys or key contents) for non-2xx
+deliveries, removed subscriptions, a recording-sender startup and a newly
+generated `rest-alert-vapid.pem`, after which every phone must enable alerts
+again. The timer stays silent, requests use `trainingUrl`, and the worker scope
+stays `/training/` and network-only. Routes, storage and schema are unchanged.
