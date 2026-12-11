@@ -2833,12 +2833,17 @@ body.ai-open main {
 .host-workspace .readiness-label,.host-workspace .readiness-rec { font-size:14px; }
 .dashboard-readiness-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
 .host-workspace .dashboard-readiness-header .dashboard-card-title { margin:0; }
-.dashboard-today-workout { margin-top:auto; padding-top:12px; border-top:1px solid var(--border); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
-.dashboard-today-workout[hidden] { display:none; }
+.dashboard-today-workout { margin-top:auto; padding-top:12px; border-top:1px solid var(--border); }
+.dashboard-today-workout[hidden],.dashboard-today-workout [hidden] { display:none; }
+.dashboard-today-workout .today-workout-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
 .dashboard-today-workout .today-workout-label { font-size:12px; color:var(--muted); }
 .dashboard-today-workout .today-workout-name { font-size:14px; font-weight:600; color:var(--text); }
-.dashboard-today-workout .today-workout-moves { font-size:12px; color:var(--muted); }
-.dashboard-today-workout .btn { min-height:44px; display:inline-flex; align-items:center; text-decoration:none; }
+.dashboard-today-workout .btn { min-height:44px; display:inline-flex; align-items:center; }
+.dashboard-today-workout .today-workout-list { list-style:none; margin:12px 0 0; padding:0; }
+.dashboard-today-workout .today-workout-list li { padding:8px 0; border-top:1px solid var(--border); }
+.dashboard-today-workout .today-workout-move { font-size:14px; font-weight:600; color:var(--text); }
+.dashboard-today-workout .today-workout-moves { font-size:13px; color:var(--muted); }
+.dashboard-today-workout .today-workout-note { font-size:12px; font-style:italic; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; }
 .dashboard-log-link { display:inline-flex; align-items:center; min-height:44px; text-decoration:none; }
 .host-workspace .today-grid-note,.host-workspace .today-chart-note { font-size:13px; line-height:1.5; }
 .host-workspace .recent-session-item { padding:12px 0; }
@@ -7479,29 +7484,52 @@ window.addEventListener('focus', () => {
     JointCall.loadNotice(document.getElementById('joint-call-notice'));
   }
 });
+function plannedSetsText(sets) {
+  const groups = [];
+  for (const x of sets || []) {
+    const cur = groups[groups.length - 1], prev = cur && cur[cur.length - 1];
+    if (prev && prev.reps === x.reps && (prev.reps_max ?? null) === (x.reps_max ?? null) && !!prev.ts === !!x.ts) cur.push(x); else groups.push([x]);
+  }
+  return groups.map(g => {
+    const rpes = g.map(x => x.rpe);
+    const rpe = rpes.every(r => r == null) ? '' : '@' + (rpes.every(r => r === rpes[0]) ? rpes[0] : rpes.map(r => r == null ? '?' : r).join(','));
+    const reps = g[0].reps_max == null ? String(g[0].reps ?? '') : g[0].reps + '–' + g[0].reps_max;
+    return g.length + 'x' + reps + rpe + (g[0].ts ? ' TS' : '');
+  }).join(', ');
+}
 async function loadTodayWorkoutPreview() {
   const box = document.getElementById('dashboard-today-workout');
   if (!box) return;
+  const hide = () => { box.hidden = true; box.replaceChildren(); };
   try {
     const res = await fetch(trainingUrl('/api/mesocycles'));
     if (!res.ok) throw new Error('unavailable');
-    const plans = await res.json();
-    const plan = plans.find(p => p.active && !p.archived);
+    const plan = (await res.json()).find(p => p.active && !p.archived);
     const done = new Set(((plan && plan.completed) || []).map(c => c.session_id));
-    const next = plan && plan.weeks.flatMap(w => w.sessions).find(s => !done.has(s.id));
-    if (!next) { box.hidden = true; box.replaceChildren(); return; }
-    const text = document.createElement('div');
-    const label = document.createElement('div'); label.className = 'today-workout-label'; label.textContent = 'Up next · ' + plan.name;
-    const name = document.createElement('div'); name.className = 'today-workout-name'; name.textContent = next.name;
-    const moves = document.createElement('div'); moves.className = 'today-workout-moves';
-    const titles = next.exercises.map(e => e.title);
-    moves.textContent = titles.slice(0, 3).join(' · ') + (titles.length > 3 ? ' +' + (titles.length - 3) + ' more' : '');
-    text.append(label, name); if (titles.length) text.append(moves);
-    const link = document.createElement('a'); link.className = 'btn btn-secondary';
-    link.href = trainingUrl('/log') + '?microcycle=' + encodeURIComponent(plan.id) + '&session=' + encodeURIComponent(next.id);
-    link.textContent = 'Preview workout';
-    box.replaceChildren(text, link); box.hidden = false;
-  } catch { box.hidden = true; box.replaceChildren(); }
+    const next = plan && plan.weeks.flatMap(w => w.sessions).find(x => !done.has(x.id));
+    if (!next) return hide();
+    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const head = mk('div', 'today-workout-head');
+    const text = mk('div');
+    text.append(mk('div', 'today-workout-label', 'Up next · ' + plan.name), mk('div', 'today-workout-name', next.name));
+    const toggle = mk('button', 'btn btn-secondary', 'Preview day'); toggle.type = 'button';
+    const list = mk('ul', 'today-workout-list'); list.id = 'dashboard-today-workout-list'; list.hidden = true;
+    toggle.setAttribute('aria-controls', list.id); toggle.setAttribute('aria-expanded', 'false');
+    for (const move of next.exercises) {
+      const li = mk('li');
+      li.append(mk('div', 'today-workout-move', move.title), mk('div', 'today-workout-moves', plannedSetsText(move.sets)));
+      if (move.notes) li.append(mk('div', 'today-workout-note', move.notes));
+      list.append(li);
+    }
+    if (!next.exercises.length) list.append(mk('li', 'today-workout-moves', 'No movements planned for this day.'));
+    toggle.addEventListener('click', () => {
+      list.hidden = !list.hidden;
+      toggle.textContent = list.hidden ? 'Preview day' : 'Hide preview';
+      toggle.setAttribute('aria-expanded', String(!list.hidden));
+    });
+    head.append(text, toggle);
+    box.replaceChildren(head, list); box.hidden = false;
+  } catch { hide(); }
 }
 async function loadTrainingLoadCard() {
   loadTodayWorkoutPreview();
