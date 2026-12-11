@@ -40,8 +40,9 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             def save():
                 # A TS set needs a performed RPE: a blank one saves as unrated and blocks the save (#127, #169).
                 for row in page.locator('.set').filter(has=page.locator('.kind.ts')).all():
-                    row.locator('.rpebtn').click();page.locator('.sheet').get_by_role('button',name='8',exact=True).click()
-                    page.wait_for_timeout(500)  # taps where a sheet just closed are ignored for 450 ms (ghost-tap guard)
+                    # At phone width the RPE part of the reps box opens the number pad and its RPE row (#258).
+                    row.locator('.rpebtn').click();page.locator('#padRpe [data-rpe="8"]').click()
+                    page.locator('[data-pad-key="done"]').click()
                 for button in page.locator('.set .tick').all():button.click()
                 page.locator('#finish').click()
                 with page.expect_response(lambda r:r.url.endswith('/training/hevy/workouts') and r.request.method=='POST') as response:

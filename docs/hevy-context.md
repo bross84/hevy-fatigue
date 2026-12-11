@@ -2184,3 +2184,14 @@ reply (the tab reloads the conversation); it is hidden with no review or no size
 evidence and sends are unchanged. Not yet on the Dashboard weekly call card. Tests:
 `tests/test_coaching.py` (measurement equals a send, thresholds, routes) and
 `tests/test_context_meter_ui.cjs`.
+
+## One-tap reps/RPE box (#258)
+
+One-tap reps/RPE box (#258): on touch layouts (anything but a wide screen with a fine
+pointer) a tap anywhere in a set's reps box, including the gauge or "@7", focuses the
+reps field and opens the number pad with its RPE row, exactly like tapping the number.
+The separate RPE sheet is not opened from there, the pad does not close and reopen,
+and the outside-tap guards treat the RPE part as part of the field. The RPE part is
+named "Reps and RPE performed. RPE 7" for screen readers, and the pad's RPE row (tap
+again to clear) is where the value is set. The look is unchanged. Desktop keeps the
+typeable RPE and its picker; the Targets sheet's RPErx picker is unchanged.
