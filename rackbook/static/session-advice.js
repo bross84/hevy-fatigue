@@ -5,8 +5,18 @@ const SessionAdvice = (() => {
   const day=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
   async function post(path,body){const r=await fetch(trainingUrl(path),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Suggestion unavailable.');return data;}
-  function mount(draft,ex,box,save,pain=false){
-    if(draft.frozenSave){box.replaceChildren(node('p','Recommendation decisions are frozen while saving.'));return;}
+  const LINE={optional_set:'add a set',reduce_set:'drop a set',hold:'hold the sets'};
+  const DECISION={accept:'accepted',modify:'modified',dismiss:'dismissed',not_now:'not now'};
+  // The short line shown on the movement card itself. Empty while loading, on error, or while saving.
+  function lineText(row,frozen){
+    if(frozen||!row)return '';
+    const decision=row.decision?.action;
+    return 'Advice: '+(LINE[row.action]||'see suggestion')+(decision?' · '+(DECISION[decision]||decision.replaceAll('_',' ')):'');}
+  // line is an optional card-level button; tapping it is handled by the caller (it opens the Info panel).
+  function mount(draft,ex,box,save,pain=false,line=null){
+    const paintLine=(row)=>{if(!line)return;const t=lineText(row,draft.frozenSave);
+      line.textContent=t;line.hidden=!t||Boolean(ex.collapsed);};
+    if(draft.frozenSave){paintLine(null);box.replaceChildren(node('p','Recommendation decisions are frozen while saving.'));return;}
     if(currentSession!==draft.client_workout_id){cache.clear();currentSession=draft.client_workout_id;}
     const key=draft.client_workout_id+':'+ex.id;
     let state=cache.get(key);
@@ -22,7 +32,7 @@ const SessionAdvice = (() => {
       automatic_weights:ex.ref.autoWeights!==false,started:working.some(s=>s.done),pain});state.error=null;link();}
       catch(e){state.error=e.message;}finally{state.pending=false;state.render();}};
     function draw(){
-      box.replaceChildren();
+      box.replaceChildren();paintLine(state.row);
       if(draft.frozenSave){box.append(node('p','Recommendation decisions are frozen while saving.'));return;}
       if(!state.row){box.append(node('p',state.pending?'Preparing provisional session advice…':state.error || 'Session advice available before lifting.'));
         if(!state.pending){const retry=node('button','Get session advice');retry.type='button';retry.addEventListener('click',load);box.append(retry);}return;}

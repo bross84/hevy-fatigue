@@ -22,11 +22,15 @@ const ex={id:'movement',template_id:'pullup',title:'Pull Up',ref:{autoWeights:fa
   {type:'normal',reps:'5',rpe:'7',kg:'12.5',done:false},
   {type:'normal',reps:'3',rpe:'8',kg:'12.5',done:false}]};
 const draft={client_workout_id:'22222222-2222-4222-8222-222222222222',title:'Workout',startedAt:new Date().toISOString(),exercises:[ex]};
-const baseline=JSON.stringify(ex.sets),box=node('section');let saves=0;
+const baseline=JSON.stringify(ex.sets),box=node('section'),line=node('button');line.hidden=true;let saves=0;
 (async()=>{
-  c.advice.mount(draft,ex,box,()=>saves++);await flush();await flush();
+  c.advice.mount(draft,ex,box,()=>saves++,false,line);
+  assert.equal(line.hidden,true,'No card line while advice is loading');
+  await flush();await flush();
   assert.equal(calls[0].body.automatic_weights,false);assert.equal(draft.advisory_links[0].decision_id,null);
+  assert.equal(line.textContent,'Advice: drop a set');assert.equal(line.hidden,false);
   button(box,'Accept').events.click();await flush();
+  assert.equal(line.textContent,'Advice: drop a set · accepted');
   assert.equal(row.decision.action,'accept');assert.equal(JSON.stringify(ex.sets),baseline);
   button(box,'Modify').events.click();input(box,'Intended working sets for Pull Up').value='2';
   input(box,'Intended reps (optional) for Pull Up').value='4';
@@ -38,6 +42,12 @@ const baseline=JSON.stringify(ex.sets),box=node('section');let saves=0;
   assert.equal(JSON.stringify(ex.sets),baseline,'Modify records intent without editing any workout prescription');
   button(box,'Dismiss').events.click();await flush();
   assert.equal(row.decision.action,'dismiss');assert.equal(box.children[0].open,false);
+  assert.equal(line.textContent,'Advice: drop a set · dismissed');
+  row.action='optional_set';row.decision=null;ex.collapsed=true;button(box,'Refresh recorded decision').events.click();await flush();
+  assert.equal(line.textContent,'Advice: add a set');assert.equal(line.hidden,true,'Collapsed cards hide the line');
+  row.action='hold';ex.collapsed=false;button(box,'Refresh recorded decision').events.click();await flush();
+  assert.equal(line.textContent,'Advice: hold the sets');assert.equal(line.hidden,false);
+  row.action='reduce_set';row.decision={id:id(),action:'dismiss',reason:'',dose:row.proposed};button(box,'Refresh recorded decision').events.click();await flush();
   box.children[0].open=true;button(box,'Not now').events.click();await flush();
   assert.equal(row.decision.action,'not_now');assert.equal(box.children[0].open,false);
   assert.equal(draft.advisory_links[0].decision_id,row.decision.id);
@@ -47,5 +57,7 @@ const baseline=JSON.stringify(ex.sets),box=node('section');let saves=0;
   assert.match(text(box),/offline/);assert.equal(JSON.stringify(ex.sets),baseline);
   draft.frozenSave={};const frozen=node('section');c.advice.mount(draft,ex,frozen,()=>{});
   assert.match(text(frozen),/frozen/);assert.equal(calls.length,before+1);
+  const frozenLine=node('button');frozenLine.hidden=false;c.advice.mount(draft,ex,node('section'),()=>{},false,frozenLine);
+  assert.equal(frozenLine.hidden,true,'No card line while saving');
   console.log('Accept/Modify/Dismiss/Not now preserve programming, capture intent, persist links and never repost on errors.');
 })().catch(e=>{console.error(e);process.exitCode=1});

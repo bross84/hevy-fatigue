@@ -12,7 +12,7 @@
 <script src="/training/static/plan-proposal.js?v=6"></script>
 <script src="/training/static/plan-change.js?v=1"></script>
 <script src="/training/static/weekly-summary.js?v=1"></script>
-<script src="/static/daily-coach.js?v=5"></script>
+<script src="/static/daily-coach.js?v=6"></script>
 <script src="/static/joint-call.js?v=1"></script>
 <script src="/static/weekly-review.js?v=7"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
@@ -2833,6 +2833,17 @@ body.ai-open main {
 .host-workspace .readiness-label,.host-workspace .readiness-rec { font-size:14px; }
 .dashboard-readiness-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
 .host-workspace .dashboard-readiness-header .dashboard-card-title { margin:0; }
+.dashboard-today-workout { margin-top:auto; padding-top:12px; border-top:1px solid var(--border); }
+.dashboard-today-workout[hidden],.dashboard-today-workout [hidden] { display:none; }
+.dashboard-today-workout .today-workout-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
+.dashboard-today-workout .today-workout-label { font-size:12px; color:var(--muted); }
+.dashboard-today-workout .today-workout-name { font-size:14px; font-weight:600; color:var(--text); }
+.dashboard-today-workout .btn { min-height:44px; display:inline-flex; align-items:center; }
+.dashboard-today-workout .today-workout-list { list-style:none; margin:12px 0 0; padding:0; }
+.dashboard-today-workout .today-workout-list li { padding:8px 0; border-top:1px solid var(--border); }
+.dashboard-today-workout .today-workout-move { font-size:14px; font-weight:600; color:var(--text); }
+.dashboard-today-workout .today-workout-moves { font-size:13px; color:var(--muted); }
+.dashboard-today-workout .today-workout-note { font-size:12px; font-style:italic; color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; }
 .dashboard-log-link { display:inline-flex; align-items:center; min-height:44px; text-decoration:none; }
 .host-workspace .today-grid-note,.host-workspace .today-chart-note { font-size:13px; line-height:1.5; }
 .host-workspace .recent-session-item { padding:12px 0; }
@@ -2882,6 +2893,9 @@ body.ai-open main {
 #daily-coach-review p { margin:4px 0 0; max-width:72ch; }
 #daily-coach-review a { display:inline-block; margin-top:6px; color:var(--accent); text-underline-offset:3px; }
 #daily-coach-review button { margin-top:8px; }
+#dashboard-readiness-card #daily-coach-review:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 16px; }
+#dashboard-readiness-card #daily-coach-review > div { flex:1 1 320px; min-width:0; }
+#daily-coach-review a.daily-coach-discuss { margin-top:0; min-height:44px; display:inline-flex; align-items:center; color:var(--text); text-decoration:none; flex:none; }
 @media(min-width:700px) {
   .host-workspace main { padding:88px 24px 24px; }
   .host-workspace .dashboard-wrap { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
@@ -2914,7 +2928,7 @@ body.ai-open main {
   .dashboard-log-link { display:none; }
 }
 @media(min-width:1400px) {
-  .host-workspace #dashboard-readiness-card,.host-workspace #dashboard-pattern-card { grid-column:auto; align-self:start; }
+  .host-workspace #dashboard-readiness-card,.host-workspace #dashboard-pattern-card { grid-column:auto; align-self:stretch; }
 }
 @media(min-width:2000px) {
   .host-workspace #dashboard-vf-card,.host-workspace #today-pattern-fatigue-card { grid-column:auto; }
@@ -3069,6 +3083,7 @@ body.ai-open main {
         <div class="readiness-rec">
           <section id="daily-coach-review" aria-label="AI training recommendation" hidden></section>
         </div>
+        <section id="dashboard-today-workout" class="dashboard-today-workout" aria-label="Today's workout" hidden></section>
       </div>
 
       <div class="dashboard-card" id="dashboard-pattern-card">
@@ -3955,7 +3970,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   _updateWoPendingBadge();
   if (tabIds.has(location.hash.slice(1))) activateTab(location.hash.slice(1));
   autoSync({ first: true });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') autoSync(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    // A tab left open overnight still shows yesterday's check-in state; reload for the new day.
+    if (todayStr() !== _pageLoadedDate) { location.reload(); return; }
+    autoSync();
+  });
   setInterval(() => { if (!_autoSyncBusy && !document.getElementById('sync-note')?.classList.contains('fail')) _showSyncNote(); }, 60000);
 });
 
@@ -3970,6 +3990,8 @@ document.addEventListener('click', e => {
     e.stopPropagation();
   }
 });
+
+const _pageLoadedDate = todayStr();
 
 function todayStr() {
   const d = new Date();
@@ -7465,7 +7487,55 @@ window.addEventListener('focus', () => {
     JointCall.loadNotice(document.getElementById('joint-call-notice'));
   }
 });
+function plannedSetsText(sets) {
+  const groups = [];
+  for (const x of sets || []) {
+    const cur = groups[groups.length - 1], prev = cur && cur[cur.length - 1];
+    if (prev && prev.reps === x.reps && (prev.reps_max ?? null) === (x.reps_max ?? null) && !!prev.ts === !!x.ts) cur.push(x); else groups.push([x]);
+  }
+  return groups.map(g => {
+    const rpes = g.map(x => x.rpe);
+    const rpe = rpes.every(r => r == null) ? '' : '@' + (rpes.every(r => r === rpes[0]) ? rpes[0] : rpes.map(r => r == null ? '?' : r).join(','));
+    const reps = g[0].reps_max == null ? String(g[0].reps ?? '') : g[0].reps + '–' + g[0].reps_max;
+    return g.length + 'x' + reps + rpe + (g[0].ts ? ' TS' : '');
+  }).join(', ');
+}
+async function loadTodayWorkoutPreview() {
+  const box = document.getElementById('dashboard-today-workout');
+  if (!box) return;
+  const hide = () => { box.hidden = true; box.replaceChildren(); };
+  try {
+    const res = await fetch(trainingUrl('/api/mesocycles'));
+    if (!res.ok) throw new Error('unavailable');
+    const plan = (await res.json()).find(p => p.active && !p.archived);
+    const done = new Set(((plan && plan.completed) || []).map(c => c.session_id));
+    const next = plan && plan.weeks.flatMap(w => w.sessions).find(x => !done.has(x.id));
+    if (!next) return hide();
+    const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const head = mk('div', 'today-workout-head');
+    const text = mk('div');
+    text.append(mk('div', 'today-workout-label', 'Up next · ' + plan.name), mk('div', 'today-workout-name', next.name));
+    const toggle = mk('button', 'btn btn-secondary', 'Preview day'); toggle.type = 'button';
+    const list = mk('ul', 'today-workout-list'); list.id = 'dashboard-today-workout-list'; list.hidden = true;
+    toggle.setAttribute('aria-controls', list.id); toggle.setAttribute('aria-expanded', 'false');
+    for (const move of next.exercises) {
+      const li = mk('li');
+      li.append(mk('div', 'today-workout-move', move.title), mk('div', 'today-workout-moves', plannedSetsText(move.sets)));
+      if (move.notes) li.append(mk('div', 'today-workout-note', move.notes));
+      list.append(li);
+    }
+    if (!next.exercises.length) list.append(mk('li', 'today-workout-moves', 'No movements planned for this day.'));
+    toggle.addEventListener('click', () => {
+      list.hidden = !list.hidden;
+      toggle.textContent = list.hidden ? 'Preview day' : 'Hide preview';
+      toggle.setAttribute('aria-expanded', String(!list.hidden));
+    });
+    head.append(text, toggle);
+    box.replaceChildren(head, list); box.hidden = false;
+  } catch { hide(); }
+}
 async function loadTrainingLoadCard() {
+  loadTodayWorkoutPreview();
   WeeklyReview.load(document.getElementById('weekly-review-card'));
   JointCall.loadNotice(document.getElementById('joint-call-notice'));
   const dashboardWrap = document.querySelector('.dashboard-wrap');
