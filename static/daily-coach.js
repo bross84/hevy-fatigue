@@ -55,6 +55,7 @@ const DailyCoach = (() => {
     if(state.view){
       const link=document.createElement('a');
       link.href="/?coaching_conversation="+encodeURIComponent(state.view.id)+"#ai";
+      link.className='btn btn-secondary daily-coach-discuss';
       link.textContent='Discuss with AI Coach';
       box.append(link);
     }
