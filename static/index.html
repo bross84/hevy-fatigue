@@ -2833,7 +2833,8 @@ body.ai-open main {
 .host-workspace .readiness-label,.host-workspace .readiness-rec { font-size:14px; }
 .dashboard-readiness-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
 .host-workspace .dashboard-readiness-header .dashboard-card-title { margin:0; }
-.dashboard-today-workout { margin-top:auto; padding-top:12px; border-top:1px solid var(--border); }
+.dashboard-today-workout { margin-top:auto; padding-top:16px; }
+.dashboard-today-workout .today-workout-inner { padding-top:16px; border-top:1px solid var(--border); }
 .dashboard-today-workout[hidden],.dashboard-today-workout [hidden] { display:none; }
 .dashboard-today-workout .today-workout-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
 .dashboard-today-workout .today-workout-label { font-size:12px; color:var(--muted); }
@@ -7531,7 +7532,8 @@ async function loadTodayWorkoutPreview() {
       toggle.setAttribute('aria-expanded', String(!list.hidden));
     });
     head.append(text, toggle);
-    box.replaceChildren(head, list); box.hidden = false;
+    const inner = mk('div', 'today-workout-inner'); inner.append(head, list);
+    box.replaceChildren(inner); box.hidden = false;
   } catch { hide(); }
 }
 async function loadTrainingLoadCard() {
