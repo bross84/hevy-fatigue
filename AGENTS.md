@@ -62,7 +62,8 @@ source-project edits. Keep old database/key rollback material intact.
 
 Do not commit or push: the host context reserves commits for Brian's review.
 Use conventional logical commits if that restriction is explicitly lifted.
-When authorized to commit and push, use `dev`. Ask Brian before creating another branch.
+When authorized to commit and push, Claude uses `dev` and Codex uses `codex-dev`, so
+the two never push to the same branch. Ask Brian before creating another branch.
 
 ## Agent skills
 
