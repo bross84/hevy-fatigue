@@ -503,11 +503,16 @@
     gauge.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 17a9 9 0 0 1 18 0"/><path d="m13.5 14.5 4-4"/><circle cx="12" cy="16" r="2"/></svg>';
     picker.append(label, gauge, arrow);
     let committed = "";
+    // On touch layouts a reps box can hand the RPE button's tap to its reps field (control.tapField) and name the
+    // button as part of that field (control.touchLabel); without those hooks it is a picker button.
+    const paintLabel = () => picker.setAttribute("aria-label", (control.touchLabel && control.touchLabel(committed))
+      || (committed ? name + " " + committed + ". Change " + name : "Choose " + name));
+    control.relabel = paintLabel;
     control.show = (v) => {
       committed = v || ""; input.value = committed;
       input.setCustomValidity(""); input.removeAttribute("aria-invalid");
       label.textContent = committed; picker.classList.toggle("none", !committed);
-      picker.setAttribute("aria-label", committed ? name + " " + committed + ". Change " + name : "Choose " + name);
+      paintLabel();
     };
     input.addEventListener("input", () => {
       const raw = input.value.trim().replace(",", ".");
@@ -517,7 +522,7 @@
       input.removeAttribute("aria-invalid");
       committed = raw === "" ? "" : String(Number(raw));
       label.textContent = committed; picker.classList.toggle("none", !committed);
-      picker.setAttribute("aria-label", committed ? name + " " + committed + ". Change " + name : "Choose " + name);
+      paintLabel();
       onChange(committed);
     });
     input.addEventListener("blur", () => { if (input.checkValidity()) input.value = committed; });
@@ -525,9 +530,9 @@
       if (e.key === "Enter") { e.preventDefault(); if (input.reportValidity()) input.blur(); }
       if (e.key === "Escape") { e.preventDefault(); control.show(committed); input.blur(); }
     });
-    picker.addEventListener("click", () => pickRpe(committed, (v) => {
+    picker.addEventListener("click", () => { if (control.tapField && control.tapField()) return; pickRpe(committed, (v) => {
       control.show(v); onChange(v); picker.focus();
-    }));
+    }); });
     control.append(input, picker); control.show(value);
     control.reportValidity = () => input.reportValidity();
     control.choose = (v) => { control.show(v); onChange(v); };   // the number pad's RPE row sets the value the same way
@@ -2401,6 +2406,19 @@
       // Reps and the RPE you performed share one box: "3 @7".
       const repCell = el("div", "repcell");
       repCell.append(reps, actualRpe);
+      // On a touch layout the whole box is one target: a tap on the RPE part opens the number pad (and its RPE row)
+      // on the reps field, exactly like a tap on the number.
+      actualRpe.tapField = () => {
+        if (!touchRepBox()) return false;
+        reps.inputMode = "none";
+        if (document.activeElement !== reps) reps.focus({ preventScroll: true });
+        if (padInput !== reps) openNumberPad(reps);
+        return true;
+      };
+      actualRpe.touchLabel = (v) => touchRepBox() ? "Reps and RPE performed. " + (v ? "RPE " + v : "RPE not set") : null;
+      actualRpe.relabel?.();
+      repCell.addEventListener("pointerdown", (e) => { if (touchRepBox() && e.target !== reps) e.preventDefault(); });   // keep the reps field focused
+      repCell.addEventListener("click", (e) => { if (e.target === repCell) actualRpe.tapField(); });
 
       // The Targets sheet shows the plan's range and edits fixed reps and target RPE.
       const tRow = el("div", "target-row");
@@ -3216,6 +3234,13 @@
     if (!(decimal ? /^\d*[.,]?\d*$/ : /^\d*$/).test(text)) return null;
     return { value: text, caret: start + 1 };
   }
+  // Touch layouts are anything but the desktop layout (wide screen and a fine pointer), where the RPE can be typed.
+  const DESKTOP_RPE_QUERY = "(min-width: 601px) and (hover: hover) and (pointer: fine)";
+  function touchRepBox() { return typeof matchMedia === "function" && !matchMedia(DESKTOP_RPE_QUERY).matches; }
+  // A tap on a keypad field, or on the RPE part of a touch reps box, counts as a tap on the field.
+  function isPadFieldTap(target) {
+    return Boolean(target.closest && (target.closest("input[data-keypad]") || (touchRepBox() && target.closest(".repcell"))));
+  }
   function prepareKeypadInput(input, decimal, context) {
     input.dataset.keypad = decimal ? "decimal" : "integer";
     input.dataset.padContext = context;
@@ -3296,15 +3321,15 @@
   let padOutsideTap = false, padFieldTap = false;
   document.addEventListener("pointerdown", (e) => {
     // Keep the layout steady until the tapped control has handled its click.
-    padOutsideTap = Boolean(padInput && !numberpad.contains(e.target) && !e.target.closest("input[data-keypad]"));
+    padOutsideTap = Boolean(padInput && !numberpad.contains(e.target) && !isPadFieldTap(e.target));
     // A tap that starts on a weight or reps box opens the pad; if the pad scrolls the box up before the tap's
     // click arrives, that click lands elsewhere and must not close the pad it just opened.
-    padFieldTap = Boolean(e.target.closest && e.target.closest("input[data-keypad]"));
+    padFieldTap = isPadFieldTap(e.target);
   });
   document.addEventListener("click", (e) => {
     padOutsideTap = false;
     if (padFieldTap) { padFieldTap = false; return; }
-    if (padInput && !numberpad.contains(e.target) && !e.target.closest("input[data-keypad]")) closeNumberPad();
+    if (padInput && !numberpad.contains(e.target) && !isPadFieldTap(e.target)) closeNumberPad();
   });
   document.addEventListener("pointercancel", () => { padOutsideTap = false; });
   document.addEventListener("focusout", () => {

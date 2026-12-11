@@ -1149,3 +1149,14 @@ remaining time, rest total and exercise, restarts the timer, saves, and schedule
 the lock-screen alert again. Starting a new rest or ticking a set clears the
 pending undo. Rest-over Dismiss, Keep, saved rest times and the silent timer are
 unchanged, and no stored keys changed.
+
+## One-tap reps/RPE box (#258, local)
+
+One-tap reps/RPE box (#258): on touch layouts (anything but a wide screen with a fine
+pointer) a tap anywhere in a set's reps box, including the gauge or "@7", focuses the
+reps field and opens the number pad with its RPE row, exactly like tapping the number.
+The separate RPE sheet is not opened from there, the pad does not close and reopen,
+and the outside-tap guards treat the RPE part as part of the field. The RPE part is
+named "Reps and RPE performed. RPE 7" for screen readers, and the pad's RPE row (tap
+again to clear) is where the value is set. The look is unchanged. Desktop keeps the
+typeable RPE and its picker; the Targets sheet's RPErx picker is unchanged.

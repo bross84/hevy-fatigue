@@ -153,10 +153,15 @@ with sync_playwright() as p:
     assert undo.evaluate('(button, top) => button === window.tappedSet && button.offsetTop === top', before_tap)
     expect(page.locator('.set[data-working]').nth(1)).to_have_class('set next-working-set')
     # A ticked set's blank actual RPE stays blank (never copied from RPErx) until it is chosen.
-    first_row.get_by_role('button',name='Choose RPEact',exact=True).tap()
-    page.get_by_role('button',name='7',exact=True).tap()
+    # On a phone the RPE part of the reps box opens the number pad with its RPE row, not the RPE sheet.
+    page.wait_for_function('Date.now() >= ghostUntil')   # taps where the Targets sheet just was are ignored for 0.45 s
+    first_row.get_by_role('button',name='Reps and RPE performed. RPE not set',exact=True).tap()
+    expect(page.locator('#numberpad')).to_be_visible()
+    expect(page.locator('.sheet')).to_have_count(0)
+    page.locator('#padRpe [data-rpe="7"]').tap()
+    # Choosing an RPE for a logged set replans the later sets and redraws the card, which closes the pad.
+    if page.locator('#numberpad').is_visible(): page.locator('[data-pad-key="done"]').tap()
     expect(page.locator('#exercises .card[data-selected="true"] .ex-targets .rpebtn[aria-label="RPErx 8. Change RPErx"]')).to_have_count(1)
-    # Taps where the RPE sheet just was are ignored for 0.45 s (a double-tap guard), so wait like a person would.
     page.wait_for_timeout(500)
     page.get_by_role('button',name='Mark set done',exact=True).last.tap()
     draft=page.evaluate("JSON.parse(localStorage.getItem('training.logDraft'))")
@@ -246,7 +251,7 @@ with sync_playwright() as p:
     desktop.close()
     page.reload();expect(page.locator('#title')).to_have_value('Mock Workout')
     expect(page.locator('#exercises .card[data-selected="true"] .ex-targets .rpebtn[aria-label="RPErx 8. Change RPErx"]')).to_have_count(1)
-    expect(page.get_by_role('button',name='RPEact 7. Change RPEact',exact=True)).to_be_visible()
+    expect(page.get_by_role('button',name='Reps and RPE performed. RPE 7',exact=True)).to_be_visible()
     page.locator('#finish').tap()
     # The Finish sheet: one line per exercise, and See more compares with last time.
     expect(page.locator('#saveSummary .finish-row')).to_have_count(1)
