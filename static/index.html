@@ -1334,15 +1334,22 @@ tbody tr:hover td { background: var(--row-hover); }
 .exm-card-chevron { color: var(--muted); font-size: 14px; flex-shrink: 0; }
 .exm-detail-view { width: 100%; padding: 14px 20px 20px; }
 .exm-back-btn {
-  background: none;
-  border: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--accent-sub);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
   color: var(--accent);
-  font-size: 13px;
-  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
-.exm-back-btn:hover { text-decoration: underline; }
+.exm-back-btn:hover { background: var(--accent); color: var(--on-accent, #fff); }
+.exm-back-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .exm-detail-header {
   display: flex;
   justify-content: space-between;
