@@ -6196,8 +6196,8 @@ function _sessionSetList(detail) {
           const load = st.weight_kg == null ? 'BW' : _lb(st.weight_kg * 2.20462);
           const base = `${warmup ? 'W ' : ''}${load} × ${st.reps ?? '-'}`;
           if (warmup) return _sessionSetChip(base, '', true);
-          const did = st.rpe == null || st.rpe <= 0 ? '<span class="unrated">no RPE</span>' : `did ${escHtml(String(st.rpe))}`;
-          const planned = st.target_rpe == null ? '' : `planned ${escHtml(String(st.target_rpe))} · `;
+          const did = st.rpe == null || st.rpe <= 0 ? '<span class="unrated">no RPE</span>' : `Act RPE ${escHtml(String(st.rpe))}`;
+          const planned = st.target_rpe == null ? '' : `Rx RPE ${escHtml(String(st.target_rpe))} · `;
           return _sessionSetChip(base, ` · ${planned}${did}`, false);
         }),
       }))
