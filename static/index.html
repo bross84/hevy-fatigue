@@ -7740,7 +7740,7 @@ function renderTodayReadinessChart(history) {
     : `Personal range collecting · ${range?.observations ?? 0}/${range?.minimum_observations ?? 14} valid observations; at least ${range?.minimum_span_days ?? 28} days of observed span required`;
   card.innerHTML = `
     <div class="today-chart-legend"><span class="today-chart-legend-swatch" id="today-readiness-legend-swatch"></span><span class="today-chart-legend-label">Fatigue Trend</span></div>
-    <div class="today-chart-bands-legend"><span>Solid: smoothed fatigue · Dashed: raw combined score · Shading: your prior 10th–90th percentile</span></div>
+    <div class="today-chart-bands-legend"><span>Solid: smoothed fatigue · Dashed: raw combined score · Shading: your usual range (the middle 80% of your recent days)</span></div>
     <p class="today-chart-note">${escHtml(rangeText)}</p>
     <div class="today-chart-wrap"><canvas id="today-readiness-chart"></canvas></div>
     <div class="today-chart-note">Your usual range is descriptive, not an optimal recovery zone. The 0–20 scale and raw ratings are unchanged. Each day's range excludes that day and future data; missing or ineligible observations are not zero.</div>
