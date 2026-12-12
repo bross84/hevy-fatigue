@@ -5,7 +5,7 @@ import re
 import database
 import session_scoring
 import training_integration
-from database import SessionLocal, WorkoutLog, WorkoutSession, ExerciseMapping, ExerciseCanonical, ExerciseConflict, AppSetting, init_db
+from database import SessionLocal, WorkoutLog, WorkoutSession, ExerciseMapping, ExerciseCanonical, ExerciseConflict, AppSetting, SetWeightOverride, init_db
 from hevy_client import HevyClient
 from rpe_table import calculate_e1rm, seed_rpe_table
 from exercise_classifier import classify_exercise, ensure_exercise_mapped
@@ -556,6 +556,11 @@ def apply_workout(db, workout, canonical_map, *, workout_key, source):
     db.query(WorkoutLog).filter(WorkoutLog.workout_id == workout_id).delete(
         synchronize_session=False
     )
+    # Weights corrected in the app stay corrected until Hevy itself holds a different weight for that set.
+    overrides = {
+        (o.exercise_id, o.set_number): o
+        for o in db.query(SetWeightOverride).filter(SetWeightOverride.workout_id == workout_id).all()
+    }
     for exercise in exercises:
         exercise_id = exercise.get('exercise_template_id')
         title = _resolve_canonical_title(
@@ -579,6 +584,12 @@ def apply_workout(db, workout, canonical_map, *, workout_key, source):
             rir = set_data.get('rir')  # Reps in Reserve — Hevy may expose this field
 
             weight_lbs = round(weight_kg * 2.20462, 2) if weight_kg else None
+            override = overrides.get((exercise_id, set_number))
+            if override is not None:
+                if abs(override.source_weight_kg - weight_kg) < 0.01:
+                    weight_lbs = override.weight_lbs
+                else:
+                    db.delete(override)  # Hevy was corrected too, so Hevy is right again
 
             # Calculate e1RM using full fallback hierarchy:
             # RPE/RIR table → history inference → Wendler

@@ -195,6 +195,22 @@ class ArchivedWorkout(Base):
     logs_json: Mapped[str] = mapped_column(String, nullable=False)
 
 
+# --- Weight corrections typed in the app for an imported set. Kept next to the import so a re-import does not undo them. ---
+class SetWeightOverride(Base):
+    __tablename__ = "set_weight_overrides"
+    __table_args__ = (
+        UniqueConstraint('workout_id', 'exercise_id', 'set_number', name='uq_weight_override_set'),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    workout_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    exercise_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    set_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    weight_lbs: Mapped[float] = mapped_column(Float, nullable=False)       # what the athlete says it really was
+    source_weight_kg: Mapped[float] = mapped_column(Float, nullable=False)  # what Hevy held when the correction was made
+    created_at: Mapped[dt_datetime] = mapped_column(DateTime, nullable=False, default=dt_datetime.utcnow)
+
+
 # --- TABLE 7: Canonical Exercise Titles ---
 class ExerciseCanonical(Base):
     __tablename__ = "exercise_canonical"

@@ -2195,3 +2195,16 @@ and the outside-tap guards treat the RPE part as part of the field. The RPE part
 named "Reps and RPE performed. RPE 7" for screen readers, and the pad's RPE row (tap
 again to clear) is where the value is set. The look is unchanged. Desktop keeps the
 typeable RPE and its picker; the Targets sheet's RPErx picker is unchanged.
+
+## Fixing an imported workout's weights (2026-12-12, local; #271)
+
+- Session Log → Show Details has two buttons on workouts imported from Hevy (not on ones saved in the training logger):
+  **Edit set weights** (pounds, per set) and **Pull from Hevy** (fetch just that workout and re-import it).
+- A weight typed in the app is stored in the host table `set_weight_overrides` with the kg Hevy held at the time.
+  Re-imports and full syncs keep the typed weight while Hevy still sends that same kg; once Hevy sends a different
+  weight for that set, Hevy wins and the override is deleted. Nothing is written to Hevy.
+- Editing recomputes the set's estimated 1RM. Training maxes, check-ins and microcycle data are not touched.
+- Pull from Hevy follows the ordinary import rules (ADR 0003), is refused while Hevy imports are paused or off or a sync is
+  running, and says plainly when Hevy still holds the same numbers.
+- Routes: `PUT /api/workout-sessions/{id}/sets/{log_id}/weight`, `POST /api/workout-sessions/{id}/refresh-from-hevy`.
+  Service logic: `workout_corrections.py`. Tests: `tests/test_workout_corrections.py`.
