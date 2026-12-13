@@ -1717,10 +1717,18 @@ tbody tr:hover td { background: var(--row-hover); }
 .session-exercise-notes { font-size: 12px; color: var(--muted); margin: 2px 0 6px; white-space: pre-line; }
 .session-set-list { display: grid; gap: 8px; }
 .session-set-list .session-detail-exercise-title { margin-bottom: 6px; }
-.session-set-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.session-set-chip { background: var(--chip); border-radius: 6px; padding: 3px 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.session-set-chip.warmup { background: transparent; border: 1px dashed var(--border-mid); color: var(--muted); }
-.session-set-chip .unrated { color: var(--muted); }
+.session-set-rows { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+.session-set-row, .session-set-head { display: grid; grid-template-columns: 40px minmax(120px, 220px) 64px; align-items: center; gap: 6px; padding: 5px 6px; font-size: 13px; }
+.session-set-head { font-size: 11px; color: var(--muted); padding-top: 0; padding-bottom: 2px; }
+.session-set-row:nth-child(even) { background: var(--chip); border-radius: 6px; }
+.session-set-row .set-no, .session-set-head .set-no { text-align: center; font-weight: 600; }
+.session-set-row .set-no.warmup { color: var(--warning, #d9a21b); }
+.session-set-row .set-rpe, .session-set-head .set-rpe { text-align: center; }
+.session-set-row .unrated { color: var(--muted); }
+.session-stat-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); text-align: center; }
+.session-stat-strip .stat-label { font-size: 11px; color: var(--muted); }
+.session-stat-strip .stat-value { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 420px) { .session-stat-strip { grid-template-columns: repeat(3, 1fr); row-gap: 8px; } }
 .session-soreness { margin-top: 12px; }
 .session-soreness fieldset { border: 0; padding: 0; margin: 10px 0; }
 .session-soreness legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
@@ -6197,44 +6205,63 @@ function _sessionDetailExerciseList(exercises) {
 // planned and exact RPE. One logged only in Hevy shows the imported working sets.
 function _lb(v) { return String(Math.round(Number(v) * 10) / 10); }
 
-function _sessionSetChip(text, rpeText, warmup) {
-  return `<span class="session-set-chip${warmup ? ' warmup' : ''}">${escHtml(text)}${rpeText}</span>`;
+function _statCell(label, value) {
+  return `<div><div class="stat-label">${label}</div><div class="stat-value">${value}</div></div>`;
 }
 
+// One block per exercise, one row per set (set number or W, weight and reps, RPE), then E1RM, volume,
+// number of lifts (total reps) and the exercise's total, peripheral and central stress.
 function _sessionSetList(detail) {
-  const notesById = {};
-  (detail.exercises || []).forEach(ex => { if (ex.exercise_id && ex.notes) notesById[ex.exercise_id] = ex.notes; });
+  const exById = {};
+  (detail.exercises || []).forEach(ex => { if (ex.exercise_id) exById[ex.exercise_id] = ex; });
   const record = detail.record && detail.record.recorded ? detail.record : null;
+  const rpeCell = rpe => rpe == null || rpe <= 0 ? '<span class="unrated">—</span>' : escHtml(String(rpe));
   const groups = record
-    ? record.exercises.map(ex => ({
-        title: ex.title,
-        notes: notesById[ex.exercise_template_id] || '',
-        chips: ex.sets.map(st => {
-          const warmup = st.set_type === 'warmup';
-          const load = st.weight_kg == null ? 'BW' : _lb(st.weight_kg * 2.20462);
-          const base = `${warmup ? 'W ' : ''}${load} × ${st.reps ?? '-'}`;
-          if (warmup) return _sessionSetChip(base, '', true);
-          const did = st.rpe == null || st.rpe <= 0 ? '<span class="unrated">no RPE</span>' : `Act RPE ${escHtml(String(st.rpe))}`;
-          const planned = st.target_rpe == null ? '' : `Rx RPE ${escHtml(String(st.target_rpe))} · `;
-          return _sessionSetChip(base, ` · ${planned}${did}`, false);
-        }),
-      }))
+    ? record.exercises.map(ex => {
+        let n = 0;
+        return {
+          title: ex.title,
+          stats: exById[ex.exercise_template_id] || null,
+          rows: ex.sets.map(st => {
+            const warmup = st.set_type === 'warmup';
+            if (!warmup) n += 1;
+            return { label: warmup ? 'W' : String(n), warmup,
+                     load: st.weight_kg == null ? 'BW' : _lb(st.weight_kg * 2.20462), reps: st.reps, rpe: warmup ? null : st.rpe };
+          }),
+        };
+      })
     : (detail.exercises || []).map(ex => ({
         title: ex.exercise_title,
-        notes: ex.notes || '',
-        chips: (detail.sets || []).filter(st => st.exercise_title === ex.exercise_title).map(st => {
-          const base = `${st.weight_lbs == null ? 'BW' : _lb(st.weight_lbs)} × ${st.reps ?? '-'}`;
-          const rpe = st.rpe != null && st.rpe > 0 ? st.rpe : (st.rir != null ? 10 - st.rir : null);
-          return _sessionSetChip(base, rpe == null ? ' · <span class="unrated">no RPE</span>' : ` @${escHtml(String(rpe))}`, false);
-        }),
+        stats: ex,
+        rows: (detail.sets || []).filter(st => st.exercise_title === ex.exercise_title).map((st, i) => ({
+          label: String(i + 1), warmup: false, load: st.weight_lbs == null ? 'BW' : _lb(st.weight_lbs), reps: st.reps,
+          rpe: st.rpe != null && st.rpe > 0 ? st.rpe : (st.rir != null ? 10 - st.rir : null),
+        })),
       }));
   if (!groups.length) return '<div class="session-detail-note">No set rows were imported for this session.</div>';
-  return `<div class="session-set-list">${groups.map((g, i) => `
+  const dash = '—';
+  const num = (v, fmt) => v == null ? dash : fmt(v);
+  return `<div class="session-set-list">${groups.map((g, i) => {
+    const x = g.stats || {};
+    const stress = x.stress || {};
+    return `
     <div class="session-detail-exercise">
       <div class="session-detail-exercise-title">${i + 1}. ${escHtml(g.title || 'Unknown exercise')}</div>
-      ${g.notes ? `<div class="session-exercise-notes">${escHtml(g.notes)}</div>` : ''}
-      <div class="session-set-chips">${g.chips.join('')}</div>
-    </div>`).join('')}</div>`;
+      ${x.notes ? `<div class="session-exercise-notes">${escHtml(x.notes)}</div>` : ''}
+      <div class="session-set-rows">
+        <div class="session-set-head"><span class="set-no">SET</span><span>WEIGHT (LB) × REPS</span><span class="set-rpe">RPE</span></div>
+        ${g.rows.map(r => `<div class="session-set-row"><span class="set-no${r.warmup ? ' warmup' : ''}">${escHtml(r.label)}</span><span>${escHtml(r.load)} × ${escHtml(String(r.reps ?? '-'))}</span><span class="set-rpe">${rpeCell(r.rpe)}</span></div>`).join('')}
+      </div>
+      <div class="session-stat-strip">
+        ${_statCell('E1RM', num(x.top_e1rm, _fmt1))}
+        ${_statCell('VOL.', num(x.total_volume, v => Number(v).toLocaleString()))}
+        ${_statCell('NL', num(x.total_reps, String))}
+        ${_statCell('TS', num(stress.total, v => Number(v).toFixed(2)))}
+        ${_statCell('PS', num(stress.peripheral, v => Number(v).toFixed(2)))}
+        ${_statCell('CS', num(stress.central, v => Number(v).toFixed(2)))}
+      </div>
+    </div>`;
+  }).join('')}</div>`;
 }
 
 // Pre-workout soreness for workouts saved in this app; kept in the training app's own record.
@@ -6414,10 +6441,6 @@ function _renderSessionDetailBody(detail) {
       </div>
       ${detail.srpe_adjustment?.note ? `<div class="session-detail-note srpe-feel-note">${escHtml(detail.srpe_adjustment.note)}</div>` : ''}
       <div class="session-detail-note">${detail.scoring ? (detail.scoring.unscored_sets ? `Only sets with an RPE add stress: ${Number(detail.scoring.unscored_sets)} of ${Number(detail.scoring.lifting_sets)} sets have none and are not scored.` : 'Every lifting set has an RPE and is scored.') : 'Per-set stress, scored with the rules in use on this date.'}</div>
-      <div class="session-detail-section">
-        <div class="session-detail-section-title">Exercise Summary</div>
-        ${exercisesHtml}
-      </div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Sets, in the order done</div>
         ${_sessionSetList(detail)}

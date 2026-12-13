@@ -3030,12 +3030,15 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
             "total_reps": 0,
             "total_volume": 0.0,
             "top_weight": 0.0,
+            "top_e1rm": None,
             "rpe_values": [],
         })
         agg["set_count"] += 1
         agg["total_reps"] += reps
         agg["total_volume"] += set_volume
         agg["top_weight"] = max(float(agg["top_weight"]), weight)
+        if s.estimated_1rm is not None:
+            agg["top_e1rm"] = max(float(s.estimated_1rm), agg["top_e1rm"] or 0.0)
         if s.rpe is not None:
             agg["rpe_values"].append(float(s.rpe))
 
@@ -3064,6 +3067,7 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
             "total_reps": agg["total_reps"],
             "total_volume": round(float(agg["total_volume"]), 0),
             "top_weight": round(float(agg["top_weight"]), 1),
+            "top_e1rm": None if agg["top_e1rm"] is None else round(agg["top_e1rm"], 1),
             "avg_rpe": avg_rpe,
         })
 
@@ -3122,6 +3126,22 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
             get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
             for s in stress_sets
         )
+        # Per exercise, from the same per-set scoring as the session totals: rated sets only, no session-RPE feel
+        # adjustment, so the exercises' central stress can differ slightly from the session's.
+        by_title = {}
+        for s in stress_sets:
+            c = get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
+            p = get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
+            row = by_title.setdefault(s.exercise_title or "Unknown exercise", [0.0, 0.0, 0])
+            row[0] += c
+            row[1] += p
+            row[2] += 1
+        for ex in exercises:
+            c, p, n = by_title.get(ex["exercise_title"], (0.0, 0.0, 0))
+            ex["stress"] = {"rated_sets": n,
+                            "central": round(c, 2) if n else None,
+                            "peripheral": round(p, 2) if n else None,
+                            "total": round(c + p, 2) if n else None}
         feel = srpe_modifier.session_adjustment(db, host_database, session_row)
         response["stress"] = {
             "central": round(central * (1 + (feel['pct'] if feel else 0.0)), 3),

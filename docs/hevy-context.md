@@ -2226,3 +2226,14 @@ tone and warning preferences live in training.restBeeps on the device. Apple
 devices require ambient mixing support. No playback session or background
 audio loop is requested. Hiding the page releases audio. A restored rest may
 need a tap to unlock sound. Web Push remains independent and can also chime.
+
+## Session Log sets laid out as rows with a stats strip (2026-12-13, local; #278)
+
+- Show Details for a lifting session now shows one block per exercise: a row per set (set number, or W for a warm-up
+  on workouts saved in the logger; weight in lb × reps; RPE or a dash), then a strip of E1RM, Vol., NL, TS, PS and CS.
+  It replaces the set chips and the separate Exercise Summary boxes. Planned targets are left off.
+- Per exercise: E1RM is the best estimated 1RM among its sets; Vol. is weight × reps summed; NL is total reps;
+  PS and CS are the summed peripheral and central stress of its rated sets (the same per-set scoring as the session
+  totals, without the session-RPE feel adjustment, so the exercises' central stress can differ slightly from the
+  session's); TS is PS + CS. An exercise with no rated sets shows dashes for stress.
+- The detail API adds `top_e1rm` and a `stress` object to each exercise.
