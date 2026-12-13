@@ -27,6 +27,7 @@ class DailyReadiness(Base):
     sore_posterior: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)      # Deadlift patterns, hamstrings, glutes, erectors
     sore_upper_push: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)     # Bench variations, triceps
     sore_upper_pull: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)     # Rows, pulldowns, rear delts
+    sore_arms: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)           # Biceps/triceps isolation (#253); optional
     # Joint Health (0=no pain, 4=high pain/injury)
     joint_upper: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)         # Shoulders, elbows, wrists
     joint_lower: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)         # Low back, hips, knees
@@ -144,6 +145,7 @@ class ExerciseMapping(Base):
     pct_posterior: Mapped[float] = mapped_column(Float, default=0.0)
     pct_upper_push: Mapped[float] = mapped_column(Float, default=0.0)
     pct_upper_pull: Mapped[float] = mapped_column(Float, default=0.0)
+    pct_arms: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")      # biceps/triceps isolation (#253)
     # Classification metadata
     source: Mapped[str] = mapped_column(String, default='auto')        # 'auto' or 'user'
     is_reviewed: Mapped[bool] = mapped_column(Boolean, default=False)   # has user confirmed this?
@@ -264,6 +266,16 @@ def init_db():
         turn_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(coaching_turns)")).fetchall()}
         if "failure" not in turn_columns:
             conn.execute(text("ALTER TABLE coaching_turns ADD COLUMN failure VARCHAR"))
+            conn.commit()
+
+        # Arms stress group (#253): additive columns; existing rows keep 0 / blank.
+        mapping_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(exercise_mappings)")).fetchall()}
+        if "pct_arms" not in mapping_columns:
+            conn.execute(text("ALTER TABLE exercise_mappings ADD COLUMN pct_arms FLOAT NOT NULL DEFAULT 0.0"))
+            conn.commit()
+        readiness_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(daily_readiness)")).fetchall()}
+        if "sore_arms" not in readiness_columns:
+            conn.execute(text("ALTER TABLE daily_readiness ADD COLUMN sore_arms INTEGER"))
             conn.commit()
 
         conversation_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(coaching_conversations)")).fetchall()}

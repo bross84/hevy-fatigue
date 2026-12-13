@@ -35,10 +35,11 @@ EVIDENCE_DAYS = 84
 EVIDENCE_MIN = 3
 EVIDENCE_SETTLED = 6    # lines below this many after-lift check-ins are an "early read"
 REGIONS = {
-    'upper': dict(field='joint_upper', label='Upper', patterns=('push', 'pull')),
+    'upper': dict(field='joint_upper', label='Upper', patterns=('push', 'pull', 'arms')),
     'lower': dict(field='joint_lower', label='Lower', patterns=('knee', 'hip')),
 }
-PATTERN_COLUMNS = dict(knee='pct_quad_dom', hip='pct_posterior', push='pct_upper_push', pull='pct_upper_pull')
+PATTERN_COLUMNS = dict(knee='pct_quad_dom', hip='pct_posterior', push='pct_upper_push', pull='pct_upper_pull',
+                       arms='pct_arms')
 OUTCOMES = ('new_normal', 'carry_on', 'change', 'not_now')
 
 

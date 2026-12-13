@@ -44,7 +44,7 @@ class HypertrophyStressTests(unittest.TestCase):
         self.assertEqual(result, dict(
             central=round(central, 3), peripheral=round(peripheral, 3),
             knee=round(central + peripheral if knee is None else knee, 3),
-            hip=0.0, push=0.0, pull=0.0,
+            hip=0.0, push=0.0, pull=0.0, arms=0.0,
         ))
 
     def per_set(self, rpes):
@@ -106,7 +106,7 @@ class HypertrophyStressTests(unittest.TestCase):
         self.assertEqual(calculate_stress_scores(self.day, self.db), dict(
             central=round(raw * .25, 3), peripheral=round(raw, 3),
             knee=round(raw * .25, 3), hip=round(raw * .25, 3),
-            push=round(raw * .25, 3), pull=round(raw * .25, 3),
+            push=round(raw * .25, 3), pull=round(raw * .25, 3), arms=0.0,
         ))
 
     def test_other_dates_and_empty_sessions_do_not_trigger_fallback(self):

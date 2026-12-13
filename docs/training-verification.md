@@ -2216,3 +2216,28 @@ Physical-device and deployed-data checks are pending. Brian's checklist in #237
 covers Home Screen setup on live HTTPS, lock-screen sound with speaker and
 headphones, uninterrupted music, Silent/Focus, foreground alerts, Skip and timing
 changes, tablet isolation and Apple Watch mirroring.
+
+## Arms stress group (2026-12-13, local; #253)
+
+- Biceps/triceps isolation work is a fifth pattern, Arms, with an optional arms soreness rating. The owner
+  approved the plan, the three open decisions (one Arms group; close-grip and JM press stay Push; no compound
+  spillover yet) and the before/after mockup before building.
+- Host suite: 464 tests passed, including 14 new in `tests/test_arms_group.py` (classifier, one-time move of
+  unreviewed mappings only, stress split, circuit split, pattern endpoint, arms lane and blank rating, upper
+  joint coverage, mapping save total, check-in storage, daily score unchanged, schema upgrade on an old
+  database). Before the change the same suite passed with no failures. Updated expectations: the fixed output
+  shape now has an `arms` key (`test_hypertrophy_stress`, `test_coaching_patterns`), and the recorded
+  monitoring baseline still matches exactly once the new Arms entries are set aside, which are checked to be
+  empty for that fixture. A coach-report trimming order bug surfaced and was fixed (the raw-sets note is now
+  sized before recent sessions are cut).
+- Rackbook suite: 675 ran; the only error is `test_real_signing_and_encryption_before_http`, which needs the
+  `pywebpush` package that this machine lacks (unrelated). All 63 JavaScript test files passed.
+- Mocked browser check (tools.preview_app, temporary databases, port 18128): the check-in shows Arms below
+  Upper Pull; saving Pull 2 and Arms 3 stored `sore_arms` 3 and the Pattern stress card showed Pull
+  "Moderate" and Arms "Significant". The mapping editor shows the Arms guide row, slider, split bar and
+  "100% Arms" quick set; it sums to 100% and enables Save.
+- Docker: hevy-fatigue-dev (real-data copy, port 8136) rebuilt and started cleanly. Startup moved 25
+  unreviewed curl/triceps mappings to Arms; 8 mappings reviewed by hand stayed as set (for example EZ Bar
+  Biceps Curl and Hammer Curl (Dumbbell)). The Arms lane reported its own load signal. Pending: physical
+  device and deployed-data checks.
+

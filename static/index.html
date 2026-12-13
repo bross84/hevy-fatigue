@@ -25,7 +25,7 @@
    Accent:  #3772FF (both themes)
    Dark:    bg #0F172A · card #111827 · raised #1E293B
    Light:   bg #F1F5F9 · card #FFFFFF · raised #F8FAFC
-   Pattern: quad/blue · posterior/amber · push/green · pull/purple
+   Pattern: quad/blue · posterior/amber · push/green · pull/purple · arms/pink
 ══════════════════════════════════════════════════════ */
 
 /* Dark (default) */
@@ -35,6 +35,7 @@
   --posterior:    #F59E0B;
   --push:         #22C55E;
   --pull:         #C084FC;
+  --arms:         #F472B6;
   --danger:       #F87171;
   --success:      #22C55E;
   --warn:         #F59E0B;
@@ -50,6 +51,7 @@
   --posterior:    #92400E;
   --push:         #166534;
   --pull:         #6D28D9;
+  --arms:         #BE185D;
   --danger:       #DC2626;
   --success:      #16A34A;
   --warn:         #D97706;
@@ -675,6 +677,10 @@ main { max-width: 1200px; margin: 0 auto; padding: 74px 24px 20px; }
   background: color-mix(in srgb, var(--pull) 20%, transparent);
   color: var(--pull);
 }
+.today-joint-pattern-arms {
+  background: color-mix(in srgb, var(--arms) 20%, transparent);
+  color: var(--arms);
+}
 .checkin-scale-field { margin-bottom: 13px; }
 .checkin-scale-title {
   font-size: 12px;
@@ -829,6 +835,7 @@ select:focus { outline: none; border-color: var(--accent); }
 .dot-posterior { background: var(--posterior); }
 .dot-push      { background: var(--push); }
 .dot-pull      { background: var(--pull); }
+.dot-arms      { background: var(--arms); }
 
 /* ── Buttons ─────────────────────────── */
 .btn {
@@ -1001,6 +1008,7 @@ tbody tr:hover td { background: var(--row-hover); }
 .chip-posterior  { background: color-mix(in srgb, var(--posterior)  22%, transparent); color: var(--posterior); }
 .chip-push       { background: color-mix(in srgb, var(--push)       20%, transparent); color: var(--push); }
 .chip-pull       { background: color-mix(in srgb, var(--pull)       22%, transparent); color: var(--pull); }
+.chip-arms       { background: color-mix(in srgb, var(--arms)       20%, transparent); color: var(--arms); }
 .chip-cond       { background: color-mix(in srgb, var(--muted)      18%, transparent); color: var(--muted); }
 .chip-unassigned { background: color-mix(in srgb, var(--danger)     14%, transparent); color: var(--danger); }
 
@@ -1278,6 +1286,7 @@ tbody tr:hover td { background: var(--row-hover); }
 .split-post { background: var(--posterior); }
 .split-push { background: var(--push); }
 .split-pull { background: var(--pull); }
+.split-arms { background: var(--arms); }
 
 /* === EXERCISE METRICS TAB === */
 .exm-header {
@@ -3258,11 +3267,12 @@ body.ai-open main {
     </div>
     <div id="ex-info-box" style="font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.8;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:14px 16px;">
       <p style="margin-bottom:10px;">
-        Exercises are pulled from your Hevy workout history and auto-classified by keyword rules into one of four movement patterns:
+        Exercises are pulled from your Hevy workout history and auto-classified by keyword rules into one of five movement patterns:
         <strong style="color:var(--quad);">Quad</strong>,
         <strong style="color:var(--posterior);">Hip</strong>,
-        <strong style="color:var(--push);">Push</strong>, and
-        <strong style="color:var(--pull);">Pull</strong>.
+        <strong style="color:var(--push);">Push</strong>,
+        <strong style="color:var(--pull);">Pull</strong>, and
+        <strong style="color:var(--arms);">Arms</strong> (biceps and triceps isolation work, so curls and pushdowns don't count as back or chest stress).
         Blended movements like a conventional deadlift can be split across multiple patterns (e.g. 20% Quad / 80% Hip).
       </p>
       <p style="margin-bottom:10px;">
@@ -3486,16 +3496,23 @@ body.ai-open main {
       <div class="ex-row" style="flex-direction:column;align-items:flex-start;gap:2px;">
         <div style="display:flex;align-items:center;gap:6px;">
           <span class="dot dot-push"></span><strong style="color:var(--push)">Push</strong>
-          <span style="color:var(--muted);font-size:12px;">Chest · Shoulders · Triceps</span>
+          <span style="color:var(--muted);font-size:12px;">Chest · Shoulders · Compound Triceps</span>
         </div>
-        <span class="ex-list" style="padding-left:20px;">bench press, overhead press, dip, tricep pushdown</span>
+        <span class="ex-list" style="padding-left:20px;">bench press, overhead press, dip, close-grip bench, JM press</span>
       </div>
       <div class="ex-row" style="flex-direction:column;align-items:flex-start;gap:2px;">
         <div style="display:flex;align-items:center;gap:6px;">
           <span class="dot dot-pull"></span><strong style="color:var(--pull)">Pull</strong>
-          <span style="color:var(--muted);font-size:12px;">Lats · Traps · Biceps · Rear Delts</span>
+          <span style="color:var(--muted);font-size:12px;">Lats · Traps · Rear Delts</span>
         </div>
-        <span class="ex-list" style="padding-left:20px;">row, lat pulldown, pull-up, face pull, bicep curl</span>
+        <span class="ex-list" style="padding-left:20px;">row, lat pulldown, pull-up, chin-up, face pull</span>
+      </div>
+      <div class="ex-row" style="flex-direction:column;align-items:flex-start;gap:2px;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span class="dot dot-arms"></span><strong style="color:var(--arms)">Arms</strong>
+          <span style="color:var(--muted);font-size:12px;">Biceps · Triceps isolation</span>
+        </div>
+        <span class="ex-list" style="padding-left:20px;">curls, tricep pushdown, tricep extension, skull crusher</span>
       </div>
     </div>
 
@@ -3505,6 +3522,7 @@ body.ai-open main {
       <button class="preset-btn" onclick="setPreset(0,100,0,0)">100% Hip</button>
       <button class="preset-btn" onclick="setPreset(0,0,100,0)">100% Push</button>
       <button class="preset-btn" onclick="setPreset(0,0,0,100)">100% Pull</button>
+      <button class="preset-btn" onclick="setPreset(0,0,0,0,false,100)">100% Arms</button>
       <button class="preset-btn" onclick="setPreset(25,25,25,25)">Full Body</button>
       <button class="preset-btn" onclick="setPreset(20,80,0,0)">20/80 Quad/Hip</button>
       <button class="preset-btn" onclick="setPreset(30,70,0,0)">30/70 Quad/Hip</button>
@@ -3544,12 +3562,21 @@ body.ai-open main {
         <span class="pct-sym">%</span>
       </div>
     </div>
+    <div class="form-row">
+      <div class="form-label"><span><span class="dot dot-arms"></span>Arms</span></div>
+      <div class="slider-num-row">
+        <input type="range"  min="0" max="100" value="0" id="mv-arms"     oninput="onSlider('arms')">
+        <input type="number" min="0" max="100" value="0" id="mv-arms-num" oninput="onNum('arms')" class="pct-num-input">
+        <span class="pct-sym">%</span>
+      </div>
+    </div>
 
     <div class="split-bar" id="split-bar">
       <div class="split-seg split-quad" id="bar-quad" style="width:0%"></div>
       <div class="split-seg split-post" id="bar-post" style="width:0%"></div>
       <div class="split-seg split-push" id="bar-push" style="width:0%"></div>
       <div class="split-seg split-pull" id="bar-pull" style="width:0%"></div>
+      <div class="split-seg split-arms" id="bar-arms" style="width:0%"></div>
     </div>
 
     <label class="checkbox-label" style="margin-top:14px;">
@@ -3608,6 +3635,17 @@ body.ai-open main {
     <div class="form-row">
       <div class="form-label"><span class="dot dot-pull"></span>Upper Pull</div>
       <select id="le-spl">
+        <option value="0">0 — No soreness</option>
+        <option value="1">1 — Minor soreness</option>
+        <option value="2">2 — Average soreness</option>
+        <option value="3">3 — Moderate soreness</option>
+        <option value="4">4 — High soreness / injury</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <div class="form-label"><span class="dot dot-arms"></span>Arms</div>
+      <select id="le-sa">
+        <option value="">Not rated</option>
         <option value="0">0 — No soreness</option>
         <option value="1">1 — Minor soreness</option>
         <option value="2">2 — Average soreness</option>
@@ -3683,6 +3721,7 @@ function themeColors() {
     posterior:  getCSSVar('--posterior'),
     push:       getCSSVar('--push'),
     pull:       getCSSVar('--pull'),
+    arms:       getCSSVar('--arms'),
   };
 }
 
@@ -4198,6 +4237,22 @@ function renderCheckinFormIntoModal() {
         <input type="hidden" id="ci-spl" value="0">
       </div>
 
+      <div class="checkin-scale-field">
+        <div class="checkin-scale-title"><span class="dot dot-arms"></span>Arms</div>
+        <div class="checkin-scale-row">
+          <span class="checkin-scale-endpoint" data-short="N">None</span>
+          <div class="checkin-scale-buttons" data-ci-field="ci-sa">
+            <button type="button" class="active" data-ci-field="ci-sa" data-value="0">0</button>
+            <button type="button" data-ci-field="ci-sa" data-value="1">1</button>
+            <button type="button" data-ci-field="ci-sa" data-value="2">2</button>
+            <button type="button" data-ci-field="ci-sa" data-value="3">3</button>
+            <button type="button" data-ci-field="ci-sa" data-value="4">4</button>
+          </div>
+          <span class="checkin-scale-endpoint" data-short="S">Severe</span>
+        </div>
+        <input type="hidden" id="ci-sa" value="0">
+      </div>
+
       </div>
       </div>
 
@@ -4211,7 +4266,7 @@ function renderCheckinFormIntoModal() {
     dateInput.value = todayStr();
     dateInput.max = todayStr();
   }
-  ['ci-t','ci-r','ci-sq','ci-sp','ci-spu','ci-spl','ci-ju','ci-jl'].forEach(id => _setCheckinScaleValue(id, 0));
+  ['ci-t','ci-r','ci-sq','ci-sp','ci-spu','ci-spl','ci-sa','ci-ju','ci-jl'].forEach(id => _setCheckinScaleValue(id, 0));
 
   bindCheckinFormHandlers();
 }
@@ -4276,6 +4331,7 @@ function _setCheckinFormFromEntry(entry) {
   _setCheckinScaleValue('ci-sp', entry.sore_posterior ?? 0);
   _setCheckinScaleValue('ci-spu', entry.sore_upper_push ?? 0);
   _setCheckinScaleValue('ci-spl', entry.sore_upper_pull ?? 0);
+  _setCheckinScaleValue('ci-sa', entry.sore_arms ?? 0);
   _setCheckinScaleValue('ci-ju', entry.joint_upper ?? 0);
   _setCheckinScaleValue('ci-jl', entry.joint_lower ?? 0);
 }
@@ -4546,6 +4602,7 @@ function _buildAIContextPreviewFromSnapshot(snapshot) {
     lines.push(`Sore Posterior: ${_aiFmtText(soreness.sore_posterior)}`);
     lines.push(`Sore Upper Push: ${_aiFmtText(soreness.sore_upper_push)}`);
     lines.push(`Sore Upper Pull: ${_aiFmtText(soreness.sore_upper_pull)}`);
+    lines.push(`Sore Arms: ${_aiFmtText(soreness.sore_arms)}`);
     lines.push(`Joint Upper Raw: ${_aiFmtText(subjectiveRaw.joint_upper)}`);
     lines.push(`Joint Lower Raw: ${_aiFmtText(subjectiveRaw.joint_lower)}`);
   } else {
@@ -5253,6 +5310,7 @@ async function _handleCheckinSubmit(e) {
     sore_posterior:     +document.getElementById('ci-sp').value,
     sore_upper_push:    +document.getElementById('ci-spu').value,
     sore_upper_pull:    +document.getElementById('ci-spl').value,
+    sore_arms:          +document.getElementById('ci-sa').value,
     joint_upper:        +document.getElementById('ci-ju').value,
     joint_lower:        +document.getElementById('ci-jl').value,
     tiredness:          +document.getElementById('ci-t').value,
@@ -5267,7 +5325,7 @@ async function _handleCheckinSubmit(e) {
     const d = await r.json();
     if (r.ok) {
       // Reset all check-in fields after any successful submission
-      ['ci-t','ci-r','ci-sq','ci-sp','ci-spu','ci-spl','ci-ju','ci-jl'].forEach(id => _setCheckinScaleValue(id, 0));
+      ['ci-t','ci-r','ci-sq','ci-sp','ci-spu','ci-spl','ci-sa','ci-ju','ci-jl'].forEach(id => _setCheckinScaleValue(id, 0));
       if (_todayCheckinSubmitted && !isToday) {
         // Backdated save while today's summary exists: collapse back to
         // today's canonical read-only values from backend.
@@ -5556,6 +5614,7 @@ async function loadLog() {
             <span title="Hip/Posterior"><span class="dot dot-posterior"></span>${e.sore_posterior}</span>
             <span title="Upper Push"><span class="dot dot-push"></span>${e.sore_upper_push}</span>
             <span title="Upper Pull"><span class="dot dot-pull"></span>${e.sore_upper_pull}</span>
+            <span title="Arms"><span class="dot dot-arms"></span>${e.sore_arms ?? '–'}</span>
           </div>
         </td>
         <td class="col-hide" style="font-size:12px;">U:${e.joint_upper} L:${e.joint_lower}</td>
@@ -5582,6 +5641,7 @@ function openLogEdit(entry) {
   document.getElementById('le-sp').value  = entry.sore_posterior  ?? 0;
   document.getElementById('le-spu').value = entry.sore_upper_push ?? 0;
   document.getElementById('le-spl').value = entry.sore_upper_pull ?? 0;
+  document.getElementById('le-sa').value  = entry.sore_arms == null ? '' : entry.sore_arms;
   // Joint dropdowns
   document.getElementById('le-ju').value  = entry.joint_upper     ?? 0;
   document.getElementById('le-jl').value  = entry.joint_lower     ?? 0;
@@ -5609,6 +5669,7 @@ async function saveLogEntry() {
     sore_posterior:     parseInt(document.getElementById('le-sp').value),
     sore_upper_push:    parseInt(document.getElementById('le-spu').value),
     sore_upper_pull:    parseInt(document.getElementById('le-spl').value),
+    sore_arms:          document.getElementById('le-sa').value === '' ? null : parseInt(document.getElementById('le-sa').value),
     joint_upper:        parseInt(document.getElementById('le-ju').value),
     joint_lower:        parseInt(document.getElementById('le-jl').value),
     tiredness:          parseInt(document.getElementById('le-t').value),
@@ -6461,7 +6522,7 @@ function _renderSessionDetailBody(detail) {
         ${_sessionDetailMetric('Peripheral', stress ? _fmt1(stress.peripheral) : '—')}
         ${_sessionDetailMetric('Exercises', summary.exercise_count || 0)}
       </div>
-      <div class="session-detail-note">Counted as session RPE × minutes, then spread using the average mapped exercise split for the session. Knee ${_fmt1((pattern.knee || 0) * 100)}%, Hip ${_fmt1((pattern.hip || 0) * 100)}%, Push ${_fmt1((pattern.push || 0) * 100)}%, Pull ${_fmt1((pattern.pull || 0) * 100)}%.</div>
+      <div class="session-detail-note">Counted as session RPE × minutes, then spread using the average mapped exercise split for the session. Knee ${_fmt1((pattern.knee || 0) * 100)}%, Hip ${_fmt1((pattern.hip || 0) * 100)}%, Push ${_fmt1((pattern.push || 0) * 100)}%, Pull ${_fmt1((pattern.pull || 0) * 100)}%, Arms ${_fmt1((pattern.arms || 0) * 100)}%.</div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Exercise Summary</div>
         ${exercisesHtml}
@@ -6481,7 +6542,7 @@ function _renderSessionDetailBody(detail) {
         ${_sessionDetailMetric('Peripheral', stress ? _fmt1(stress.peripheral) : '—')}
         ${_sessionDetailMetric('Exercises', summary.exercise_count || 0)}
       </div>
-      <div class="session-detail-note">Counted as session RPE × minutes, split 30% whole-body / 70% local because none of its exercises maps to Knee, Hip, Push or Pull.</div>
+      <div class="session-detail-note">Counted as session RPE × minutes, split 30% whole-body / 70% local because none of its exercises maps to Knee, Hip, Push, Pull or Arms.</div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Exercise Summary</div>
         ${exercisesHtml}
@@ -7073,6 +7134,7 @@ function patternChips(ex) {
   if (ex.pct_posterior  > 0) chips.push(`<span class="chip chip-posterior">Hip ${pct(ex.pct_posterior)}</span>`);
   if (ex.pct_upper_push > 0) chips.push(`<span class="chip chip-push">Push ${pct(ex.pct_upper_push)}</span>`);
   if (ex.pct_upper_pull > 0) chips.push(`<span class="chip chip-pull">Pull ${pct(ex.pct_upper_pull)}</span>`);
+  if (ex.pct_arms       > 0) chips.push(`<span class="chip chip-arms">Arms ${pct(ex.pct_arms)}</span>`);
   if (!chips.length) chips.push('<span class="chip chip-unassigned">Unassigned</span>');
   return chips.join('');
 }
@@ -7167,6 +7229,7 @@ function openModal(ex) {
     ['post', Math.round(ex.pct_posterior  * 100)],
     ['push', Math.round(ex.pct_upper_push * 100)],
     ['pull', Math.round(ex.pct_upper_pull * 100)],
+    ['arms', Math.round((ex.pct_arms || 0) * 100)],
   ]) {
     document.getElementById(`mv-${key}`).value     = val;
     document.getElementById(`mv-${key}-num`).value = val;
@@ -7206,8 +7269,8 @@ function onNum(key) {
   syncModal();
 }
 
-function setPreset(q, po, pu, pl, exclude = false) {
-  for (const [k, v] of [['quad',q],['post',po],['push',pu],['pull',pl]]) {
+function setPreset(q, po, pu, pl, exclude = false, ar = 0) {
+  for (const [k, v] of [['quad',q],['post',po],['push',pu],['pull',pl],['arms',ar]]) {
     document.getElementById(`mv-${k}`).value     = v;
     document.getElementById(`mv-${k}-num`).value = v;
   }
@@ -7220,7 +7283,8 @@ function syncModal() {
   const po = +document.getElementById('mv-post').value;
   const pu = +document.getElementById('mv-push').value;
   const pl = +document.getElementById('mv-pull').value;
-  const total = q + po + pu + pl;
+  const ar = +document.getElementById('mv-arms').value;
+  const total = q + po + pu + pl + ar;
   const cond  = document.getElementById('mv-cond').checked;
 
   const t = total || 1;
@@ -7228,6 +7292,7 @@ function syncModal() {
   document.getElementById('bar-post').style.width = (po/t*100) + '%';
   document.getElementById('bar-push').style.width = (pu/t*100) + '%';
   document.getElementById('bar-pull').style.width = (pl/t*100) + '%';
+  document.getElementById('bar-arms').style.width = (ar/t*100) + '%';
 
   const fb  = document.getElementById('pct-feedback');
   const btn = document.getElementById('modal-save');
@@ -7271,7 +7336,7 @@ function _stateClass(state) {
 
 
 function _safePatternStatus(r2) {
-  return Object.fromEntries(['knee','hip','push','pull'].map(p => [p, r2?.pattern_status?.[p] || {}]));
+  return Object.fromEntries(['knee','hip','push','pull','arms'].map(p => [p, r2?.pattern_status?.[p] || {}]));
 }
 
 function _safeJointAdvisory(r2) {
@@ -7354,7 +7419,7 @@ function _renderTodayCards(data, pendingCount) {
     return `<td><div class="pattern-gauge-status">${observedLabel || meta.label}</div>
       <div class="pattern-gauge-track" aria-hidden="true"><div class="pattern-gauge-fill pattern-gauge-fill-${meta.fill}" style="width:${pct.toFixed(1)}%"></div></div></td>`;
   }
-  const gauges = ['knee','hip','push','pull'].map(p => {
+  const gauges = ['knee','hip','push','pull','arms'].map(p => {
     const d = patterns[p];
     return `<tr><th scope="row">${p.charAt(0).toUpperCase()+p.slice(1)}</th>
       ${gaugeCell(d.load_signal,d.load_dots,d.load_data_sufficient)}
@@ -7383,8 +7448,9 @@ function _renderTodayCards(data, pendingCount) {
      const icon = r.data.level === 'warning' ? '❗' : '⚠';
      const levelText = r.data.level === 'warning' ? 'warning' : 'advisory';
      const patt = r.data.affected_patterns || [];
-     const pattLabels = patt.map(p => p === 'knee' ? 'Knee' : p === 'hip' ? 'Hip' : p === 'push' ? 'Push' : 'Pull');
-     const pattChips = patt.map(p => `<span class="today-joint-pattern today-joint-pattern-${p}">${p === 'knee' ? 'Knee' : p === 'hip' ? 'Hip' : p === 'push' ? 'Push' : 'Pull'}</span>`).join('');
+     const pattName = p => ({ knee: 'Knee', hip: 'Hip', push: 'Push', pull: 'Pull', arms: 'Arms' })[p] || p;
+     const pattLabels = patt.map(pattName);
+     const pattChips = patt.map(p => `<span class="today-joint-pattern today-joint-pattern-${p}">${pattName(p)}</span>`).join('');
      return `
        <div class="today-joint-row ${r.data.level === 'warning' ? 'today-joint-row-warning' : ''}">
          <div class="today-joint-title">${icon} ${escHtml(r.region)} joint health ${levelText}</div>
@@ -8009,10 +8075,12 @@ function _renderTrendPatternChart(history, canvasId, windowDays = 14, signal = '
   const hipRaw = history.map(h => Number(h.pattern_loads?.hip?.[field] || 0));
   const pushRaw = history.map(h => Number(h.pattern_loads?.push?.[field] || 0));
   const pullRaw = history.map(h => Number(h.pattern_loads?.pull?.[field] || 0));
+  const armsRaw = history.map(h => Number(h.pattern_loads?.arms?.[field] || 0));
   const kneeSmoothed = _trendRollingAvg(kneeRaw, windowDays);
   const hipSmoothed = _trendRollingAvg(hipRaw, windowDays);
   const pushSmoothed = _trendRollingAvg(pushRaw, windowDays);
   const pullSmoothed = _trendRollingAvg(pullRaw, windowDays);
+  const armsSmoothed = _trendRollingAvg(armsRaw, windowDays);
 
   const chart = new Chart(ctx, {
     type: 'line',
@@ -8059,6 +8127,16 @@ function _renderTrendPatternChart(history, canvasId, windowDays = 14, signal = '
           borderWidth: 2,
           tension: 0.35,
         },
+        {
+          label: 'Arms',
+          data: armsSmoothed,
+          borderColor: c.arms,
+          backgroundColor: c.arms + '33',
+          pointRadius: 2,
+          pointHoverRadius: 5,
+          borderWidth: 2,
+          tension: 0.35,
+        },
       ],
     },
     options: {
@@ -8092,6 +8170,7 @@ function _renderTrendPatternChart(history, canvasId, windowDays = 14, signal = '
               if (ctxItem.dataset.label === 'Knee') return `Knee: ${_fmt1(plotted)}`;
               if (ctxItem.dataset.label === 'Hip') return `Hip: ${_fmt1(plotted)}`;
               if (ctxItem.dataset.label === 'Push') return `Push: ${_fmt1(plotted)}`;
+              if (ctxItem.dataset.label === 'Arms') return `Arms: ${_fmt1(plotted)}`;
               return `Pull: ${_fmt1(plotted)}`;
             },
           },
@@ -8241,6 +8320,7 @@ async function saveMapping() {
     pct_posterior:   +document.getElementById('mv-post').value / 100,
     pct_upper_push:  +document.getElementById('mv-push').value / 100,
     pct_upper_pull:  +document.getElementById('mv-pull').value / 100,
+    pct_arms:        +document.getElementById('mv-arms').value / 100,
     is_conditioning: document.getElementById('mv-cond').checked,
     is_reviewed:     true,
     exercise_id:     editingExerciseId,
@@ -8285,6 +8365,7 @@ const _EXM_PATTERN_CHIP = {
   'Hip':           'chip-posterior',
   'Push':          'chip-push',
   'Pull':          'chip-pull',
+  'Arms':          'chip-arms',
   'Conditioning':  'chip-cond',
 };
 
