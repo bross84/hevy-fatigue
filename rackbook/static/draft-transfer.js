@@ -150,16 +150,5 @@ const DraftTransfer = (() => {
     catch(e){for(const[k,v]of Object.entries(before))v==null?storage.removeItem(k):storage.setItem(k,v);throw e;}
     return true;
   }
-  function install(type) {
-    const bar=document.createElement('details');bar.style.cssText='margin:1rem 0';
-    const title=document.createElement('summary');title.textContent='Transfer device draft';bar.append(title);
-    const message=document.createElement('p');message.setAttribute('role','status');
-    const out=document.createElement('button');out.type='button';out.textContent='Export draft JSON';out.onclick=()=>{try{const blob=new Blob([JSON.stringify(exportData(type),null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=type+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}catch(e){message.textContent=e.message;}};
-    const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.setAttribute('aria-label','Import draft JSON');input.onchange=async()=>{try{const f=input.files[0];if(!f)return;assert(f.size<=2000000);if(importData(JSON.parse(await f.text()),type)){message.textContent='Imported locally. Reloading draft.';location.reload();}}catch(e){message.textContent=e.message;}finally{input.value='';}};
-    bar.append(out,input,message);
-    // Keep editor transfer controls above its sticky save bar on phone screens.
-    const editor=type==='microcycle-editor'&&document.getElementById('editor');
-    if(editor)editor.before(bar);else document.querySelector('main').append(bar);
-  }
-  return {validate,validateWorkout,validateEditor,exportData,importData,install};
+  return {validate,validateWorkout,validateEditor,exportData,importData};
 })();

@@ -226,14 +226,12 @@ known key (never dump all localStorage):
 })();
 ```
 
-In the combined app, open Log Workout or Plans → **Transfer device draft**.
-Export creates the same versioned JSON. Import validates the whole file before
-storage changes and asks before replacing an existing draft. It preserves exact
-canonical kg, checked sets, TS, refs, notes and UUID/frozen payload. Old workouts
-without a UUID receive one when restored. Expired timers remain expired. Import
-does not post, activate a plan or create completion records. Reload restores the
-imported draft. Keep the export until the saved workout and exact local records
-are verified.
+The combined app no longer has a **Transfer device draft** panel (removed
+2026-12-13): there is no Export draft JSON button or Import file picker on Log
+Workout or the microcycle editor, so a draft cannot be moved onto the new origin
+from the app. Finish and save every workout, and save open plans, before
+stopping Rackbook. Anything exported with the helper above is an archive only.
+Keep it until the saved workout and exact local records are verified.
 
 If a transferred draft has a pending save, use its recovery status first. A
 `remote_saved` draft offers local retry. An `uncertain` draft needs the existing
@@ -298,8 +296,8 @@ message.
    at the same date/cutoff and with unchanged check-ins/Hevy data. The deterministic
    fixture regression is additional evidence, not a replacement for this
    deployed-data check. Ensure same-day training remains excluded where intended.
-9. Import drafts on each device, resolving replacement prompts deliberately.
-   Confirm weights, checked sets, TS, notes, plan identity and remaining timer.
+9. Confirm on each device that no unfinished workout was left on the old origin
+   (drafts can no longer be imported; see above).
    Uninstall/re-add an old home-screen shortcut if it points to the old origin.
    The combined training manifest starts `/training/log`; its worker scope is
    `/training/` and cannot own the root dashboard.

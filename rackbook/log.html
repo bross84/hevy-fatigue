@@ -7,7 +7,6 @@
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/save-recovery.js?v=5"></script>
-  <script src="/training/static/draft-transfer.js?v=3"></script>
   <script src="/training/static/session-review.js?v=4"></script>
   <script src="/training/static/joint-hold.js?v=1"></script>
   <script src="/training/static/session-advice.js?v=4"></script>
@@ -239,7 +238,6 @@
       .rest.active { display: flex; }
       .rest.active .resttime { flex: 1; text-align: left; font-size: 28px; }
       .rest.active button { flex: none; min-width: 72px; }
-      #finish { width: 320px; flex: none; }
       #exercises .card { display: grid; grid-template-columns: 190px minmax(0, 1fr); column-gap: 16px; align-items: start; }
       .exhead { grid-column: 1 / -1; }
       .exhead .ex-title { flex: none; order: 0; }
@@ -372,7 +370,7 @@
     .workout-log.typing main { padding-bottom: 60vh; }
     .workout-log.keypad-open main { padding-bottom: calc(var(--keypad-height, 250px) + 32px); }
   </style>
-  <link rel="stylesheet" href="/training/static/logger-layout.css?v=22" />
+  <link rel="stylesheet" href="/training/static/logger-layout.css?v=25" />
 </head>
 <body class="workout-log">
 <button id="loggerNavScrim" type="button" aria-label="Close navigation" hidden></button>
@@ -380,6 +378,9 @@
   <div class="logger-nav-title"><span>Hevy-Fatigue</span><button id="loggerCloseMenu" type="button" class="close-x" aria-label="Close">✕</button></div>
   <nav class="app-nav" aria-label="Pages" data-app-menu="sidebar"></nav>
 </aside>
+<div id="workoutTopbar" class="workout-topbar" hidden>
+  <div><span id="topbarTitle" class="topbar-title">Log Workout</span><button id="finish" class="primary" type="button">Finish</button></div>
+</div>
 <main>
   <header class="app-header">
     <div class="page-heading"><div class="page-title"><span class="eyebrow">Hevy-Fatigue</span><h1>Log Workout</h1></div></div>
@@ -455,6 +456,11 @@
 <div id="barMsg" class="bar-msg" role="status" aria-live="polite" hidden></div>
 <div id="restProg" class="restprog"><i></i></div>
 <div>
+  <div id="sessionStats" class="session-stats" aria-label="This workout so far">
+    <div><span>Duration</span><b id="statDuration">0:00</b></div>
+    <div><span>Volume</span><b id="statVolume">0 lb</b></div>
+    <div><span>Sets</span><b id="statSets">0</b></div>
+  </div>
   <div class="bar-row">
     <button id="plateStrip" class="platestrip" type="button" hidden></button>
     <button id="restPill" class="rest-pill" type="button" hidden aria-label="Rest timer"><span id="restPillLabel" class="rest-pill-label">Next rest</span><span id="restPillTime">Rest</span><i class="rest-pill-prog"><i id="restPillProg"></i></i></button>
@@ -467,7 +473,6 @@
     <button id="restPlus" type="button" hidden aria-label="15 seconds more">+15</button>
     <button id="restMain" type="button"></button>
   </div>
-  <button id="finish" class="primary wide" type="button">Finish workout</button>
 </div></div>
 
 <div id="picker" class="overlay" hidden>
@@ -874,6 +879,8 @@
   function show(name) {
     for (const id of ["start", "workout", "done"]) $(id).hidden = id !== name;
     $("bar").hidden = name !== "workout";
+    $("workoutTopbar").hidden = name !== "workout";
+    if (name === "workout") tickClock();
     if ($("restPill")) $("restPill").hidden = name !== "workout";
     if (name !== "workout" && typeof closePanel === "function") closePanel();
     if (typeof LoggerLayout !== 'undefined' && name !== 'workout') LoggerLayout.update();
@@ -1954,8 +1961,8 @@
     const bar = plan.noBar ? "No bar" + chains : trim(ex.ref.barKg) + " kg bar" + chains;
     const plates = plan.below ? "Under the bar" : plan.counts.length
       ? plan.counts.map(([p, n]) => n + "×" + trim(p)).join(" + ") + " per side" : plan.noBar ? "No plates" : "Bar only";
-    // The other unit beside the weight, so pounds are always in sight while lifting in kilograms (and the reverse).
-    return { set: setName(ex, i) + " · " + trim(kg) + " kg · " + Math.round(lbOfKg(kg)) + " lb" + (ex.loadPin != null ? " · Pinned" : ""), plates, bar, plan, unit: "kg",
+    // The loader reads in kg; the weight in pounds is its own large figure beside it (see paintPlates).
+    return { set: setName(ex, i) + " · " + trim(kg) + " kg" + (ex.loadPin != null ? " · Pinned" : ""), lb: Math.round(lbOfKg(kg)), plates, bar, plan, unit: "kg",
       short: plan.short ? trim(Math.round(plan.short * 100) / 100) + " kg short" : "" };
   }
   function paintPlates() {
@@ -1979,9 +1986,15 @@
     strip.replaceChildren();
     if (line) {
       // Two short lines keep the bottom bar small; tapping opens the plate loader with the plates drawn.
-      strip.append(el("b", "platestrip-plates", [line.plates, line.short].filter(Boolean).join(" · ")));
-      strip.append(el("span", "platestrip-set", [line.set, line.bar].filter(Boolean).join(" · ")));
-      strip.setAttribute("aria-label", "Plates for " + plateStripEx.title + ", " + line.set + ": " + [line.plates, line.bar].filter(Boolean).join(", ") + ". Show the plate loader");
+      if (line.lb != null) {
+        const lb = el("span", "platestrip-lb", String(line.lb)); lb.append(el("small", null, "lb"));
+        strip.append(lb);
+      }
+      const text = el("span", "platestrip-text");
+      text.append(el("b", "platestrip-plates", [line.plates, line.short].filter(Boolean).join(" · ")));
+      text.append(el("span", "platestrip-set", [line.set, line.bar].filter(Boolean).join(" · ")));
+      strip.append(text);
+      strip.setAttribute("aria-label", "Plates for " + plateStripEx.title + ", " + (line.lb != null ? line.lb + " lb, " : "") + line.set + ": " + [line.plates, line.bar].filter(Boolean).join(", ") + ". Show the plate loader");
     } else strip.removeAttribute("aria-label");
     document.body.classList.toggle("has-plate-strip", Boolean(line));
   }
@@ -2368,9 +2381,10 @@
     // Previous: what you did on this set last time, in lb (warm-ups line up with warm-ups, working sets with working sets)
     const previous = (ex.ref.state && ex.ref.state.previous) || [];
     const previousDate = ex.ref.state?.previous_workout_start_time;
-    right.append(el("p", "previous-session muted", previous.length
-      ? "Last session · " + (previousDate ? new Date(previousDate).toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"}) : "Date unavailable")
-      : ex.ref.state?.error ? "Previous session unavailable" : ex.ref.state ? "No previous sets" : "Loading previous session…"), cols);
+    // With previous sets there is no heading here: they show once, as the "Last time" row under the sets.
+    if (!previous.length) right.append(el("p", "previous-session muted",
+      ex.ref.state?.error ? "Previous session unavailable" : ex.ref.state ? "No previous sets" : "Loading previous session…"));
+    right.append(cols);
     const previousText = (p) => {
       if (!p) return "No matching previous set";
       const weight = p.weight_kg != null ? (unit === "kg" ? trim(p.weight_kg) : Math.round(lbOfKg(p.weight_kg)))
@@ -2378,13 +2392,6 @@
       return weight + " " + unit + " × " + (p.reps ?? "?") + " @ " + (p.rpe ?? "?");
     };
     const prevWarm = previous.filter((p) => p.type === "warmup"), prevWork = previous.filter((p) => p.type !== "warmup");
-    // On a phone (no Previous column) last session's working sets show once, under the date, not under every set.
-    // Repeated sets are grouped: "100 kg × 8 @ 7 (3 sets), 105 kg × 5 @ 8".
-    if (prevWork.length) {
-      const groups = [];
-      for (const p of prevWork) { const text = previousText(p), last = groups.at(-1); if (last && last.text === text) last.n += 1; else groups.push({ text, n: 1 }); }
-      cols.before(el("p", "previous-summary muted", groups.map(g => g.text + (g.n > 1 ? " (" + g.n + " sets)" : "")).join(", ")));
-    }
     let working = 0, warm = 0;
     ex.sets.forEach((s, idx) => {
       if (s.type === "warmup") warm += 1; else working += 1;
@@ -2529,6 +2536,8 @@
       });
 
       row.append(kind, prevCell, targetCell, wt, refCell, repCell, e1Cell, stressCell, tick);
+      // Phone only (tablets have the Previous column): what you did on this set last time, under the set you are on.
+      if (p) row.append(el("span", "prev-hint", "Last time: " + previousText(p)));
       const wrap = el("div", "setwrap");
       const delBtn = el("button", "delbtn", "Delete"); delBtn.type = "button"; delBtn.setAttribute("aria-label", "Delete this set");
       wrap.append(delBtn, row);
@@ -2540,11 +2549,28 @@
       right.append(wrap);
     });
 
-    const unmatched = [...prevWarm.slice(warm).map((p,i) => ["Warm-up " + (warm+i+1), p]), ...prevWork.slice(working).map((p,i) => ["Set " + (working+i+1), p])];
-    if (unmatched.length) {
-      const extra = el("details", "previous-extra"); extra.append(el("summary", null, "Other sets from last session (" + unmatched.length + ")"));
-      for (const [name,p] of unmatched) extra.append(el("p", null, name + ": " + previousText(p)));
-      right.append(extra);
+    // Last session once, in one place: a folded row (date, set count, top set) that opens to every set.
+    if (previous.length) {
+      const kgOf = (p) => p.weight_kg != null ? p.weight_kg : p.weight_lb != null ? p.weight_lb / LB_PER_KG : 0;
+      const top = prevWork.reduce((best, p) => !best || kgOf(p) > kgOf(best) || (kgOf(p) === kgOf(best) && ((p.reps ?? 0) > (best.reps ?? 0) || ((p.reps ?? 0) === (best.reps ?? 0) && (p.rpe ?? 0) > (best.rpe ?? 0)))) ? p : best, null);
+      // the previous set that lines up with the set you are on (the first one not ticked)
+      let wc = 0, kc = 0, onSet = null;
+      for (const s of ex.sets) {
+        if (s.type === "warmup") wc += 1; else kc += 1;
+        if (!s.done) { onSet = s.type === "warmup" ? prevWarm[wc - 1] : prevWork[kc - 1]; break; }
+      }
+      const lastTime = el("details", "last-time");
+      const sum = el("summary");
+      sum.append(el("span", null, "Last time · " + (previousDate ? new Date(previousDate).toLocaleDateString(undefined, {month:"short", day:"numeric"}) : "date unavailable") + " · " + previous.length + (previous.length === 1 ? " set" : " sets")));
+      if (top) sum.append(el("span", "last-time-top", "Top " + previousText(top)));
+      lastTime.append(sum);
+      let w = 0, k = 0;
+      for (const p of previous) {
+        const rowEl = el("div", "last-time-row" + (p === onSet ? " on" : ""));
+        rowEl.append(el("span", null, p.type === "warmup" ? "W" + (++w) : String(++k)), el("span", null, previousText(p)));
+        lastTime.append(rowEl);
+      }
+      right.append(lastTime);
     }
     const stressTotal = el("div", "set stress-total");
     stressTotal.append(el("span", "total-label", "Total stress"), el("strong", null, "—"), el("span"));
@@ -2582,6 +2608,23 @@
     const secs = Math.max(0, Math.floor((Date.now() - start) / 1000));
     $("clock").textContent = clockText(secs);
     $("clock").setAttribute("aria-label", "Workout time " + clockText(secs) + ", started " + start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
+    $("statDuration").textContent = clockText(secs);
+    paintStats();
+  }
+  // The running totals above the plate card: ticked working sets only (warm-ups drop out of the workout), in the unit you lift in.
+  function paintStats() {
+    if (!draft) return;
+    let sets = 0, kgTotal = 0;
+    for (const ex of draft.exercises) for (const s of ex.sets) {
+      if (!s.done || s.type === "warmup") continue;
+      sets += 1;
+      const kg = num(s.kg), reps = Number(s.reps);
+      if (!isNaN(kg) && reps > 0) kgTotal += kg * reps;
+    }
+    const volume = Math.round(unit === "lb" ? lbOfKg(kgTotal) : kgTotal);
+    $("statVolume").textContent = volume.toLocaleString() + " " + unit;
+    $("statSets").textContent = String(sets);
+    $("topbarTitle").textContent = (draft.title || "").trim() || "Log Workout";
   }
   setInterval(() => { if (!$("workout").hidden) tickClock(); }, 1000);
 
@@ -2791,7 +2834,7 @@
       for (const [i, s] of ex.sets.entries()) {
         const where = ex.title + " (row " + (i + 1) + ")";
         if (!s.done) {
-          if (s.ts) throw new Error(where + ": tick ✓ on your TS set, or tap its number until the TS is gone.");
+          if (s.ts) throw new Error(ex.title + ": your TS set isn't ticked yet. Tick it if you did it, or tap its TS label to make it a normal set.");
           continue;
         }
         const reps = s.reps.trim() === "" ? NaN : Number(s.reps);
@@ -2922,7 +2965,7 @@
       window.scrollTo(0, 0);
       WorkoutSave.panel(draft, completeRecoveredSave, {focus:true});
     } finally {
-      saving = false; $("finish").disabled = false; $("finish").textContent = "Finish workout";
+      saving = false; $("finish").disabled = false; $("finish").textContent = "Finish";
     }
   });
 
@@ -2933,7 +2976,6 @@
     WorkoutSave.monitoring(saved);
     WorkoutSave.backup(saved);
   }
-  DraftTransfer.install('workout-draft');
 
   // ── Rest timer ──────────────────────────────────────────────────────
   // Starts by itself when you tick a working set (warm-ups don't), counts down in the bar, and buzzes (where the phone supports it) at zero — no sound, so music keeps playing.

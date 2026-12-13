@@ -40,23 +40,24 @@ def run():
                     {type:'normal',kg:'100',reps:'8',rpe:'8',arpe:'',done:false,manual:true}]}];
                   renderWorkout();saveDraft();
                 }""")
-                expect(page.locator('.previous-session')).to_contain_text('Nov 13, 2026')
-                # Phone: last session's working sets show once under the date, not under every set.
-                expect(page.locator('.previous-summary')).to_have_text('100 kg × 8 @ 7, 100 kg × 7 @ ?')
-                expect(page.locator('.previous-inline')).to_have_count(0)
-                page.locator('.previous-extra summary').click()
-                expect(page.locator('.previous-extra')).to_contain_text('100 kg × 7 @ ?')
+                # Last session shows once, as a folded row (date, set count, top set) that opens to every set.
+                expect(page.locator('.last-time summary')).to_contain_text('Nov 13')
+                expect(page.locator('.last-time summary')).to_contain_text('Top 100 kg × 8 @ 7')
+                page.locator('.last-time summary').click()
+                expect(page.locator('.last-time')).to_contain_text('100 kg × 7 @ ?')
                 expect(page.locator('.set.next-working-set .kind')).to_have_text('W')
                 page.locator('.set.next-working-set .tick').click()
                 expect(page.locator('.set.next-working-set .kind')).to_have_text('1')
-                expect(page.locator('#plateStrip')).to_contain_text('100 kg · 220 lb')
+                expect(page.locator('.platestrip-lb')).to_contain_text('220')
+                expect(page.locator('#plateStrip')).to_contain_text('100 kg')
                 page.screenshot(path=str(OUT/'phone-history.png'),full_page=True)
                 page.locator('#plateStrip').click()
                 expect(page.locator('.loadwhich:visible')).to_contain_text('100 kg · 220 lb')
                 page.screenshot(path=str(OUT/'phone-plates.png'))
                 page.locator('[data-panel="plates"] .ex-plates .panel-close').click()
                 page.evaluate("draft.exercises[0].ref.weightUnit='lb';renderWorkout();saveDraft()")
-                expect(page.locator('#plateStrip')).to_contain_text('100 kg · 220 lb')
+                expect(page.locator('.platestrip-lb')).to_contain_text('220')
+                expect(page.locator('#plateStrip')).to_contain_text('100 kg')
                 assert page.evaluate('draft.exercises[0].sets[0].kg') in ('20','100')
                 assert page.evaluate("draft.exercises[0].sets.find(s=>s.type==='normal').kg")=='100'
                 # Swipe must target the set row itself, not another child of the swipe wrapper.
