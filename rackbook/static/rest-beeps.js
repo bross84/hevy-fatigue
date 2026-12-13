@@ -6,7 +6,7 @@
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved && Object.hasOwn(tones, saved.tone) && Number.isFinite(saved.volume))
-      prefs = {...prefs, enabled: saved.enabled === true, warning: saved.warning === true,
+      prefs = {...prefs, enabled: saved.enabled === true, both: saved.both === true, warning: saved.warning === true,
         tone: saved.tone, volume: Math.max(5, Math.min(100, saved.volume))};
   } catch { /* Default to silent. */ }
 
@@ -25,6 +25,7 @@
     previousType = undefined;
   }
   function stop() {
+    generation++;
     deadline = null;
     release();
   }
@@ -51,10 +52,13 @@
       return false;
     }
   }
+  function ready() {
+    return !document.hidden && context?.state === "running" &&
+      (!navigator.audioSession || navigator.audioSession.type === "ambient");
+  }
   function play(settings, count) {
     try {
-      if (document.hidden || context?.state !== "running" ||
-          (navigator.audioSession && navigator.audioSession.type !== "ambient")) return false;
+      if (!ready()) return false;
       const base = context.currentTime + .015;
       for (let i = 0; i < count; i++) {
         const tone = context.createOscillator(), gain = context.createGain();
@@ -73,35 +77,74 @@
     } catch { return false; }
   }
   function start(end) {
+    generation++;
     if (releaseTimer) release();
     deadline = end;
     warned = end - Date.now() <= 15000;
     if (prefs.enabled) void arm();
   }
+  let generation = 0;
   function tick(end, now) {
     if (end !== deadline) return;
     const left = end - now;
     if (left <= 0) {
       deadline = null;
-      if (prefs.enabled && left > -1500 && play(prefs, 3))
-        releaseTimer = setTimeout(release, 950);
-      else release();
+      if (!prefs.enabled || left <= -1500 || !ready()) return release();
+      const current = ++generation;
+      const finish = allowed => {
+        if (current !== generation || deadline !== null) return;
+        if (allowed && play(prefs, 3)) releaseTimer = setTimeout(release, 950);
+        else release();
+      };
+      if (mode() === "auto") {
+        const eligible = () => current === generation && Date.now() - end < 1500 && ready();
+        RestAlerts.claim(end, eligible).then(granted => finish(granted && eligible()), () => finish(false));
+      } else finish(true);
     } else if (!warned && left <= 15000) {
       warned = true;
       if (prefs.enabled && prefs.warning && left > 13500) play(prefs, 2);
     }
   }
-  function label() { return "Rest beeps · " + (prefs.enabled ? "On" : "Off"); }
-  function open(button) {
+  const names = {off: "Off", auto: "Automatic", beeps: "Timer beeps", push: "Push notification", both: "Beeps + push"};
+  const hints = {
+    off: "Only the visual timer will run.",
+    auto: "Beeps while Log is visible and audio is ready. Otherwise a push follows about two seconds later. Requires a connection.",
+    beeps: "Three beeps while Log is visible. No lock-screen notification.",
+    push: "One notification when rest ends, even with the screen locked.",
+    both: "Plays beeps in Log and sends a notification. You may hear both."
+  };
+  function mode() {
+    if (!globalThis.RestAlerts?.subscribed()) return prefs.enabled ? "beeps" : "off";
+    return prefs.enabled ? (prefs.both ? "both" : "auto") : "push";
+  }
+  function label() { return "Rest alert · " + names[mode()]; }
+  function open(button, saved) {
     const dialog = document.getElementById("beepDialog");
     const form = dialog.querySelector("form"), fields = form.elements;
     const status = dialog.querySelector('[role="status"]');
-    status.textContent = "Test with music playing before enabling. Silent mode may mute the beeps.";
-    fields.enabled.checked = prefs.enabled;
+    const pushTest = document.getElementById("pushTest");
+    const save = form.querySelector('[type="submit"]');
+    const cancel = document.getElementById("beepCancel");
+    const usesSound = () => ["auto", "both", "beeps"].includes(fields.mode.value);
+    const usesPush = () => ["auto", "both", "push"].includes(fields.mode.value);
+    fields.mode.value = mode();
+    function update() {
+      const push = RestAlerts.describe();
+      document.getElementById("modeHint").textContent = hints[fields.mode.value];
+      document.getElementById("soundOptions").hidden = !usesSound();
+      pushTest.hidden = !usesPush() || !push.enabled;
+      pushTest.textContent = "Send test alert";
+      save.disabled = usesPush() && !!push.disabled;
+      status.textContent = save.disabled ? (push.desc || push.label) :
+        usesSound() ? "Test with music playing. Silent mode may mute the beeps." : "";
+    }
+    fields.mode.onchange = update;
+    pushTest.onclick = () => RestAlerts.test(pushTest);
+    update();
     fields.warning.checked = prefs.warning;
     fields.tone.value = prefs.tone;
     fields.volume.value = prefs.volume;
-    const read = () => ({enabled: fields.enabled.checked, warning: fields.warning.checked,
+    const read = () => ({enabled: usesSound(), both: fields.mode.value === "both", warning: fields.warning.checked,
       tone: fields.tone.value, volume: Number(fields.volume.value)});
     const unavailable = "Can’t play mixed audio. Check browser support and Silent mode.";
     document.getElementById("beepTest").onclick = async () => {
@@ -111,18 +154,32 @@
       clearTimeout(releaseTimer);
       if (!prefs.enabled || !deadline) releaseTimer = setTimeout(release, 950);
     };
-    document.getElementById("beepCancel").onclick = () => dialog.close();
+    cancel.onclick = () => dialog.close();
+    dialog.oncancel = event => { if (cancel.disabled) event.preventDefault(); };
     form.onsubmit = async event => {
       event.preventDefault();
       const next = read();
-      if (next.enabled && !await arm()) { status.textContent = unavailable; return; }
-      if (!dialog.open) { if (!prefs.enabled || !deadline) release(); return; }
-      try { localStorage.setItem(key, JSON.stringify(next)); }
-      catch { status.textContent = "Couldn’t save sound settings on this device."; release(); return; }
+      const push = usesPush();
+      save.disabled = cancel.disabled = fields.mode.disabled = true;
+      try {
+        // Permission and audio activation both need to start inside this tap.
+        const audio = next.enabled ? arm() : Promise.resolve(true);
+        if (!push && !await audio) { status.textContent = unavailable; return; }
+        await RestAlerts.setPush(push);
+        await audio;
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        status.textContent = "Couldn’t save the alert. Check notification permission and your connection.";
+        if (!prefs.enabled || !deadline) release();
+        return;
+      } finally {
+        save.disabled = cancel.disabled = fields.mode.disabled = false;
+      }
       prefs = next;
       if (prefs.enabled && deadline) { clearTimeout(releaseTimer); releaseTimer = null; }
       else release();
       button.textContent = label();
+      saved();
       dialog.close();
     };
     dialog.showModal();

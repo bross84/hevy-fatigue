@@ -9,8 +9,8 @@ const html = read('log.html').replaceAll('\r\n', '\n');
 const running = html.slice(html.indexOf('if (restEnd !== null) {\n      restSheet = openSheet('),
   html.indexOf('const ex = restNextEx(), items'));
 assert.match(running, /\.\.\.restAlertItems\(\)/);
-assert.match(running, /v === "alerts"\) toggleRestAlerts\(restSheet\.buttons\.alerts\)/);
-assert.match(html, /function restAlertItems\(\)[\s\S]*?v: "alerts", cls: "rest-alert", stay: true, \.\.\.state/);
+assert.match(running, /v === "alerts"\) openRestAlert\(restSheet\.buttons\.alerts\)/);
+assert.match(html, /function restAlertItems\(\)[\s\S]*?v: "alerts", cls: "rest-alert", stay: true, label: RestBeeps.label/);
 assert.match(html, /items\.push\(\.\.\.restAlertItems\(\)\)/);
 
 const store = new Map();
@@ -21,7 +21,10 @@ const subscription = {endpoint: 'https://web.push.apple.com/test-device',
   toJSON: () => ({endpoint: subscription.endpoint, keys: {p256dh: 'k', auth: 'a'}})};
 const exercise = {id: 'bench', title: 'Bench Press', sets: [{done: true}, {}, {}]};
 const context = vm.createContext({
-  AbortSignal, Promise, setImmediate,
+  AbortSignal, Promise, setImmediate, setTimeout: (...args) => setTimeout(...args).unref(),
+  RestBeeps: {label: () => 'Rest alert · Off', async open(button, saved) {
+    await context.RestAlerts.setPush(true); saved();
+  }},
   localStorage: {
     getItem: key => store.has(key) ? store.get(key) : null,
     setItem: (key, value) => store.set(key, String(value)),
@@ -54,9 +57,9 @@ const button = () => ({textContent: '', append() {}, disabled: false});
   assert.equal(row.v, 'alerts');
   assert.equal(row.cls, 'rest-alert');
   assert.equal(row.stay, true);
-  assert.equal(row.label, 'Turn on rest alerts');
+  assert.equal(row.label, 'Rest alert · Off');
   context.restEnd = Date.now() + 90000;
-  await vm.runInContext('toggleRestAlerts', context)(button());
+  await vm.runInContext('openRestAlert', context)(button());
   await settle();
   assert.equal(store.get('training.restAlertEndpoint'), subscription.endpoint);
   assert.deepEqual(calls.map(c => c[1]), ['POST', 'PUT']);
@@ -64,7 +67,7 @@ const button = () => ({textContent: '', append() {}, disabled: false});
 
   // With no rest running, turning alerts on does not schedule anything.
   store.clear(); calls.length = 0; context.restEnd = null; context.Notification.permission = 'default';
-  await vm.runInContext('toggleRestAlerts', context)(button());
+  await vm.runInContext('openRestAlert', context)(button());
   await settle();
   assert.deepEqual(calls.map(c => c[1]), ['POST']);
 

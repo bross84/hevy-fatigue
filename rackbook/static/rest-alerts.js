@@ -1,6 +1,7 @@
 (() => {
   const storageKey = "training.restAlertEndpoint";
   let queue = Promise.resolve();
+  let pending = null;
   function endpoint() {
     try { return localStorage.getItem(storageKey); } catch { return null; }
   }
@@ -16,23 +17,46 @@
   function sync(end, exercise) {
     // Capture the timer at the tap. Serialize requests so a skip cannot lose to a slower start.
     const device = endpoint();
+    pending = null;
     if (!device) return;
+    // Rest restoration can run before the deferred sound controls load.
+    let automatic = false;
+    try {
+      const sound = JSON.parse(localStorage.getItem("training.restBeeps"));
+      automatic = sound?.enabled === true && sound.both !== true;
+    } catch {}
+    const ticket = {end, device, id: null};
+    if (automatic && end !== null) pending = ticket;
     const working = (exercise?.sets || []).filter(set => set.type !== "warmup");
     const next = working.findIndex(set => !set.done);
     const exercise_title = exercise?.title || "";
     const next_set_label = next < 0 ? "" : "set " + (next + 1) + " of " + working.length;
-    queue = queue.then(() => {
+    queue = queue.then(async () => {
       const seconds = Math.ceil((end - Date.now()) / 1000);
       if (end === null) return request("rest-alert", "DELETE", {endpoint: device});
-      if (seconds > 0) return request("rest-alert", "PUT", {
-        endpoint: device, remaining_seconds: seconds, exercise_title, next_set_label
-      });
+      if (seconds > 0) {
+        const response = await request("rest-alert", "PUT", {
+          endpoint: device, remaining_seconds: seconds, exercise_title, next_set_label, automatic
+        });
+        if (automatic) ticket.id = Number(response.headers.get("X-Rest-Alert-Id"));
+      }
     }).catch(error => {
       // 404 means the server no longer has this phone's subscription, so "on" would be a lie.
       if (error?.status !== 404 || end === null || endpoint() !== device) return;
       try { localStorage.removeItem(storageKey); } catch { /* storage unavailable */ }
       try { api.onLost?.(); } catch { /* the message is best effort */ }
     });
+  }
+  async function claim(end, ready) {
+    const ticket = pending;
+    if (!ticket || ticket.end !== end) return false;
+    await queue;
+    if (ticket !== pending || !ticket.id || !ready()) return false;
+    try {
+      const response = await request("claim", "POST", {endpoint: ticket.device, alert_id: ticket.id});
+      const result = await response.json();
+      return result.claimed === true && pending === ticket;
+    } catch { return false; }
   }
   function describe() {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -43,7 +67,7 @@
       return {label: "Turn on rest alerts", desc: "Allow notifications for this app in Settings → Notifications.", disabled: true};
     if (endpoint() && globalThis.Notification?.permission === "granted")
       return {label: "Rest alerts on ✓", desc: "Tap to turn off on this device", enabled: true};
-    return {label: "Turn on rest alerts", desc: "Chime on your lock screen when rest ends.",
+    return {label: "Turn on rest alerts", desc: "Push notifications aren’t available in this browser.",
       disabled: !("PushManager" in globalThis && "Notification" in globalThis && navigator.serviceWorker)};
   }
   function render(button, state) {
@@ -55,20 +79,24 @@
     }
     button.disabled = !!state.disabled;
   }
-  async function toggle(button) {
-    button.disabled = true;
-    try {
-      if (endpoint() && Notification.permission === "granted") {
-        const registration = await navigator.serviceWorker.ready;
-        const subscription = await registration.pushManager.getSubscription();
+  async function setPush(enabled) {
+      if (!enabled) {
+        if (!endpoint()) return;
         await queue;
         await request("subscription", "DELETE", {endpoint: endpoint()});
         localStorage.removeItem(storageKey);
-        if (subscription) await subscription.unsubscribe();
+        pending = null;
+        try {
+          const registration = await navigator.serviceWorker.getRegistration();
+          const subscription = await registration?.pushManager.getSubscription();
+          if (subscription) await subscription.unsubscribe();
+        } catch { /* Server already removed this device. */ }
       } else {
+        if (endpoint() && Notification.permission === "granted") return;
         // iOS requires the permission prompt directly in the tap handler.
         if (await Notification.requestPermission() === "granted") {
-          const registration = await navigator.serviceWorker.ready;
+          const registration = await Promise.race([navigator.serviceWorker.ready,
+            new Promise((_, reject) => setTimeout(() => reject(Error("Worker unavailable")), 8000))]);
           let subscription = await registration.pushManager.getSubscription();
           if (!subscription) {
             const response = await request("vapid-public-key", "GET");
@@ -80,13 +108,8 @@
           }
           await request("subscription", "POST", subscription.toJSON());
           localStorage.setItem(storageKey, subscription.endpoint);
-        }
+        } else throw Error("Notifications unavailable");
       }
-    } catch {
-      render(button, {...describe(), desc: "Couldn’t update rest alerts. Check your connection and try again."});
-      return;
-    }
-    render(button, describe());
   }
   async function test(button) {
     const device = endpoint();
@@ -105,6 +128,6 @@
     }
     render(button, {label: "Send test alert", desc});
   }
-  const api = {sync, describe, render, toggle, test, onLost: null};
+  const api = {sync, describe, claim, setPush, subscribed: () => !!endpoint(), test, onLost: null};
   globalThis.RestAlerts = api;
 })();

@@ -1179,3 +1179,13 @@ oscillators and three saved low tones on a timed completion after reload.
 Simulated session tests covered mixing, unavailable audio, skip, timing and
 visibility. Actual iPhone music continuity, audibility and deployed behavior
 remain unverified.
+
+## Unified rest alert verification (2026-12-13)
+
+Docker build and mocked startup passed. Offline tests passed for Rackbook
+(676), host (449) and JavaScript (50). Edge at 390px verified one settings
+row, all five modes, mid-rest changes, reload and skip. Automatic produced
+three oscillator starts and no recorded push while visible, then one recorded
+push and no additional tones with simulated hidden state. Only explicit both
+produced both. Tests covered stale, cross-device, repeated and worker-owned
+claims. No real phone, live provider or deployed-data checks were performed.
