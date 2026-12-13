@@ -628,6 +628,11 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
             <td>Contributes to soreness composite in fatigue formula</td>
           </tr>
           <tr>
+            <td>sore_arms</td>
+            <td>Biceps/triceps soreness signal (optional)</td>
+            <td>Arms row of the Pattern stress card only; not in the fatigue formula</td>
+          </tr>
+          <tr>
             <td>joint_upper / joint_lower</td>
             <td>Upper and lower joint discomfort signals</td>
             <td><em>Advisory only</em> - excluded from fatigue formula</td>
@@ -962,20 +967,24 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         </div>
         <div class="pattern-card">
           <div class="pattern-name">Push</div>
-          <div class="pattern-desc">Press, push-up, dip patterns</div>
+          <div class="pattern-desc">Press, push-up, dip, close-grip and JM press</div>
         </div>
         <div class="pattern-card">
           <div class="pattern-name">Pull</div>
-          <div class="pattern-desc">Row, pull-up, curl patterns</div>
+          <div class="pattern-desc">Row, pulldown, pull-up, face pull</div>
+        </div>
+        <div class="pattern-card">
+          <div class="pattern-name">Arms</div>
+          <div class="pattern-desc">Curls, pushdowns, triceps extensions, skull crushers</div>
         </div>
       </div>
 
-      <p>Each exercise in exercise_mappings carries percentage weights across the four pattern columns (pct_quad_dom, pct_posterior, pct_upper_push, pct_upper_pull). Session stress is apportioned to each pattern bucket proportionally based on these weights. For conditioning sessions where no exercise mappings exist, the system falls back to an equal 25/25/25/25 distribution across all four buckets.</p>
+      <p>Each exercise in exercise_mappings carries percentage weights across the five pattern columns (pct_quad_dom, pct_posterior, pct_upper_push, pct_upper_pull, pct_arms). Arms holds biceps and triceps isolation work so it doesn't count as back or chest stress; its soreness rating is optional and is not part of the daily fatigue score. Session stress is apportioned to each pattern bucket proportionally based on these weights. For conditioning sessions where no exercise mappings exist, the system falls back to an equal 25/25/25/25 distribution across all four buckets.</p>
 
       <p>Each pattern bucket runs its own parallel EWMA, producing per-pattern ATL, CTL, and TSB. This powers the Pattern stress card and the Per-Pattern Fatigue Trend chart on the dashboard.</p>
 
       <h3>Pattern stress card</h3>
-      <p>The dashboard's Pattern stress card is a table with one row per pattern (Knee, Hip, Push, Pull) and three columns, each shown as a word plus a fill bar:</p>
+      <p>The dashboard's Pattern stress card is a table with one row per pattern (Knee, Hip, Push, Pull, Arms) and three columns, each shown as a word plus a fill bar:</p>
 
       <table class="ref-table">
         <thead><tr><th>Column</th><th>What it shows</th></tr></thead>
@@ -1018,14 +1027,14 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <thead><tr><th>Condition</th><th>Label</th></tr></thead>
         <tbody>
           <tr><td><code>is_conditioning</code> = true</td><td>Conditioning</td></tr>
-          <tr><td>Otherwise, argmax across <code>pct_quad_dom</code>, <code>pct_posterior</code>, <code>pct_upper_push</code>, <code>pct_upper_pull</code></td><td>Knee / Hip / Push / Pull</td></tr>
+          <tr><td>Otherwise, argmax across <code>pct_quad_dom</code>, <code>pct_posterior</code>, <code>pct_upper_push</code>, <code>pct_upper_pull</code>, <code>pct_arms</code></td><td>Knee / Hip / Push / Pull / Arms</td></tr>
           <tr><td>All pct values are zero</td><td>Unassigned</td></tr>
         </tbody>
       </table>
 
       <div class="info-card callout-blue">
         <div class="callout-label">Tie-break order</div>
-        <p>If two or more pct columns are tied for the maximum value, the app uses insertion order to break the tie: Knee → Hip → Push → Pull.</p>
+        <p>If two or more pct columns are tied for the maximum value, the app uses insertion order to break the tie: Knee → Hip → Push → Pull → Arms.</p>
       </div>
     </section>
 
@@ -1334,7 +1343,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <h2>Fatigue Trend chart</h2>
       </div>
 
-      <p>The dashboard's <strong>Fatigue Trend</strong> chart covers the past 7 days, with short weekday labels and a 0–20 y-axis (higher = more fatigued).</p>
+      <p>The dashboard's <strong>Fatigue Trend</strong> chart covers the past 30 days, with date labels and a 0–20 y-axis (higher = more fatigued).</p>
 
       <ul class="doc-list">
         <li><strong>Solid line</strong> — the smoothed fatigue trend (the headline number from §08b).</li>
@@ -1370,10 +1379,10 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <li><strong>Weekly review notice</strong> — appears only when a planned week (microcycle) is finished, with a link to review it in AI Coach.</li>
         <li><strong>Coaching call banner</strong> — appears only when a joint rating has been above your usual for 3 of your last 7 check-ins, with a link to the call; after a "carry on" decision it shrinks to one quiet line (see §09).</li>
         <li><strong>Readiness</strong> — the fatigue score out of 20 with its Subjective / Objective / Combined breakdown, a <strong>Log Workout</strong> button, the check-in banner when today has no check-in, and the AI coach's daily recommendation when one is available.</li>
-        <li><strong>Pattern stress</strong> — Load, Soreness and Trend for Knee, Hip, Push and Pull (see §06).</li>
+        <li><strong>Pattern stress</strong> — Load, Soreness and Trend for Knee, Hip, Push, Pull and Arms (see §06).</li>
         <li><strong>Fatigue Trend</strong> — the 7-day chart described in §08c.</li>
         <li><strong>Volume · Fatigue</strong> — daily Tonnage / RPE Load / Sets bars with the 7-day fatigue line; 4 / 8 / 12 weeks or a custom range (see §06d).</li>
-        <li><strong>Per-Pattern Fatigue Trend</strong> — four lines (Knee, Hip, Push, Pull) over the last 30 days. Toggle between ATL (stress-weighted load) and Tonnage, with 7 / 14 / 30-day smoothing.</li>
+        <li><strong>Per-Pattern Fatigue Trend</strong> — five lines (Knee, Hip, Push, Pull, Arms) over the last 30 days. Toggle between ATL (stress-weighted load) and Tonnage, with 7 / 14 / 30-day smoothing.</li>
         <li><strong>Recent sessions</strong> — up to seven recent sessions with type, title, date, duration and sRPE. Tapping one opens it in Workouts.</li>
         <li><strong>Joint Advisory</strong> — appears only when a joint rating triggers an advisory (see §09).</li>
       </ul>

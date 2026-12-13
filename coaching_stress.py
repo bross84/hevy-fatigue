@@ -11,8 +11,9 @@ from statistics import median
 from rackbook import stress_index
 
 RECENT_SESSIONS = 6
-PATTERNS = ('knee', 'hip', 'push', 'pull')
-PATTERN_COLUMNS = dict(knee='pct_quad_dom', hip='pct_posterior', push='pct_upper_push', pull='pct_upper_pull')
+PATTERNS = ('knee', 'hip', 'push', 'pull', 'arms')
+PATTERN_COLUMNS = dict(knee='pct_quad_dom', hip='pct_posterior', push='pct_upper_push', pull='pct_upper_pull',
+                       arms='pct_arms')
 WINDOW_DAYS = 7          # rolling windows end on the report date; never a calendar week
 WINDOWS_SHOWN = 9        # the latest window (the last 7 days) and the eight before it
 MIN_TYPICAL_WINDOWS = 4
@@ -28,14 +29,14 @@ LIMITATIONS = (
     'Stress index: imported Hevy sets carry no set type, so warm-ups cannot be separated and may be '
     'counted; blank RPEs are estimated at 5 (counted in estimated_sets). Sessions without a start '
     'time are not scored (unscored_sessions). History before the six-month window is not used.',
-    'Pattern stress index: each movement session’s stress is split across knee/hip/push/pull by the '
+    'Pattern stress index: each movement session’s stress is split across knee/hip/push/pull/arms by the '
     'current exercise_mappings percentages (accessories are not discounted; editing a mapping re-attributes '
     'history). Auto-classified mappings may be wrong (see reviewed_share). Mappings that are missing or do '
     'not sum to 1 are kept in unmapped, and conditioning exercises are excluded. Windows are rolling 7 local '
     'days ending on the report date, not calendar weeks; the latest window is the last 7 days. Attributed '
     'totals are not recovery limits.')
 PATTERN_DESCRIPTION = (
-    'Rackbook stress index attributed to knee, hip, push and pull from the exercise mapping percentages, '
+    'Rackbook stress index attributed to knee, hip, push, pull and arms from the exercise mapping percentages, '
     'summed over rolling 7-day windows. This is a different quantity from the host Pattern Stress card '
     '(ATL/CTL, soreness).')
 
@@ -140,7 +141,7 @@ def _bucket():
 def _add(bucket, score, weights):
     """Add a session score by pattern weight, or to unmapped when there are no valid weights."""
     parts = [('unmapped', 1., bucket['unmapped'])] if weights is None else [
-        (p, weights[p], bucket['patterns'][p]) for p in PATTERNS if weights[p] > 0]
+        (p, weights.get(p, 0.), bucket['patterns'][p]) for p in PATTERNS if weights.get(p, 0.) > 0]
     for _, share, target in parts:
         for field in ('total', 'central', 'peripheral'):
             target[field] += score[field] * share

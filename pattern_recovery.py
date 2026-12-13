@@ -3,7 +3,8 @@ from datetime import date, timedelta
 from recommendations import MIN_CHECKINS, RESET_GAP_DAYS, RECOVERY_ALPHA
 
 VERSION = 'pattern-recovery-v1'
-FIELDS = dict(knee='sore_quad_dom', hip='sore_posterior',push='sore_upper_push',pull='sore_upper_pull')
+FIELDS = dict(knee='sore_quad_dom', hip='sore_posterior',push='sore_upper_push',pull='sore_upper_pull',
+              arms='sore_arms')  # arms (#253): optional rating; blank follows the missing-data rules
 
 
 def load_signal(atl, ctl):

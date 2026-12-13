@@ -137,7 +137,7 @@ with (OUT / 'preview.log').open('w', encoding='utf-8') as log:
             check_card_geometry(page, 2560)
             expect(page.locator('#hostSidebar')).to_be_visible()
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-            expected = page.request.get(URL + '/api/readiness/combined-history?days=7').json()
+            expected = page.request.get(URL + '/api/readiness/combined-history?days=30').json()
             expected_points = [row.get('smoothed_score') if row.get('data_sufficient') else None for row in expected]
             actual = page.evaluate('todayReadinessChart.data.datasets[0].data')
             assert actual == expected_points, (actual, expected_points)

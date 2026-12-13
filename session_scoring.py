@@ -58,7 +58,7 @@ def set_counts(rows, cond_titles=frozenset()):
 
 
 def pattern_split(maps):
-    """Average knee/hip/push/pull shares of a no-lifting session's exercises, or None for plain
+    """Average knee/hip/push/pull/arms shares of a no-lifting session's exercises, or None for plain
     cardio (no mapping, or mappings with no pattern share at all)."""
     if not maps:
         return None
@@ -67,9 +67,10 @@ def pattern_split(maps):
     post = sum(m.pct_posterior or 0.0 for m in maps) / n
     push = sum(m.pct_upper_push or 0.0 for m in maps) / n
     pull = sum(m.pct_upper_pull or 0.0 for m in maps) / n
-    if quad + post + push + pull <= 0.0:
+    arms = sum(getattr(m, 'pct_arms', 0.0) or 0.0 for m in maps) / n
+    if quad + post + push + pull + arms <= 0.0:
         return None
-    return {'knee': quad, 'hip': post, 'push': push, 'pull': pull}
+    return {'knee': quad, 'hip': post, 'push': push, 'pull': pull, 'arms': arms}
 
 
 def verify_retired_days(db, models):

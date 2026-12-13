@@ -89,16 +89,24 @@ assert.ok(!fs.existsSync('rackbook/recent.html'),'Recent page retired');
 assert.match(between('async function toggleSessionDetail','\nfunction '),/trainingUrl\('\/workout-record\/'\)/);
 const detailCtx=vm.createContext({});
 vm.runInContext('function escHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}'+
+  'function _fmt1(n){return (Math.round(Number(n)*10)/10).toFixed(1);}'+
   between('// Sets in the order they were done (#198)','async function _sorenessRequest'),detailCtx);
-const hostDetail={exercises:[{exercise_title:'Squat (Barbell)',exercise_id:'sq',notes:'Belt on top set'},
-                             {exercise_title:'Bench Press (Barbell)',exercise_id:'bp',notes:null}],
+const hostDetail={exercises:[{exercise_title:'Squat (Barbell)',exercise_id:'sq',notes:'Belt on top set',top_e1rm:361.2,total_volume:2260,total_reps:8,
+                               stress:{rated_sets:1,central:3.5,peripheral:4.25,total:7.75}},
+                             {exercise_title:'Bench Press (Barbell)',exercise_id:'bp',notes:null,top_e1rm:null,total_volume:925,total_reps:5,
+                               stress:{rated_sets:0,central:null,peripheral:null,total:null}}],
   sets:[{exercise_title:'Squat (Barbell)',weight_lbs:314.99,reps:3,rpe:8},{exercise_title:'Squat (Barbell)',weight_lbs:275,reps:5,rpe:null},
         {exercise_title:'Bench Press (Barbell)',weight_lbs:185,reps:5,rpe:null,rir:2}]};
 // Logged only in Hevy: imported working sets, numbered in order, notes kept.
 let out=detailCtx._sessionSetList({...hostDetail,record:{recorded:false,soreness_editable:false,exercises:[]}});
 assert.ok(out.indexOf('1. Squat')<out.indexOf('2. Bench'),'order done');
-assert.match(out,/Belt on top set/);assert.match(out,/315 × 3 @8/);assert.match(out,/275 × 5 · <span class="unrated">no RPE/);
-assert.match(out,/185 × 5 @8/,'RIR 2 reads as RPE 8');
+assert.match(out,/Belt on top set/);assert.match(out,/<span>315 × 3<\/span><span class="set-rpe">8<\/span>/);
+assert.match(out,/<span>275 × 5<\/span><span class="set-rpe"><span class="unrated">—<\/span>/);
+assert.match(out,/<span>185 × 5<\/span><span class="set-rpe">8<\/span>/,'RIR 2 reads as RPE 8');
+assert.match(out,/E1RM<\/div><div class="stat-value">361.2/,'exercise stats strip');
+assert.match(out,/VOL\.<\/div><div class="stat-value">2,260/);assert.match(out,/NL<\/div><div class="stat-value">8</);
+assert.match(out,/TS<\/div><div class="stat-value">7.75/);assert.match(out,/PS<\/div><div class="stat-value">4.25/);assert.match(out,/CS<\/div><div class="stat-value">3.50/);
+assert.match(out,/TS<\/div><div class="stat-value">—/,'an exercise with no rated sets shows a dash for stress');
 assert.ok(!out.includes('warmup'),'no warm-ups without the app record');
 assert.equal(detailCtx._sessionSorenessButton({record:{soreness_editable:false}}),'');
 assert.equal(detailCtx._sessionSorenessButton({}),'');
@@ -109,10 +117,11 @@ const record={recorded:true,soreness_editable:true,exercises:[
   {exercise_template_id:'bp',title:'Bench Press (Barbell)',sets:[{set_type:'normal',weight_kg:83.91,reps:5,rpe:null,target_rpe:7}]}]};
 out=detailCtx._sessionSetList({...hostDetail,record});
 assert.ok(out.indexOf('1. Squat')<out.indexOf('2. Bench'));
-assert.match(out,/session-set-chip warmup">W 132.3 × 5</);
-assert.match(out,/315 × 3 · Rx RPE 8 · Act RPE 8/);
-assert.match(out,/275 × 5 · Rx RPE 7 · Act RPE 5.5/);
-assert.match(out,/185 × 5 · Rx RPE 7 · <span class="unrated">no RPE/);
+assert.match(out,/<span class="set-no warmup">W<\/span><span>132.3 × 5<\/span>/);
+assert.match(out,/<span class="set-no">1<\/span><span>315 × 3<\/span><span class="set-rpe">8<\/span>/);
+assert.match(out,/<span class="set-no">2<\/span><span>275 × 5<\/span><span class="set-rpe">5.5<\/span>/,'low exact RPEs show');
+assert.match(out,/<span>185 × 5<\/span><span class="set-rpe"><span class="unrated">—<\/span>/);
+assert.ok(!out.includes('Rx RPE'),'targets are left off');
 assert.match(out,/Belt on top set/);
 assert.match(detailCtx._sessionSorenessButton({record}),/Edit soreness/);
 console.log('session log details: ok');

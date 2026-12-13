@@ -74,7 +74,7 @@ This response format replaces the longer review format for the first answer.
 """
 
 RATINGS = ('tiredness', 'perceived_recovery', 'sore_quad_dom', 'sore_posterior',
-           'sore_upper_push', 'sore_upper_pull', 'joint_upper', 'joint_lower')
+           'sore_upper_push', 'sore_upper_pull', 'joint_upper', 'joint_lower', 'sore_arms')  # arms is optional (#253)
 
 # Abstract-level summaries, checked against the linked publication records.
 # These are principles and limitations, never personalized thresholds.
@@ -188,7 +188,7 @@ with that movement's own typical range and recent sessions. Never add stress acr
 it a recovery limit, fatigue measurement or optimal zone, and treat below/usual/elevated as context, not a
 reason by itself to add or remove work. Estimated-RPE sets, unknown-role imported sets (warm-ups cannot be
 separated), unscored sessions and a provisional baseline all lower confidence; say so when relevant.
-pattern_stress_index attributes those totals to knee/hip/push/pull by the exercise mapping percentages and
+pattern_stress_index attributes those totals to knee/hip/push/pull/arms by the exercise mapping percentages and
 sums them over rolling 7-day windows ending on the report date (never calendar weeks; the last window is
 the last 7 days). It is not the host Pattern Stress card. Compare a window only with that pattern's own
 typical_window and recent windows, and keep in mind how many sessions each window held. A low push or pull week can simply be a lower-body week. Mapping
@@ -674,6 +674,7 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
             'Six calendar months of stored data; missing imports are not proof of no training.',
             'Imported set roles and historical targets are unknown. Unknown-role sets are not asserted to be working sets.',
             'Daily check-ins are date-only; pretraining soreness uses a separate 0–3 scale, daily ratings use 0–4 (higher is worse).',
+            'sore_arms is an optional biceps/triceps soreness rating; it is blank on days before it was asked or when skipped, and it is not part of the daily fatigue score.',
             'Motivation 0–4 is separate from fatigue (0 eager, 4 dreading it). Missing answers are unknown. A confirmed check-in without a linked workout proves neither training nor skipping. Motivation recorded_at/timing are client-reported; check-in recorded_at is server confirmation and saved_at is workout persistence time.',
             'Matched load comparisons require entered effort and the same reps, RPE, set role and automatic weight basis. No e1RM is invented for manual/unknown basis.',
             'Recent raw detail is bounded; full-window exposure counts, spacing and 7-day window set summaries are calculated before trimming.',
@@ -784,7 +785,7 @@ def _trim_to_budget(report, context_limit, report_size, current_ids, saved_plan_
     while over() and keep:
         keep -= 1
         for ex in report['exercises']: ex['recent_exposures']=ex['recent_exposures'][-keep:] if keep else []
-    if keep < RECENT_EXPOSURES:
+        # Note inside the loop, so the note's own size is checked before recent sessions are cut.
         notes[:] = [n for n in notes if not n.startswith('Per-exercise raw sets ')]
         note('Per-exercise raw sets omitted for context size; summaries retained.' if not keep else
              f'Per-exercise raw sets trimmed to the latest {keep} exposures per movement for context size; summaries retained.')

@@ -1220,6 +1220,20 @@ Web Push remains independent, so both sounds can occur when both are enabled.
 If music stays paused, disable rest beeps and reload Log. The prior image
 ignores the preference and can be restored without migrating data.
 
+## Arms stress group release checks (#253)
+
+Startup adds `exercise_mappings.pct_arms` (default 0) and the nullable `daily_readiness.sore_arms`, then once
+(app setting `migration_arms_group_v1`) moves unreviewed auto-classified curls and triceps isolation mappings
+to 100% Arms. Mappings reviewed by hand are untouched. No logging table changes. After an authorized update,
+open Patterns and set any reviewed curl or triceps isolation exercise to Arms if wanted (the "100% Arms" quick
+set), then do a check-in with an Arms rating and confirm the Pattern stress card shows an Arms row.
+
+Rollback to the prior image ignores both columns and scores the moved exercises as having no pattern share
+(their old Pull/Push share is not restored). To restore it, set those exercises back to Pull or Push in the
+prior image's Patterns tab. Keep the columns and the setting on rollback, so a re-release does not move
+mappings again.
+
+
 ## Unified rest alert acceptance (2026-12-13)
 
 Release the host, logger and versioned alert and beep scripts together.

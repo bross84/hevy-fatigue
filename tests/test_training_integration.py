@@ -761,7 +761,21 @@ with TestClient(main.app) as client, patch('rackbook.main.hevy_client.HevyClient
             result=subprocess.run([sys.executable,'-c',code],env=env,capture_output=True,text=True,encoding='utf-8',timeout=30)
             self.assertEqual(result.returncode,0,result.stderr)
             expected=json.loads(Path('tests/fixtures/monitoring-baseline.json').read_text())
-            self.assertEqual(json.loads(result.stdout.splitlines()[-1]),expected)
+            # The Arms lane (#253) was added after this baseline was recorded. Everything else must
+            # still match it exactly, and the fixture has no arm isolation work, so Arms stays empty.
+            arms=[]
+            def without_arms(value):
+                if isinstance(value,dict):
+                    if 'arms' in value: arms.append(value['arms'])
+                    return {k:without_arms(v) for k,v in value.items() if k!='arms'}
+                return [without_arms(v) for v in value] if isinstance(value,list) else value
+            self.assertEqual(without_arms(json.loads(result.stdout.splitlines()[-1])),expected)
+            self.assertTrue(arms)
+            for lane in arms:
+                if 'stress' in lane:
+                    self.assertEqual(dict(atl=0.0,ctl=0.0,stress=0.0,ton_atl=0.0,tsb=0.0),lane)
+                else:
+                    self.assertIsNone(lane['combined_signal']); self.assertIsNone(lane['soreness_rating'])
 
     def test_normal_and_full_sync_cannot_replace_exact_local_rpe(self):
         with tempfile.TemporaryDirectory() as folder:
