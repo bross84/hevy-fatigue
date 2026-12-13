@@ -3837,6 +3837,7 @@ let checkinPreviousOverflow;
 
 function openCheckinModal(trigger = document.activeElement) {
   if (checkinDialog.open) return;
+  if (_reloadIfNewDay()) return;
   checkinTrigger = trigger;
   checkinPreviousOverflow = document.body.style.overflow;
   checkinDialog.showModal();
@@ -3981,10 +3982,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     // A tab left open overnight still shows yesterday's check-in state; reload for the new day.
-    if (todayStr() !== _pageLoadedDate) { location.reload(); return; }
+    if (_reloadIfNewDay()) return;
     autoSync();
   });
-  setInterval(() => { if (!_autoSyncBusy && !document.getElementById('sync-note')?.classList.contains('fail')) _showSyncNote(); }, 60000);
+  // A window that stays visible past midnight never fires visibilitychange, so also check on
+  // focus, on restore from the back/forward cache, and once a minute.
+  window.addEventListener('focus', _reloadIfNewDay);
+  window.addEventListener('pageshow', _reloadIfNewDay);
+  setInterval(() => {
+    if (_reloadIfNewDay()) return;
+    if (!_autoSyncBusy && !document.getElementById('sync-note')?.classList.contains('fail')) _showSyncNote();
+  }, 60000);
 });
 
 // Tooltips: hover works by CSS; click/tap toggles visibility for touch devices.
@@ -4007,6 +4015,16 @@ function todayStr() {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+// The check-in form is stamped with the day the page loaded. A page left open past midnight
+// would keep yesterday's date, so reload once the day changes. Never reload under a check-in
+// someone is filling in; the modal-open path below reloads before they start.
+function _reloadIfNewDay() {
+  if (todayStr() === _pageLoadedDate) return false;
+  if (checkinDialog.open) return false;
+  location.reload();
+  return true;
 }
 
 function _setCheckinScaleValue(fieldId, value) {
