@@ -96,7 +96,7 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             assert len(page.request.get(URL+'/training/hevy/workouts').json()['workouts'])==2
             before=page.request.get(URL+'/training/api/mesocycles').json()
             assert len(before[0]['completed'])==1
-            # Unfinished editor fields survive reload and JSON transfer without
+            # Unfinished editor fields survive reload without
             # making them valid saved prescriptions or advancing a plan.
             page.goto(URL+'/training/microcycles');page.locator('#newPlan').click();page.locator('#addDay').click()
             page.get_by_role('button',name='+ Movement',exact=True).click()
@@ -104,20 +104,11 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             page.get_by_role('spinbutton',name='Reps',exact=True).first.fill('')
             page.reload();expect(page.locator('#editor')).to_be_visible()
             expect(page.get_by_role('spinbutton',name='Reps',exact=True).first).to_have_value('')
-            page.get_by_text('Transfer device draft',exact=True).click()
-            with page.expect_download() as download:page.get_by_role('button',name='Export draft JSON',exact=True).click()
-            file=OUT/'unfinished-editor.json';download.value.save_as(file)
-            data=json.loads(file.read_text());assert data['data']['plan']['weeks'][0]['sessions'][0]['exercises'][0]['sets'][0]['reps'] is None
-            # Exercise replacement confirmation against the existing local draft.
-            page.get_by_label('Import draft JSON',exact=True).set_input_files(file)
-            expect(page.locator('#editor')).to_be_visible()
-            expect(page.get_by_role('spinbutton',name='Reps',exact=True).first).to_have_value('')
-            assert any('Replace this device' in message for message in dialogs)
             assert page.request.get(URL+'/training/api/mesocycles').json()==before
             assert not errors,errors
             page.screenshot(path=str(OUT/'unfinished-editor-phone.png'),full_page=True)
             print(json.dumps({'stale_plan_correction':'passed','model_validation_correction':'passed',
-                'remote_mock_workouts':2,'plan_completions':1,'unfinished_editor_transfer':'passed','browser_errors':errors}))
+                'remote_mock_workouts':2,'plan_completions':1,'unfinished_editor_reload':'passed','browser_errors':errors}))
             browser.close()
     finally:
         server.terminate()

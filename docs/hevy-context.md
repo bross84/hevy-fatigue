@@ -1643,9 +1643,8 @@ palette, one button shape and one close button.
   dashboard check-in use the same 44px ✕ (`.close-x`, aria-label "Close"),
   top-right. The exercise search's "Cancel" became the ✕.
 - **Last session on a phone.** Under 600px the per-set "Last time" lines are
-  gone. One line under "Last session · date" lists last session's working sets,
-  grouping repeats: "100 kg × 8 @ 7 (2 sets), 100 kg × 8 @ 8". Tablets and
-  computers keep the Previous column. "Other sets from last session" stays.
+  gone. (Superseded 2026-12-13: see "Log screen: Finish, stats, lb figure and last
+  time" below.) Tablets and computers keep the Previous column.
 - **Exercise search.** "+ New exercise" and "Copy exercise" sit in their own
   dashed row above the results (Log and Plans). The windows they open keep their
   "Create exercise"/"Duplicate exercise" titles and behaviour.
@@ -2275,3 +2274,31 @@ that exact pending row before beeping. A failed or late claim stays quiet.
 No changes to the worker scope, notification handler or database schema.
 
 Tap a Workouts card summary or use Enter or Space to toggle details. Edit appears only when expanded. Editing locks the summary until Cancel or Save. Cancel keeps details open.
+
+Collapsed Workouts cards use compact spacing and place Edit and Show Details beside the summary at list widths of 500px or more. Opening either panel restores the expanded layout.
+
+## Log screen: Finish, stats, lb figure and last time (2026-12-13)
+
+- **Finish moved to a slim top bar.** `#workoutTopbar` (before `<main>`, shown only during a workout)
+  holds the workout name and the same `#finish` button, now labelled "Finish". It is sticky; the exercise
+  strip pins just under it (`--topbar-h`). The bottom bar no longer has a Finish button. Save recovery still
+  hides it, and opening the menu makes the bar inert like the rest of the page. Tapping Finish still only
+  validates and opens the confirmation; nothing saves without Confirm.
+- **Session stats row.** `#sessionStats` sits above the plate card: Duration, Volume (ticked working
+  sets, kg × reps, in the unit you lift in) and Sets (ticked working sets). It repaints with the
+  clock (`paintStats`), so a tick shows within a second.
+- **Weight in pounds on the plate card.** The loader stays in kg (plates, bar, "short"). The set's weight
+  in pounds is its own large figure on the left of the card (`.platestrip-lb`, `plateLine().lb`), whatever
+  unit the exercise lifts in; no lb figure until the set has a weight. The plates panel header is unchanged.
+- **Last session, once.** The date paragraph, the phone summary line and "Other sets from last session"
+  are replaced by a folded `.last-time` row under the sets: "Last time · Dec 12 · 8 sets" with the top set
+  (heaviest, then most reps, then highest RPE), opening to every set with the one you are on in bold. On a
+  phone the next unticked working set also shows "Last time: 115 kg × 3 @ 6" under its row. Tablets and
+  computers keep the Previous column and skip that line. With no previous sets the old status line
+  ("No previous sets", "Loading previous session…") stays.
+- **Transfer device draft removed.** The Export draft JSON / Import panel (`DraftTransfer.install`) is gone
+  from Log Workout and the microcycle editor. `draft-transfer.js` keeps its validation, export and import
+  functions: the microcycle editor still uses `validateEditor` to restore unsaved edits after a reload.
+- **TS error wording.** An unticked TS set now says "<exercise>: your TS set isn't ticked yet. Tick it if
+  you did it, or tap its TS label to make it a normal set."
+- The muscle map for the stats area is tracked in #282.

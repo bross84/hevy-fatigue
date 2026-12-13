@@ -6,11 +6,11 @@ vm.runInContext(html.slice(html.indexOf('  function plateLine('),html.indexOf(' 
 for(const weightUnit of ['kg','lb']) {
   const ex={ref:{weightUnit,barKg:20,chainKg:0},sets:[{kg:'100',type:'normal'}]};
   const before=JSON.stringify(ex),line=ctx.plateLine(ex,0);
-  assert.match(line.set,/100 kg · 220 lb/);assert.equal(line.short,'');
+  assert.match(line.set,/100 kg/);assert.equal(line.lb,220,'The weight in pounds is its own figure, whichever unit the exercise lifts in');assert.equal(line.short,'');
   assert.equal(JSON.stringify(ex),before,'Display cannot mutate canonical weights');
   assert.deepEqual(JSON.parse(JSON.stringify(line.plan.counts)),[[25,1],[15,1]]);
   ex.ref.barKg=0;ex.sets[0].kg='25';
-  const noBar=ctx.plateLine(ex,0);assert.match(noBar.set,/25 kg · 55 lb/);assert.equal(noBar.short,'');
+  const noBar=ctx.plateLine(ex,0);assert.match(noBar.set,/25 kg/);assert.equal(noBar.lb,55);assert.equal(noBar.short,'');
   assert.deepEqual(JSON.parse(JSON.stringify(noBar.plan.counts)),[[10,1],[2.5,1]]);assert.match(noBar.plates,/per side$/);
   ex.ref.barKg=30;ex.ref.chainKg=10;ex.sets[0].kg='100';
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.plateLine(ex,0).plan.counts)),[[25,1],[5,1]]);

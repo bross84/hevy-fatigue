@@ -312,6 +312,7 @@ const LoggerLayout = (() => {
     byId('loggerNavScrim').hidden = true;
     document.querySelector('main').inert = false;
     byId('bar').inert = false;
+    byId('workoutTopbar').inert = false;
     if (focus && !desktop.matches) byId('loggerMenu').focus();
   }
 
@@ -350,6 +351,7 @@ const LoggerLayout = (() => {
       byId('loggerNavScrim').hidden = !open;
       document.querySelector('main').inert = open;
       byId('bar').inert = open;
+      byId('workoutTopbar').inert = open;
       if (open) byId('loggerCloseMenu').focus();
     });
     byId('loggerCloseMenu').addEventListener('click', () => closeMenu());

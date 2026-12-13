@@ -2250,3 +2250,24 @@ Both Python suites passed in disposable Docker containers with networking disabl
 ## Compact Workouts cards (2026-12-13)
 
 Mocked Edge preview at 1100, 375 and 320px passed summary taps, keyboard expansion, expanded-only Edit, Cancel, collapse and a mocked verification PUT. Physical devices and deployed data remain unchecked.
+
+Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320px passed overflow and Edit/Details open-close checks with a synthetic workout. Physical devices and deployed data unchecked.
+
+## Log screen: top Finish, stats row, lb figure, last time — local, 2026-12-13
+
+- Mocked preview (`tools.preview_app`, disposable data) at 375×812 and 1280×800: Finish sits top right in the
+  sticky bar with the exercise strip pinned under it; the bottom bar shows Duration / Volume / Sets above the
+  plate card; the plate card shows "220 lb" large beside a kg loader line; "Last time · Dec 12 · 8 sets"
+  opens to all eight sets with the top set summarised; the phone shows "Last time: 115 kg × 3 @ 6" under
+  the set being logged; no Transfer device draft panel on Log Workout.
+- Node: `tests/test_recommendation_ui.cjs`, `tests/test_draft_transfer.cjs`, `tests/test_save_recovery_ui.cjs` and
+  every `rackbook/tests/*.cjs` pass after updating `test_log_rest_skip.cjs` (bar slice), `test_log_stabilization.cjs`
+  (lb is its own `line.lb`) and `test_save_recovery_ui.cjs` (slice end marker).
+- `python -X utf8 -m unittest discover -s tests`: 449 tests OK. `-s rackbook/tests -t .`: 675 tests, one error
+  (`test_real_signing_and_encryption_before_http`: `pywebpush` is not installed in this local Python; unrelated).
+- Baseline failures, identical on a clean checkout of HEAD and unrelated to this change:
+  `tools/check_stabilization_browser.py` stops at `Save and add to Hevy` (new-exercise dialog) after its
+  last-time and plate-card assertions pass; `tools/check_training_recovery_browser.py` times out filling the
+  editor's Reps field before its transfer section (that section was removed with the panel).
+- Not checked: physical phone, deployed data, the TS error text through the real Finish flow (the check-in
+  gate fires first in the mocked preview).

@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'log.html'), 'utf8');
 
 // Markup order and styling: Skip rest first, then -15 and +15; Start/Dismiss keep #restMain.
-const bar = html.slice(html.indexOf('<div id="rest" class="rest">'), html.indexOf('<button id="finish"'));
+const bar = html.slice(html.indexOf('<div id="rest" class="rest">'), html.indexOf('<div id="picker"'));
 const ids = [...bar.matchAll(/<(?:button|span) id="(\w+)"/g)].map(m => m[1]);
 assert.deepEqual(ids, ['restPick', 'restTime', 'restSkip', 'restMinus', 'restPlus', 'restMain']);
 assert.match(html, /\.rest\.active\.running \{ grid-template-columns: 0\.8fr 1fr 1fr; \}/);
