@@ -6,7 +6,7 @@ const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a);as
 
 const helpers=between('// Session Log filters (#200)','function setSessionLogFilter');
 const scroll=between('// Older sessions load as the list nears its end (#234)','function _resetSessionLogDetail');
-const render=between('function renderSessionLog(','\nasync function loadSessionLog');
+const render=between('function sessionRpeOptions(','\nasync function loadSessionLog');
 const loaders=between('async function loadSessionLog()','// ═══ Exercises info toggle');
 assert.ok(!html.includes('<button class="btn btn-secondary" onclick="loadMoreSessionLog()">Load More</button></div>` : \'\'}'),'old Load More block still present');
 
