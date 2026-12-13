@@ -66,7 +66,7 @@ Hevy Fatigue is a personal training load and fatigue monitoring dashboard. It sy
 |---|---|
 | `workout_logs` | `id`, `date`, `workout_title`, `exercise_title`, `set_number`, `workout_id`, `exercise_id`, `notes`, `weight_lbs`, `reps`, `rpe`, `rir`, `estimated_1rm`, `is_conditioning` |
 | `workout_sessions` | `id`, `hevy_workout_id`, `workout_date`, `workout_title`, `start_time`, `end_time`, `duration_minutes`, `modality`, `modality_confidence`, `verification_status`, `verified_at`, `srpe`, `created_at`, `updated_at`, `modality_note` |
-| `exercise_mappings` | `id`, `exercise_title`, `pct_quad_dom`, `pct_posterior`, `pct_upper_push`, `pct_upper_pull`, `source`, `is_reviewed`, `is_conditioning` (`pattern` string is not stored; label is derived at runtime from `pct_*` columns) |
+| `exercise_mappings` | `id`, `exercise_title`, `pct_quad_dom`, `pct_posterior`, `pct_upper_push`, `pct_upper_pull`, `pct_arms` (#253), `source`, `is_reviewed`, `is_conditioning` (`pattern` string is not stored; label is derived at runtime from `pct_*` columns) |
 | `exercise_canonical` | `exercise_id`, `canonical_title`, `created_at`, `updated_at` |
 
 Join note: `workout_logs.workout_id` joins to `workout_sessions.hevy_workout_id` (not `workout_sessions.id`).
@@ -103,7 +103,7 @@ From app setting `session_labels_retired_start` (#200) these labels no longer sc
 
 ### Movement Patterns
 
-Four patterns: Knee, Hip, Push, Pull. There is no fifth pattern bucket. Each exercise in `exercise_mappings` carries percentage weights across four columns (`pct_quad_dom`, `pct_posterior`, `pct_upper_push`, `pct_upper_pull`). Session stress is distributed to pattern buckets proportionally based on these weights. For conditioning sessions with no mapped exercises, the system falls back to 25/25/25/25 equal distribution.
+Five patterns since #253: Knee, Hip, Push, Pull, Arms. Each exercise in `exercise_mappings` carries percentage weights across five columns (`pct_quad_dom`, `pct_posterior`, `pct_upper_push`, `pct_upper_pull`, `pct_arms`); see "Arms stress group" below. Session stress is distributed to pattern buckets proportionally based on these weights. For conditioning sessions with no mapped exercises, the system falls back to 25/25/25/25 equal distribution.
 
 Updated 30OCT2026 at the user's request: `pattern_recovery.py` implements `pattern-recovery-v1`. The card separates exact 0–4 soreness, decaying load (`ATL / (2 × CTL)`, capped at 1) and a gradual fatigue trend. This supersedes the old clipped-TSB display, which dropped to zero at balance. Legacy `_pattern_tsb_signal` is retained for compatibility, not used by the active pattern card. Monitoring gaps never remove completed training from the EWMAs; unknown ratings are not zero. See README Pattern Stress for evidence gates and provisional parameters.
 
@@ -2226,3 +2226,39 @@ tone and warning preferences live in training.restBeeps on the device. Apple
 devices require ambient mixing support. No playback session or background
 audio loop is requested. Hiding the page releases audio. A restored rest may
 need a tap to unlock sound. Web Push remains independent and can also chime.
+
+## Session Log sets laid out as rows with a stats strip (2026-12-13, local; #278)
+
+- Show Details for a lifting session now shows one block per exercise: a row per set (set number, or W for a warm-up
+  on workouts saved in the logger; weight in lb × reps; RPE or a dash), then a strip of E1RM, Vol., NL, TS, PS and CS.
+  It replaces the set chips and the separate Exercise Summary boxes. Planned targets are left off.
+- Per exercise: E1RM is the best estimated 1RM among its sets; Vol. is weight × reps summed; NL is total reps;
+  PS and CS are the summed peripheral and central stress of its rated sets (the same per-set scoring as the session
+  totals, without the session-RPE feel adjustment, so the exercises' central stress can differ slightly from the
+  session's); TS is PS + CS. An exercise with no rated sets shows dashes for stress.
+- The detail API adds `top_e1rm` and a `stress` object to each exercise.
+
+## Arms stress group (2026-12-13, local; #253)
+
+- Biceps and triceps isolation work (curls, pushdowns, triceps extensions, skull crushers) is its own pattern,
+  Arms, instead of counting 100% toward Pull or Push. Compound pressing and pulling stay where they were: dips,
+  close-grip bench and JM press are Push; rows, pulldowns and chin-ups are Pull. Rows and bench do not spill a
+  share into Arms in this first version.
+- Storage: `exercise_mappings.pct_arms` (default 0) and `daily_readiness.sore_arms` (optional 0–4), both added by
+  `init_db()` on existing databases. Mapping splits must still sum to 100% including Arms.
+- Classifier: arm isolation keywords are checked after quad/hip (so leg, nordic and hamstring curls stay Hip) and
+  before push/pull; any title with "dip" stays Push. On first start of this version (app setting
+  `migration_arms_group_v1`) unreviewed auto-classified mappings that now classify as Arms move to 100% Arms.
+  Mappings reviewed by hand are never changed; set those to Arms in the Exercises tab if wanted. Re-attribution
+  applies to history, so past pull/push loads drop by the curl/triceps work that moves.
+- Arms runs through pattern stress (sets, circuits and the sRPE fallbacks), the EWMA pattern loads and tonnage,
+  `pattern-recovery-v1` (same evidence gates; a blank arms rating is missing data, never zero), the Pattern stress
+  card and Per-Pattern Fatigue Trend chart, the upper-joint advisory and joint movement evidence, and the coach's
+  pattern stress index and check-in rows.
+- Unchanged: the daily fatigue score and recommendation still use the original four soreness ratings, so
+  `sore_arms` does not move the readiness score. The 25/25/25/25 fallback for unmapped sessions keeps Arms at 0.
+  Frozen trial records and the trial model, the Rackbook session advice and the Hevy recovery model still read
+  only the original four soreness ratings.
+- Check-in, entry editor (with "Not rated" for older days), check-in history, diagnostics and the exercise mapping
+  editor (slider, split bar, "100% Arms" quick set, chips) show Arms in pink (`--arms`).
+- Tests: `tests/test_arms_group.py`.

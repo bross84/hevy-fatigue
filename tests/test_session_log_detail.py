@@ -57,6 +57,26 @@ class DetailOrderTests(unittest.TestCase):
         self.assertEqual([315, 275, 185, 155], [s['weight_lbs'] for s in detail['sets']])
         self.assertEqual('Legs felt heavy.', detail['session']['description'])
 
+    def test_each_exercise_carries_e1rm_volume_reps_and_its_own_stress(self):
+        self.db.add(WorkoutSession(hevy_workout_id='w2', workout_date=DAY, workout_title='Upper', modality='strength',
+                                   verification_status='verified', duration_minutes=50))
+        for title, ex_id, sets in (('Squat (Barbell)', 'sq', ((315, 3, 8, 361.0), (275, 5, 7.5, 340.0))),
+                                   ('Curl (Dumbbell)', 'cu', ((30, 12, None, 45.0),))):
+            for number, (lbs, reps, rpe, e1rm) in enumerate(sets):
+                self.db.add(WorkoutLog(date=DAY, workout_id='w2', exercise_id=ex_id, exercise_title=title, set_number=number,
+                                       weight_lbs=lbs, reps=reps, rpe=rpe, estimated_1rm=e1rm))
+        self.db.commit()
+        detail = self.client.get('/api/workout-sessions/w2').json()
+        squat, curl = detail['exercises']
+        self.assertEqual(361.0, squat['top_e1rm'])
+        self.assertEqual(315 * 3 + 275 * 5, squat['total_volume'])
+        self.assertEqual(8, squat['total_reps'])
+        self.assertEqual(2, squat['stress']['rated_sets'])
+        self.assertGreater(squat['stress']['central'], 0)
+        self.assertGreater(squat['stress']['peripheral'], 0)
+        self.assertAlmostEqual(squat['stress']['central'] + squat['stress']['peripheral'], squat['stress']['total'], places=1)
+        self.assertEqual({'rated_sets', 'central', 'peripheral', 'total'}, set(curl['stress']))
+
 
 class MigrationTests(unittest.TestCase):
     def test_startup_adds_the_description_column_to_existing_sessions(self):

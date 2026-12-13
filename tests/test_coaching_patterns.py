@@ -123,7 +123,7 @@ class PatternRollupTests(TestCase):
     def test_mapping_table_reads_orm_style_rows(self):
         row = ExerciseMapping(exercise_title='Squat', pct_quad_dom=.7, pct_posterior=.3, is_reviewed=True,
                               is_conditioning=False, pct_upper_push=None, pct_upper_pull=0.)
-        self.assertEqual(dict(Squat=dict(weights=dict(knee=.7, hip=.3, push=0., pull=0.), reviewed=True, conditioning=False)),
+        self.assertEqual(dict(Squat=dict(weights=dict(knee=.7, hip=.3, push=0., pull=0., arms=0.), reviewed=True, conditioning=False)),
                          coaching_stress.mapping_table([row]))
 
 

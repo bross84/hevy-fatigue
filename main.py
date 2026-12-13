@@ -79,6 +79,7 @@ class ReadinessInput(BaseModel):
     sore_posterior: Optional[int] = Field(None, ge=0, le=4)
     sore_upper_push: Optional[int] = Field(None, ge=0, le=4)
     sore_upper_pull: Optional[int] = Field(None, ge=0, le=4)
+    sore_arms: Optional[int] = Field(None, ge=0, le=4)
     joint_upper: Optional[int] = Field(None, ge=0, le=4)
     joint_lower: Optional[int] = Field(None, ge=0, le=4)
     tiredness: Optional[int] = Field(None, ge=0, le=4)
@@ -89,6 +90,7 @@ class ReadinessUpdate(BaseModel):
     sore_posterior: Optional[int] = Field(None, ge=0, le=4)
     sore_upper_push: Optional[int] = Field(None, ge=0, le=4)
     sore_upper_pull: Optional[int] = Field(None, ge=0, le=4)
+    sore_arms: Optional[int] = Field(None, ge=0, le=4)
     joint_upper: Optional[int] = Field(None, ge=0, le=4)
     joint_lower: Optional[int] = Field(None, ge=0, le=4)
     tiredness: Optional[int] = Field(None, ge=0, le=4)
@@ -152,6 +154,7 @@ class MappingUpdate(BaseModel):
     pct_posterior: float = Field(ge=0.0, le=1.0)
     pct_upper_push: float = Field(ge=0.0, le=1.0)
     pct_upper_pull: float = Field(ge=0.0, le=1.0)
+    pct_arms: float = Field(0.0, ge=0.0, le=1.0)
     is_conditioning: bool = False
     is_reviewed: bool = True
     exercise_id: Optional[str] = None
@@ -221,7 +224,8 @@ def calculate_stress_scores(
     only rated lifting sets use Pathway 1 (unrated sets are left out), Pathway 4 is gone, and a
     session with no lifting sets uses Pathway 2 when its exercises have pattern mappings or
     Pathway 3 otherwise, once it has sRPE and duration. Labels and verification are ignored.
-    Returns {"central": float, "peripheral": float, "knee": float, "hip": float, "push": float, "pull": float}
+    Returns {"central": float, "peripheral": float, "knee": float, "hip": float, "push": float, "pull": float,
+    "arms": float}
     """
     HYP_FALLBACK_THRESHOLD = 0.50
 
@@ -313,7 +317,7 @@ def calculate_stress_scores(
         pct_map = {m.exercise_title: m for m in pct_rows}
 
     central = peripheral = 0.0
-    knee = hip = push = pull = 0.0
+    knee = hip = push = pull = arms = 0.0
     central_by_session: dict = {}
 
     for s in working_sets:
@@ -333,6 +337,7 @@ def calculate_stress_scores(
             hip  += ss * (m.pct_posterior   or 0.0)
             push += ss * (m.pct_upper_push  or 0.0)
             pull += ss * (m.pct_upper_pull  or 0.0)
+            arms += ss * (m.pct_arms        or 0.0)
 
     # Session RPE feel check (#199): nudge each set-scored session's whole-body stress by at
     # most ±15% when it felt harder or easier than usual. Patterns and peripheral are untouched.
@@ -378,6 +383,7 @@ def calculate_stress_scores(
             hip += raw * split['hip']
             push += raw * split['push']
             pull += raw * split['pull']
+            arms += raw * split['arms']
         return {
             "central":    round(central,    3),
             "peripheral": round(peripheral, 3),
@@ -385,6 +391,7 @@ def calculate_stress_scores(
             "hip":        round(hip,        3),
             "push":       round(push,       3),
             "pull":       round(pull,       3),
+            "arms":       round(arms,       3),
         }
 
     cond_sessions = (
@@ -415,7 +422,7 @@ def calculate_stress_scores(
             }
             pct_c_weight = 0.0
             pct_p_weight = 0.0
-            avg_quad = avg_post = avg_push = avg_pull = 0.0
+            avg_quad = avg_post = avg_push = avg_pull = avg_arms = 0.0
             if session_titles:
                 maps = (
                     db.query(ExerciseMapping)
@@ -428,8 +435,9 @@ def calculate_stress_scores(
                     avg_post = sum(m.pct_posterior   for m in maps) / n
                     avg_push = sum(m.pct_upper_push  for m in maps) / n
                     avg_pull = sum(m.pct_upper_pull  for m in maps) / n
-                    pct_c_weight = avg_quad**2 + avg_post**2 + avg_push**2 + avg_pull**2
-                    pct_p_weight = avg_quad    + avg_post    + avg_push    + avg_pull
+                    avg_arms = sum(m.pct_arms or 0.0 for m in maps) / n
+                    pct_c_weight = avg_quad**2 + avg_post**2 + avg_push**2 + avg_pull**2 + avg_arms**2
+                    pct_p_weight = avg_quad    + avg_post    + avg_push    + avg_pull    + avg_arms
             if pct_c_weight == 0.0 and pct_p_weight == 0.0:
                 # Fallback: equal distribution across four patterns
                 avg_quad = avg_post = avg_push = avg_pull = 0.25
@@ -442,6 +450,7 @@ def calculate_stress_scores(
             hip  += raw * avg_post
             push += raw * avg_push
             pull += raw * avg_pull
+            arms += raw * avg_arms
 
         else:
             # Pathway 3: Cardio — flat 30/70 split, no pattern distribution
@@ -466,7 +475,7 @@ def calculate_stress_scores(
         session_titles = {
             s.exercise_title for s in session_sets if s.exercise_title
         }
-        avg_quad = avg_post = avg_push = avg_pull = 0.0
+        avg_quad = avg_post = avg_push = avg_pull = avg_arms = 0.0
         pct_c_weight = pct_p_weight = 0.0
 
         if session_titles:
@@ -481,11 +490,12 @@ def calculate_stress_scores(
                 avg_post = sum(m.pct_posterior  or 0.0 for m in maps) / n
                 avg_push = sum(m.pct_upper_push or 0.0 for m in maps) / n
                 avg_pull = sum(m.pct_upper_pull or 0.0 for m in maps) / n
+                avg_arms = sum(m.pct_arms or 0.0 for m in maps) / n
                 pct_c_weight = (
                     avg_quad**2 + avg_post**2 +
-                    avg_push**2 + avg_pull**2
+                    avg_push**2 + avg_pull**2 + avg_arms**2
                 )
-                pct_p_weight = avg_quad + avg_post + avg_push + avg_pull
+                pct_p_weight = avg_quad + avg_post + avg_push + avg_pull + avg_arms
 
         if pct_c_weight == 0.0 and pct_p_weight == 0.0:
             # Fallback: equal distribution across four patterns
@@ -499,6 +509,7 @@ def calculate_stress_scores(
         hip  += raw * avg_post
         push += raw * avg_push
         pull += raw * avg_pull
+        arms += raw * avg_arms
 
     return {
         "central":    round(central,    3),
@@ -507,9 +518,13 @@ def calculate_stress_scores(
         "hip":        round(hip,        3),
         "push":       round(push,       3),
         "pull":       round(pull,       3),
+        "arms":       round(arms,       3),
     }
 
 # --- Startup ---
+ARMS_MIGRATION_SETTING = "migration_arms_group_v1"
+
+
 @app.on_event("startup")
 async def start_host():
     from rackbook import rest_alerts
@@ -544,6 +559,12 @@ def startup():
         if _get_setting_value(db, session_scoring.START_SETTING) is None:
             _set_setting_value(db, session_scoring.START_SETTING, local_today().isoformat())
         session_scoring.verify_retired_days(db, host_database)
+        # Arms stress group (#253): once, move unreviewed auto-classified curls and triceps
+        # isolation into Arms. Mappings reviewed by hand are never changed.
+        if _get_setting_value(db, ARMS_MIGRATION_SETTING) is None:
+            from exercise_classifier import adopt_arms_group
+            adopt_arms_group(db)
+            _set_setting_value(db, ARMS_MIGRATION_SETTING, "1")
         db.commit()
     finally:
         db.close()
@@ -1289,6 +1310,7 @@ def _compute_training_load(days: int, db: Session) -> tuple[list[dict], float, f
             "hip":  scores["hip"],
             "push": scores["push"],
             "pull": scores["pull"],
+            "arms": scores["arms"],
         }
 
     # Build per-pattern tonnage per day
@@ -1320,10 +1342,12 @@ def _compute_training_load(days: int, db: Session) -> tuple[list[dict], float, f
         if raw_tonnage <= 0:
             continue
         m = mapping_dict.get(exercise_title)
+        arms = 0.0
         if m is None:
             quad = post = push = pull = 0.25
         else:
-            total = (m.pct_quad_dom or 0.0) + (m.pct_posterior or 0.0) + (m.pct_upper_push or 0.0) + (m.pct_upper_pull or 0.0)
+            total = ((m.pct_quad_dom or 0.0) + (m.pct_posterior or 0.0) + (m.pct_upper_push or 0.0)
+                     + (m.pct_upper_pull or 0.0) + (m.pct_arms or 0.0))
             if total <= 0:
                 quad = post = push = pull = 0.25
             else:
@@ -1331,16 +1355,18 @@ def _compute_training_load(days: int, db: Session) -> tuple[list[dict], float, f
                 post = (m.pct_posterior   or 0.0) / total
                 push = (m.pct_upper_push  or 0.0) / total
                 pull = (m.pct_upper_pull  or 0.0) / total
+                arms = (m.pct_arms        or 0.0) / total
 
         if workout_date not in pattern_tonnage_by_date:
-            pattern_tonnage_by_date[workout_date] = {"knee": 0.0, "hip": 0.0, "push": 0.0, "pull": 0.0}
+            pattern_tonnage_by_date[workout_date] = {"knee": 0.0, "hip": 0.0, "push": 0.0, "pull": 0.0, "arms": 0.0}
 
         pattern_tonnage_by_date[workout_date]["knee"] += raw_tonnage * quad
         pattern_tonnage_by_date[workout_date]["hip"]  += raw_tonnage * post
         pattern_tonnage_by_date[workout_date]["push"] += raw_tonnage * push
         pattern_tonnage_by_date[workout_date]["pull"] += raw_tonnage * pull
+        pattern_tonnage_by_date[workout_date]["arms"] += raw_tonnage * arms
 
-    _PATTERNS = ("knee", "hip", "push", "pull")
+    _PATTERNS = ("knee", "hip", "push", "pull", "arms")
 
     # Walk day-by-day applying EWMA
     atl, ctl = 0.0, 0.0
@@ -1545,12 +1571,13 @@ def _resolve_recommendation_thresholds(db: Session, calibration: dict | None = N
     return {"mode": "adaptive", "sample_size": sample_size, **adaptive}
 
 
-_PATTERN_KEYS = ("knee", "hip", "push", "pull")
+_PATTERN_KEYS = ("knee", "hip", "push", "pull", "arms")
 _PATTERN_LABELS = {
     "knee": "Knee",
     "hip": "Hip",
     "push": "Push",
     "pull": "Pull",
+    "arms": "Arms",
 }
 
 
@@ -1667,7 +1694,7 @@ def _resolve_joint_advisory(joint_upper: int, joint_lower: int) -> dict:
             "score": int(joint_upper),
             "level": level(int(joint_upper)),
             "label": label(int(joint_upper), "Upper"),
-            "affected_patterns": ["push", "pull"] if int(joint_upper) >= 3 else [],
+            "affected_patterns": ["push", "pull", "arms"] if int(joint_upper) >= 3 else [],
         },
         "lower": {
             "score": int(joint_lower),
@@ -1683,7 +1710,7 @@ def _pattern_signal_history(db: Session, load_history: list[dict] | None = None)
         load_history = _compute_training_load(365, db)[0]
     rows = db.query(DailyReadiness).filter(DailyReadiness.date <= date_type.today()).all()
     checkins = [dict(date=str(r.date), **{field: getattr(r, field) for field in
-                ("sore_quad_dom", "sore_posterior", "sore_upper_push", "sore_upper_pull")}) for r in rows]
+                ("sore_quad_dom", "sore_posterior", "sore_upper_push", "sore_upper_pull", "sore_arms")}) for r in rows]
     return build_pattern_history(load_history, checkins)
 
 
@@ -1889,6 +1916,7 @@ def _build_diagnostics_snapshot(db: Session) -> dict:
         "sore_posterior": checkin.sore_posterior if checkin else None,
         "sore_upper_push": checkin.sore_upper_push if checkin else None,
         "sore_upper_pull": checkin.sore_upper_pull if checkin else None,
+        "sore_arms": checkin.sore_arms if checkin else None,
     }
     soreness_total_raw = (
         (
@@ -2304,6 +2332,7 @@ def _build_ai_system_prompt(db: Session) -> str:
             f"Sore Posterior: {_fmt_text(soreness.get('sore_posterior'))}",
             f"Sore Upper Push: {_fmt_text(soreness.get('sore_upper_push'))}",
             f"Sore Upper Pull: {_fmt_text(soreness.get('sore_upper_pull'))}",
+            f"Sore Arms: {_fmt_text(soreness.get('sore_arms'))}",
             f"Joint Upper Raw: {_fmt_text(subjective_raw.get('joint_upper'))}",
             f"Joint Lower Raw: {_fmt_text(subjective_raw.get('joint_lower'))}",
         ])
@@ -2611,6 +2640,7 @@ def get_pattern_stress(target_date: date_type, db: Session = Depends(get_db)):
         "posterior":   {"central": 0.0, "peripheral": 0.0},
         "upper_push":  {"central": 0.0, "peripheral": 0.0},
         "upper_pull":  {"central": 0.0, "peripheral": 0.0},
+        "arms":        {"central": 0.0, "peripheral": 0.0},
         "unassigned":  {"central": 0.0, "peripheral": 0.0},
         "conditioning":{"central": 0.0, "peripheral": 0.0},
     }
@@ -2630,7 +2660,7 @@ def get_pattern_stress(target_date: date_type, db: Session = Depends(get_db)):
 
         if mapping:
             total_pct = (mapping.pct_quad_dom + mapping.pct_posterior +
-                         mapping.pct_upper_push + mapping.pct_upper_pull)
+                         mapping.pct_upper_push + mapping.pct_upper_pull + (mapping.pct_arms or 0.0))
 
             if total_pct > 0:
                 patterns["quad_dom"]["central"]      += central    * mapping.pct_quad_dom
@@ -2641,6 +2671,8 @@ def get_pattern_stress(target_date: date_type, db: Session = Depends(get_db)):
                 patterns["upper_push"]["peripheral"] += peripheral * mapping.pct_upper_push
                 patterns["upper_pull"]["central"]    += central    * mapping.pct_upper_pull
                 patterns["upper_pull"]["peripheral"] += peripheral * mapping.pct_upper_pull
+                patterns["arms"]["central"]          += central    * (mapping.pct_arms or 0.0)
+                patterns["arms"]["peripheral"]       += peripheral * (mapping.pct_arms or 0.0)
             else:
                 patterns["unassigned"]["central"]    += central
                 patterns["unassigned"]["peripheral"] += peripheral
@@ -2671,6 +2703,7 @@ def submit_readiness(data: ReadinessInput, db: Session = Depends(get_db)):
         sore_posterior=data.sore_posterior,
         sore_upper_push=data.sore_upper_push,
         sore_upper_pull=data.sore_upper_pull,
+        sore_arms=data.sore_arms,
         joint_upper=data.joint_upper,
         joint_lower=data.joint_lower,
         tiredness=data.tiredness,
@@ -2731,6 +2764,7 @@ def get_readiness_log(db: Session = Depends(get_db)):
             "sore_posterior":          e.sore_posterior      or 0,
             "sore_upper_push":         e.sore_upper_push     or 0,
             "sore_upper_pull":         e.sore_upper_pull     or 0,
+            "sore_arms":               e.sore_arms,
             "joint_upper":             e.joint_upper         or 0,
             "joint_lower":             e.joint_lower         or 0,
             "tiredness":               e.tiredness           or 0,
@@ -2756,6 +2790,7 @@ def update_readiness(entry_date: date_type, data: ReadinessUpdate, db: Session =
     entry.sore_posterior     = data.sore_posterior
     entry.sore_upper_push    = data.sore_upper_push
     entry.sore_upper_pull    = data.sore_upper_pull
+    entry.sore_arms          = data.sore_arms
     entry.joint_upper        = data.joint_upper
     entry.joint_lower        = data.joint_lower
     entry.tiredness          = data.tiredness
@@ -2860,7 +2895,7 @@ def _compute_session_pattern_summary(hevy_workout_id: str, db: Session) -> dict:
     if not maps:
         return {}
     map_lookup = {m.exercise_title: m for m in maps}
-    knee = hip = push = pull = 0.0
+    knee = hip = push = pull = arms = 0.0
     count = 0
     for log in logs:
         m = map_lookup.get(log.exercise_title)
@@ -2870,15 +2905,16 @@ def _compute_session_pattern_summary(hevy_workout_id: str, db: Session) -> dict:
         hip  += m.pct_posterior or 0.0
         push += m.pct_upper_push or 0.0
         pull += m.pct_upper_pull or 0.0
+        arms += m.pct_arms or 0.0
         count += 1
     if count == 0:
         return {}
-    total = knee + hip + push + pull
+    total = knee + hip + push + pull + arms
     if total == 0.0:
         return {}
     return {
         k: round(v / total * 100)
-        for k, v in [("knee", knee), ("hip", hip), ("push", push), ("pull", pull)]
+        for k, v in [("knee", knee), ("hip", hip), ("push", push), ("pull", pull), ("arms", arms)]
         if v > 0.0
     }
 
@@ -3030,12 +3066,15 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
             "total_reps": 0,
             "total_volume": 0.0,
             "top_weight": 0.0,
+            "top_e1rm": None,
             "rpe_values": [],
         })
         agg["set_count"] += 1
         agg["total_reps"] += reps
         agg["total_volume"] += set_volume
         agg["top_weight"] = max(float(agg["top_weight"]), weight)
+        if s.estimated_1rm is not None:
+            agg["top_e1rm"] = max(float(s.estimated_1rm), agg["top_e1rm"] or 0.0)
         if s.rpe is not None:
             agg["rpe_values"].append(float(s.rpe))
 
@@ -3064,6 +3103,7 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
             "total_reps": agg["total_reps"],
             "total_volume": round(float(agg["total_volume"]), 0),
             "top_weight": round(float(agg["top_weight"]), 1),
+            "top_e1rm": None if agg["top_e1rm"] is None else round(agg["top_e1rm"], 1),
             "avg_rpe": avg_rpe,
         })
 
@@ -3122,6 +3162,22 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
             get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
             for s in stress_sets
         )
+        # Per exercise, from the same per-set scoring as the session totals: rated sets only, no session-RPE feel
+        # adjustment, so the exercises' central stress can differ slightly from the session's.
+        by_title = {}
+        for s in stress_sets:
+            c = get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
+            p = get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
+            row = by_title.setdefault(s.exercise_title or "Unknown exercise", [0.0, 0.0, 0])
+            row[0] += c
+            row[1] += p
+            row[2] += 1
+        for ex in exercises:
+            c, p, n = by_title.get(ex["exercise_title"], (0.0, 0.0, 0))
+            ex["stress"] = {"rated_sets": n,
+                            "central": round(c, 2) if n else None,
+                            "peripheral": round(p, 2) if n else None,
+                            "total": round(c + p, 2) if n else None}
         feel = srpe_modifier.session_adjustment(db, host_database, session_row)
         response["stress"] = {
             "central": round(central * (1 + (feel['pct'] if feel else 0.0)), 3),
@@ -3137,6 +3193,7 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
         if session_row.srpe is not None and session_row.duration_minutes is not None:
             raw = (session_row.srpe * session_row.duration_minutes) / scaling_factor
             avg_quad = avg_post = avg_push = avg_pull = 0.25
+            avg_arms = 0.0
             session_titles = {s.exercise_title for s in workout_sets if s.exercise_title}
             if session_titles:
                 maps = (
@@ -3150,8 +3207,9 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
                     avg_post = sum(m.pct_posterior for m in maps) / n
                     avg_push = sum(m.pct_upper_push for m in maps) / n
                     avg_pull = sum(m.pct_upper_pull for m in maps) / n
-            pct_c_weight = avg_quad**2 + avg_post**2 + avg_push**2 + avg_pull**2
-            pct_p_weight = avg_quad + avg_post + avg_push + avg_pull
+                    avg_arms = sum(m.pct_arms or 0.0 for m in maps) / n
+            pct_c_weight = avg_quad**2 + avg_post**2 + avg_push**2 + avg_pull**2 + avg_arms**2
+            pct_p_weight = avg_quad + avg_post + avg_push + avg_pull + avg_arms
             stress = {
                 "raw": round(raw, 3),
                 "central": round(raw * pct_c_weight, 3),
@@ -3161,6 +3219,7 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
                     "hip": round(avg_post, 3),
                     "push": round(avg_push, 3),
                     "pull": round(avg_pull, 3),
+                    "arms": round(avg_arms, 3),
                 },
                 "scaling_factor": scaling_factor,
             }
@@ -3314,7 +3373,7 @@ def update_workout_session_status(
     }
 
 
-def _derive_pattern(pct_quad, pct_post, pct_push, pct_pull, is_cond):
+def _derive_pattern(pct_quad, pct_post, pct_push, pct_pull, is_cond, pct_arms=0.0):
     """Return a human-readable pattern label from exercise_mappings pct columns."""
     if is_cond:
         return "Conditioning"
@@ -3323,6 +3382,7 @@ def _derive_pattern(pct_quad, pct_post, pct_push, pct_pull, is_cond):
         "Hip": pct_post or 0.0,
         "Push": pct_push or 0.0,
         "Pull": pct_pull or 0.0,
+        "Arms": pct_arms or 0.0,
     }
     best = max(vals, key=lambda k: vals[k])
     return best if vals[best] > 0 else None
@@ -3391,6 +3451,7 @@ def get_exercise_metrics(
                 em.pct_posterior,
                 em.pct_upper_push,
                 em.pct_upper_pull,
+                em.pct_arms,
                 em.is_conditioning
             FROM exercise_base eb
             LEFT JOIN recent_title rt ON 1=1
@@ -3408,7 +3469,7 @@ def get_exercise_metrics(
         pattern = _derive_pattern(
             base_row.pct_quad_dom, base_row.pct_posterior,
             base_row.pct_upper_push, base_row.pct_upper_pull,
-            base_row.is_conditioning,
+            base_row.is_conditioning, base_row.pct_arms,
         )
 
         # Personal records (all-time)
@@ -3543,6 +3604,7 @@ def get_exercise_metrics(
             em.pct_posterior,
             em.pct_upper_push,
             em.pct_upper_pull,
+            em.pct_arms,
             em.is_conditioning
         FROM exercise_base eb
         LEFT JOIN recent_title rt
@@ -3563,7 +3625,7 @@ def get_exercise_metrics(
         pattern = _derive_pattern(
             r.pct_quad_dom, r.pct_posterior,
             r.pct_upper_push, r.pct_upper_pull,
-            r.is_conditioning,
+            r.is_conditioning, r.pct_arms,
         )
         result.append({
             "exercise_id": r.exercise_id,
@@ -3628,6 +3690,7 @@ def get_exercise_mappings(unreviewed: bool = False, db: Session = Depends(get_db
             "pct_posterior": m.pct_posterior,
             "pct_upper_push": m.pct_upper_push,
             "pct_upper_pull": m.pct_upper_pull,
+            "pct_arms": m.pct_arms or 0.0,
             "is_conditioning": m.is_conditioning,
             "source": m.source,
             "is_reviewed": m.is_reviewed,
@@ -3714,13 +3777,14 @@ def update_exercise_mapping(
         )
         resolved_exercise_id = latest_id_row[0].strip() if latest_id_row and latest_id_row[0] else None
 
-    total_pct = data.pct_quad_dom + data.pct_posterior + data.pct_upper_push + data.pct_upper_pull
+    total_pct = data.pct_quad_dom + data.pct_posterior + data.pct_upper_push + data.pct_upper_pull + data.pct_arms
     if data.is_conditioning:
         # Conditioning entries are excluded from movement-pattern stress.
         pct_quad_dom = 0.0
         pct_posterior = 0.0
         pct_upper_push = 0.0
         pct_upper_pull = 0.0
+        pct_arms = 0.0
     else:
         if abs(total_pct - 1.0) > 0.005:
             raise HTTPException(
@@ -3731,11 +3795,13 @@ def update_exercise_mapping(
         pct_posterior = data.pct_posterior
         pct_upper_push = data.pct_upper_push
         pct_upper_pull = data.pct_upper_pull
+        pct_arms = data.pct_arms
 
     mapping.pct_quad_dom    = pct_quad_dom
     mapping.pct_posterior   = pct_posterior
     mapping.pct_upper_push  = pct_upper_push
     mapping.pct_upper_pull  = pct_upper_pull
+    mapping.pct_arms        = pct_arms
     mapping.is_conditioning = data.is_conditioning
     mapping.is_reviewed     = data.is_reviewed
     mapping.source          = "user"
@@ -3837,6 +3903,7 @@ def update_exercise_mapping(
         "pct_posterior": response_mapping.pct_posterior,
         "pct_upper_push": response_mapping.pct_upper_push,
         "pct_upper_pull": response_mapping.pct_upper_pull,
+        "pct_arms": response_mapping.pct_arms or 0.0,
         "is_conditioning": response_mapping.is_conditioning,
         "source": response_mapping.source,
         "is_reviewed": response_mapping.is_reviewed,
@@ -3952,6 +4019,7 @@ def _sync_mapping_to_canonical_title(
                 pct_posterior=source_mapping.pct_posterior,
                 pct_upper_push=source_mapping.pct_upper_push,
                 pct_upper_pull=source_mapping.pct_upper_pull,
+                pct_arms=source_mapping.pct_arms or 0.0,
                 source=source_mapping.source,
                 is_reviewed=source_mapping.is_reviewed,
                 is_conditioning=source_mapping.is_conditioning,
@@ -3962,6 +4030,7 @@ def _sync_mapping_to_canonical_title(
             canonical_mapping.pct_posterior = source_mapping.pct_posterior
             canonical_mapping.pct_upper_push = source_mapping.pct_upper_push
             canonical_mapping.pct_upper_pull = source_mapping.pct_upper_pull
+            canonical_mapping.pct_arms = source_mapping.pct_arms or 0.0
             canonical_mapping.source = source_mapping.source
             canonical_mapping.is_reviewed = source_mapping.is_reviewed
             canonical_mapping.is_conditioning = source_mapping.is_conditioning
@@ -3972,6 +4041,7 @@ def _sync_mapping_to_canonical_title(
             pct_posterior=0.0,
             pct_upper_push=0.0,
             pct_upper_pull=0.0,
+            pct_arms=0.0,
             source="auto",
             is_reviewed=False,
             is_conditioning=False,
