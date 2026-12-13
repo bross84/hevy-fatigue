@@ -1594,18 +1594,67 @@ tbody tr:hover td { background: var(--row-hover); }
   line-height: 1.45;
 }
 
-.session-log-actions {
-  margin-top: 10px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
 .session-log-status-note {
   font-size: 11px;
   color: var(--muted);
+}
+
+.session-log-summary {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: -12px;
+  padding: 9px 12px;
+  gap: 3px 12px;
+  overflow-wrap: anywhere;
+}
+.session-log-summary:has([aria-expanded="true"]) { margin-bottom: 0; }
+.session-log-summary .session-log-meta { margin-top: 2px; gap: 2px 12px; }
+.session-log-summary .session-log-fatigue, .session-log-summary .session-log-scoring { margin: 0; }
+.session-log-fatigue:empty, .session-log-status-note:empty { display: none; }
+.session-log-scoring, .session-log-status-note { grid-column: 1 / -1; }
+.session-log-summary .session-detail-btn {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.session-detail-btn:focus-visible { outline: 2px solid var(--accent); }
+.session-detail-btn:disabled { cursor: default; }
+.session-log-summary:has(.session-detail-btn:enabled:hover) .session-log-title { color: var(--accent); }
+.session-log-item .session-edit-btn {
+  display: none;
+  margin-left: auto;
+  width: auto;
+  min-height: 34px;
+  padding: 5px 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--card);
+  color: var(--accent);
+}
+.session-log-summary:has(.session-detail-btn[aria-expanded="true"]:enabled) + .session-edit-btn {
+  display: flex;
+}
+@media (pointer: coarse) {
+  .session-log-item .session-edit-btn { min-height: 44px; }
+}
+.session-log-title::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 3px 10px;
+  border: solid var(--muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.session-log-summary:has(.session-detail-btn[aria-expanded="true"]) .session-log-title::after {
+  transform: rotate(225deg);
+  margin-bottom: 0;
 }
 
 .session-log-load-more {
@@ -1762,8 +1811,7 @@ tbody tr:hover td { background: var(--row-hover); }
     -webkit-overflow-scrolling: touch;
   }
 
-  .session-log-head,
-  .session-log-actions {
+  .session-log-head {
     flex-direction: column;
     align-items: stretch;
   }
@@ -6140,32 +6188,26 @@ function _resetSessionLogDetail(card) {
   const wrap = card.querySelector('.session-detail-wrap');
   const detailBtn = card.querySelector('.session-detail-btn');
   if (wrap) wrap.style.display = 'none';
-  if (detailBtn) detailBtn.textContent = 'Show Details';
+  detailBtn?.setAttribute('aria-expanded', 'false');
 }
 
-function toggleSessionLogEdit(btn) {
+function openSessionLogEdit(btn) {
   const card = btn.closest('.session-log-item');
   if (!card) return;
   const editWrap = card.querySelector('.session-edit-wrap');
   const detailBtn = card.querySelector('.session-detail-btn');
   if (!editWrap) return;
 
-  const opening = editWrap.style.display === 'none';
-  if (opening) {
-    _resetSessionLogDetail(card);
-  }
-  editWrap.style.display = opening ? 'block' : 'none';
-  btn.textContent = opening ? 'Cancel Edit' : 'Edit';
-  if (detailBtn) detailBtn.disabled = opening;
+  editWrap.style.display = 'block';
+  if (detailBtn) detailBtn.disabled = true;
+  editWrap.querySelector('.sv-duration').focus();
 }
 
 function _resetSessionLogEdit(card) {
   const editWrap = card.querySelector('.session-edit-wrap');
-  const editBtn = card.querySelector('.session-edit-btn');
   const detailBtn = card.querySelector('.session-detail-btn');
   const statusEl = card.querySelector('.session-edit-status');
   if (editWrap) editWrap.style.display = 'none';
-  if (editBtn) editBtn.textContent = 'Edit';
   if (detailBtn) detailBtn.disabled = false;
   if (statusEl) statusEl.textContent = '';
 }
@@ -6174,6 +6216,7 @@ function cancelSessionLogEdit(btn) {
   const card = btn.closest('.session-log-item');
   if (!card) return;
   _resetSessionLogEdit(card);
+  card.querySelector('.session-edit-btn')?.focus();
 }
 
 async function saveSessionLogEdit(btn) {
@@ -6636,15 +6679,12 @@ async function toggleSessionDetail(btn) {
 
   const isOpen = wrap.style.display !== 'none';
   if (isOpen) {
-    wrap.style.display = 'none';
-    btn.textContent = 'Show Details';
+    _resetSessionLogDetail(card);
     return;
   }
 
-  _resetSessionLogEdit(card);
-
+  btn.setAttribute('aria-expanded', 'true');
   wrap.style.display = 'block';
-  btn.textContent = 'Hide Details';
 
   if (sessionDetailCache[sessionId]) {
     wrap.innerHTML = _renderSessionDetail(sessionDetailCache[sessionId]);
@@ -6665,7 +6705,6 @@ async function toggleSessionDetail(btn) {
     wrap.innerHTML = _renderSessionDetail(detail);
   } catch (e) {
     wrap.innerHTML = `<div style="color:var(--danger)">Failed to load session detail: ${escHtml(e.message || '')}</div>`;
-    btn.textContent = 'Show Details';
   }
 }
 
@@ -6696,25 +6735,23 @@ function renderSessionLog(appendRows) {
   const endBlock = () => sessionLogHasMore ? `<div class="session-log-load-more" id="session-log-end">${_sessionLogEndInner()}</div>` : '';
   const card = session => `
         <div class="session-log-item" data-session-id="${escHtml(String(session.hevy_workout_id))}" data-pending="${session.verification_status === 'pending' ? '1' : '0'}">
-          <div class="session-log-head">
-            <div>
-              <div class="session-log-title">${escHtml(session.workout_title || 'Untitled workout')}${_sessionBackupChip(session)}</div>
-              <div class="session-log-meta">
-                <span>${escHtml(session.workout_date)}</span>
-                <span>${session.duration_minutes == null ? 'Duration pending' : `${Math.round(Number(session.duration_minutes))} min`}</span>
-                <span>${session.srpe == null ? 'sRPE -' : `sRPE ${_fmt1(session.srpe)}`}</span>
+          <div class="session-log-summary">
+            <button type="button" class="session-detail-btn" aria-label="Workout details for ${escHtml(session.workout_title || 'Untitled workout')} on ${escHtml(session.workout_date)}" aria-expanded="false" onclick="toggleSessionDetail(this)"></button>
+            <div class="session-log-head">
+              <div>
+                <div class="session-log-title">${escHtml(session.workout_title || 'Untitled workout')}${_sessionBackupChip(session)}</div>
+                <div class="session-log-meta">
+                  <span>${escHtml(session.workout_date)}</span>
+                  <span>${session.duration_minutes == null ? 'Duration pending' : `${Math.round(Number(session.duration_minutes))} min`}</span>
+                  <span>${session.srpe == null ? 'sRPE -' : `sRPE ${_fmt1(session.srpe)}`}</span>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="session-log-fatigue">${escHtml(_sessionFatigueAnnotation(session))}</div>
-          ${_sessionScoringChip(session) ? `<div class="session-log-scoring">${_sessionScoringChip(session)}</div>` : ''}
-          <div class="session-log-actions">
+            <div class="session-log-fatigue">${escHtml(_sessionFatigueAnnotation(session))}</div>
+            ${_sessionScoringChip(session) ? `<div class="session-log-scoring">${_sessionScoringChip(session)}</div>` : ''}
             <div class="session-log-status-note">${escHtml(_sessionStatusNote(session))}</div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-secondary session-edit-btn" style="width:auto;" onclick="toggleSessionLogEdit(this)">Edit</button>
-              <button class="btn btn-secondary session-detail-btn" style="width:auto;" onclick="toggleSessionDetail(this)">Show Details</button>
-            </div>
           </div>
+          <button type="button" class="btn btn-secondary session-edit-btn" onclick="openSessionLogEdit(this)">Edit</button>
           <div class="session-edit-wrap" style="display:none;border-top:1px solid var(--border);margin-top:10px;padding-top:10px;">
             <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Editing</div>
             <div class="verify-fields" style="margin-bottom:8px;">

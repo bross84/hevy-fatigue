@@ -2273,6 +2273,10 @@ ID to the phone. A visible logger with running audio must atomically cancel
 that exact pending row before beeping. A failed or late claim stays quiet.
 No changes to the worker scope, notification handler or database schema.
 
+Tap a Workouts card summary or use Enter or Space to toggle details. Edit appears only when expanded. Editing locks the summary until Cancel or Save. Cancel keeps details open.
+
+Collapsed Workouts cards use compact spacing and place Edit and Show Details beside the summary at list widths of 500px or more. Opening either panel restores the expanded layout.
+
 ## Log screen: Finish, stats, lb figure and last time (2026-12-13)
 
 - **Finish moved to a slim top bar.** `#workoutTopbar` (before `<main>`, shown only during a workout)
@@ -2298,5 +2302,3 @@ No changes to the worker scope, notification handler or database schema.
 - **TS error wording.** An unticked TS set now says "<exercise>: your TS set isn't ticked yet. Tick it if
   you did it, or tap its TS label to make it a normal set."
 - The muscle map for the stats area is tracked in #282.
-
-Collapsed Workouts cards use compact spacing and place Edit and Show Details beside the summary at list widths of 500px or more. Opening either panel restores the expanded layout.
