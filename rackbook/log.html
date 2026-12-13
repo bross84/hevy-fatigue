@@ -2858,20 +2858,23 @@
   document.body.append(saveDialog);
   let pendingSaveEntry = null;
   $("keepTraining").addEventListener("click", () => saveDialog.close());
-  // Session RPE (#199): the set RPE buttons and values. Tap again to clear. A frozen save
-  // already holds its value, so the row only shows it.
-  const SESSION_RPES = [4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];   // the set RPE values
+  // Keep numeric values for scoring and preserve older drafts and frozen saves.
+  const SESSION_RPES = [[4, "Easy"], [6, "Normal"], [8, "Moderate"], [9, "Hard"]];
   function paintSessionRpe() {
     const frozen = !!draft?.frozenSave;
     const current = frozen ? draft.frozenSave.session_rpe : draft?.sessionRpe;
     const row = saveDialog.querySelector(".session-rpe-picks");
-    row.replaceChildren(...SESSION_RPES.map((v) => {
+    const choices = SESSION_RPES.slice();
+    if (current != null && !choices.some(([v]) => v === Number(current))) {
+      choices.push([Number(current), "Saved " + current]);
+    }
+    row.replaceChildren(...choices.map(([v, label]) => {
       const on = current != null && Number(current) === v;
       const b = document.createElement("button");
       b.className = "rpe-pick" + (on ? " on" : "") + (v >= 9 ? " hard" : v >= 8 ? " mid" : "");
-      b.textContent = String(v);
+      b.textContent = label;
       b.type = "button"; b.setAttribute("data-session-rpe", String(v)); b.disabled = frozen;
-      b.setAttribute("aria-label", "Session RPE " + v); b.setAttribute("aria-pressed", String(on));
+      b.setAttribute("aria-label", "Session RPE " + label); b.setAttribute("aria-pressed", String(on));
       return b;
     }));
   }

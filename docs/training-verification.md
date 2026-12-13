@@ -2216,3 +2216,8 @@ Physical-device and deployed-data checks are pending. Brian's checklist in #237
 covers Home Screen setup on live HTTPS, lock-screen sound with speaker and
 headphones, uninterrupted music, Silent/Focus, foreground alerts, Skip and timing
 changes, tablet isolation and Apple Watch mirroring.
+
+## Session effort choices (2026-12-13, local)
+
+Built and started the disposable Docker preview on port 8135. Headless Edge at 375 px verified all four Finish choices, numeric pending values, tap-to-clear and row width. Checked the Edit options for a legacy 7.5. Physical devices and deployed data remain unchecked.
+Both Python suites passed in disposable Docker containers with networking disabled (449 host and 675 Rackbook). All 47 Rackbook JavaScript scripts and the four host checks for recommendations, drafts, save recovery and Session Log passed locally.

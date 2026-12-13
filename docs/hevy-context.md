@@ -1827,8 +1827,8 @@ also returns the importer's `new_sets` and `error` when present (additive).
 
 ## Session RPE at Finish and the feel check (2026-11-27, local; #199)
 
-Owner-agreed design (see #199). The Log page's Finish workout box has an optional **Session RPE** row using the
-set RPE values and buttons (4–10 in 0.5 steps; tap again to clear). The value is carried in the frozen save as
+Owner-agreed design (see #199). The Log page's Finish workout box has an optional **Session RPE** row.
+As of 2026-12-13, Finish and Session Log → Edit offer Easy (4), Normal (6), Moderate (8) and Hard (9). Tap again at Finish to clear. Older values remain exact until replaced. The value is carried in the frozen save as
 `session_rpe` (omitted when blank so older saves keep their hash; a frozen retry shows its value read-only),
 validated by `WorkoutEntry`, never sent to Hevy, and recorded at finalize in the logging table `session_rpe`
 (`rackbook/session_rpe.py`). The host importer (`importer.logged_session_rpe`, read-only) and the post-save

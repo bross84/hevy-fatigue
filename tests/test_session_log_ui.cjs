@@ -41,8 +41,17 @@ assert.equal(context._sessionStatusNote(lift),'');
 
 // Edit: Duration and Session RPE only; RPE optional for lifting, needed to count a run.
 assert.match(render,/<label>Duration \(min\)<\/label>/);
-assert.match(render,/<label>Session RPE \(0-10\)<\/label>/);
-assert.match(render,/'optional' : 'needed to count it'/);
+assert.match(render,/sessionRpeOptions\(session.srpe/);
+vm.runInContext(between('function sessionRpeOptions(', 'function renderSessionLog('),context);
+const options=context.sessionRpeOptions(null,true);
+assert.match(options,/>optional</);
+assert.match(context.sessionRpeOptions(null,false),/>needed to count it</);
+assert.match(context.sessionRpeOptions(6.5,true),/value="6.5" selected>Saved 6.5</);
+const logger=fs.readFileSync('rackbook/log.html','utf8');
+const choices=JSON.parse(logger.match(/const SESSION_RPES = (.*);/)[1]);
+assert.deepEqual(choices,[[4,'Easy'],[6,'Normal'],[8,'Moderate'],[9,'Hard']]);
+for(const [value,label] of choices)
+  assert.ok(context.sessionRpeOptions(value,true).includes(`value="${value}" selected>${label}</option>`));
 assert.match(render,/data-pending="\$\{session\.verification_status === 'pending' \? '1' : '0'\}"/);
 
 // Saving sends minutes, the session RPE only when entered, and confirms a pending session.
