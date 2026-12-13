@@ -6196,8 +6196,8 @@ function _sessionSetList(detail) {
           const load = st.weight_kg == null ? 'BW' : _lb(st.weight_kg * 2.20462);
           const base = `${warmup ? 'W ' : ''}${load} × ${st.reps ?? '-'}`;
           if (warmup) return _sessionSetChip(base, '', true);
-          const did = st.rpe == null || st.rpe <= 0 ? '<span class="unrated">no RPE</span>' : `did ${escHtml(String(st.rpe))}`;
-          const planned = st.target_rpe == null ? '' : `planned ${escHtml(String(st.target_rpe))} · `;
+          const did = st.rpe == null || st.rpe <= 0 ? '<span class="unrated">no RPE</span>' : `Act RPE ${escHtml(String(st.rpe))}`;
+          const planned = st.target_rpe == null ? '' : `Rx RPE ${escHtml(String(st.target_rpe))} · `;
           return _sessionSetChip(base, ` · ${planned}${did}`, false);
         }),
       }))
@@ -6287,7 +6287,91 @@ function _renderSessionDetail(detail) {
     ? `<div class="session-detail-note">${escHtml(session.backup_error)}</div>` : '';
   const remove = session.hevy_workout_id
     ? `<div class="session-detail-delete"><button class="btn btn-secondary" style="width:auto;" onclick="deleteSavedWorkout(this)">Delete workout</button><div class="session-detail-note" style="display:none;"></div></div>` : '';
-  return note + problem + _renderSessionDetailBody(detail) + remove;
+  const fixes = session.hevy_workout_id && session.source !== 'app' && (detail.sets || []).length
+    ? `<div class="session-detail-delete session-weight-fix"><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-secondary" style="width:auto;" onclick="openSetWeightEditor(this)">Edit set weights</button><button class="btn btn-secondary" style="width:auto;" onclick="pullWorkoutFromHevy(this)">Pull from Hevy</button></div><div class="session-weight-editor" hidden></div><div class="session-detail-note session-weight-fix-note" style="display:none;"></div></div>` : '';
+  return note + problem + _renderSessionDetailBody(detail) + fixes + remove;
+}
+
+function _weightFixNote(btn, text, isError) {
+  const note = btn.closest('.session-weight-fix').querySelector('.session-weight-fix-note');
+  note.style.display = text ? 'block' : 'none';
+  note.style.color = isError ? 'var(--danger)' : '';
+  note.textContent = text || '';
+}
+
+function openSetWeightEditor(btn) {
+  const card = btn.closest('.session-log-item');
+  const sessionId = card?.getAttribute('data-session-id');
+  const detail = sessionDetailCache[sessionId];
+  const editor = btn.closest('.session-weight-fix').querySelector('.session-weight-editor');
+  if (!detail || !editor) return;
+  if (!editor.hidden) { editor.hidden = true; return; }
+  _weightFixNote(btn, '');
+  editor.innerHTML = `<div class="session-detail-note">Weights in lbs. A weight changed here stays until Hevy holds a different one for that set.</div>
+    ${(detail.sets || []).map(st => `<div class="verify-field" style="margin:6px 0;">
+      <label>${escHtml(st.exercise_title || 'Exercise')} · set ${Number(st.set_number) + 1} · ${st.reps ?? '-'} reps</label>
+      <input type="number" min="0.1" max="2000" step="0.05" inputmode="decimal" class="sv-set-weight" data-set-id="${Number(st.id)}" data-original="${st.weight_lbs ?? ''}" value="${st.weight_lbs ?? ''}">
+    </div>`).join('')}
+    <div style="display:flex;gap:8px;margin-top:8px;"><button class="btn btn-primary" style="width:auto;padding:8px 12px;" onclick="saveSetWeights(this)">Save weights</button><button class="btn" style="width:auto;padding:8px 12px;" onclick="this.closest('.session-weight-editor').hidden = true">Cancel</button></div>`;
+  editor.hidden = false;
+}
+
+async function saveSetWeights(btn) {
+  const card = btn.closest('.session-log-item');
+  const sessionId = card?.getAttribute('data-session-id');
+  const editor = btn.closest('.session-weight-editor');
+  const changed = [...editor.querySelectorAll('.sv-set-weight')].filter(i => i.value !== '' && Number(i.value) !== Number(i.dataset.original));
+  if (!changed.length) { editor.hidden = true; return; }
+  btn.disabled = true;
+  try {
+    for (const input of changed) {
+      const r = await fetch(`/api/workout-sessions/${encodeURIComponent(sessionId)}/sets/${encodeURIComponent(input.dataset.setId)}/weight`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weight_lbs: Number(input.value) }),
+      });
+      const result = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Enter a weight above 0 and up to 2000 lbs.');
+    }
+    delete sessionDetailCache[sessionId];
+    await _reloadSessionDetail(card, sessionId);
+  } catch (e) {
+    btn.disabled = false;
+    _weightFixNote(btn, e.message || 'Could not save the weights.', true);
+  }
+}
+
+async function pullWorkoutFromHevy(btn) {
+  const card = btn.closest('.session-log-item');
+  const sessionId = card?.getAttribute('data-session-id');
+  if (!sessionId) return;
+  btn.disabled = true;
+  _weightFixNote(btn, 'Asking Hevy…');
+  try {
+    const r = await fetch(`/api/workout-sessions/${encodeURIComponent(sessionId)}/refresh-from-hevy`, { method: 'POST' });
+    const result = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Could not pull the workout from Hevy.');
+    delete sessionDetailCache[sessionId];
+    await _reloadSessionDetail(card, sessionId, result.message);
+  } catch (e) {
+    btn.disabled = false;
+    _weightFixNote(btn, e.message || 'Could not pull the workout from Hevy.', true);
+  }
+}
+
+async function _reloadSessionDetail(card, sessionId, message) {
+  const wrap = card.querySelector('.session-detail-wrap');
+  const [r, record] = await Promise.all([
+    fetch(`/api/workout-sessions/${encodeURIComponent(sessionId)}`),
+    fetch(trainingUrl('/workout-record/') + encodeURIComponent(sessionId)).then(res => res.ok ? res.json() : null).catch(() => null),
+  ]);
+  const detail = await r.json();
+  if (!r.ok) throw new Error(detail.detail || 'Failed to reload the session.');
+  detail.record = record;
+  sessionDetailCache[sessionId] = detail;
+  wrap.innerHTML = _renderSessionDetail(detail);
+  if (message) {
+    const note = wrap.querySelector('.session-weight-fix-note');
+    if (note) { note.style.display = 'block'; note.textContent = message; }
+  }
 }
 
 function _renderSessionDetailBody(detail) {
@@ -7740,7 +7824,7 @@ function renderTodayReadinessChart(history) {
     : `Personal range collecting · ${range?.observations ?? 0}/${range?.minimum_observations ?? 14} valid observations; at least ${range?.minimum_span_days ?? 28} days of observed span required`;
   card.innerHTML = `
     <div class="today-chart-legend"><span class="today-chart-legend-swatch" id="today-readiness-legend-swatch"></span><span class="today-chart-legend-label">Fatigue Trend</span></div>
-    <div class="today-chart-bands-legend"><span>Solid: smoothed fatigue · Dashed: raw combined score · Shading: your prior 10th–90th percentile</span></div>
+    <div class="today-chart-bands-legend"><span>Solid: smoothed fatigue · Dashed: raw combined score · Shading: your usual range (the middle 80% of your recent days)</span></div>
     <p class="today-chart-note">${escHtml(rangeText)}</p>
     <div class="today-chart-wrap"><canvas id="today-readiness-chart"></canvas></div>
     <div class="today-chart-note">Your usual range is descriptive, not an optimal recovery zone. The 0–20 scale and raw ratings are unchanged. Each day's range excludes that day and future data; missing or ineligible observations are not zero.</div>

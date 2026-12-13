@@ -27,6 +27,7 @@ import database as host_database
 import joint_baseline
 import srpe_modifier
 import training_integration
+import workout_corrections
 import session_scoring
 import joint_coaching
 import weekly_review
@@ -3038,6 +3039,7 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
             agg["rpe_values"].append(float(s.rpe))
 
         set_rows.append({
+            "id": s.id,
             "exercise_title": title,
             "set_number": s.set_number,
             "weight_lbs": s.weight_lbs,
@@ -3185,6 +3187,36 @@ def get_workout_session_detail(hevy_workout_id: str, db: Session = Depends(get_d
         response["sets"] = set_rows
 
     return response
+
+
+class SetWeightUpdate(BaseModel):
+    weight_lbs: float = Field(gt=0, le=2000)
+
+
+@app.put("/api/workout-sessions/{hevy_workout_id}/sets/{log_id}/weight")
+def correct_set_weight(hevy_workout_id: str, log_id: int, data: SetWeightUpdate, db: Session = Depends(get_db)):
+    """Correct one imported set's weight (lbs), e.g. typed as lbs while Hevy held kg."""
+    try:
+        return workout_corrections.edit_set_weight(db, hevy_workout_id, log_id, data.weight_lbs)
+    except workout_corrections.CorrectionError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+
+
+@app.post("/api/workout-sessions/{hevy_workout_id}/refresh-from-hevy")
+def refresh_workout_from_hevy(hevy_workout_id: str, db: Session = Depends(get_db)):
+    """Pull one workout fresh from Hevy and re-import it."""
+    blocked = _hevy_import_blocked()
+    if blocked:
+        raise HTTPException(status_code=409, detail="Hevy imports are switched off in Settings.")
+    if not _sync_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="A sync is running. Try again in a moment.")
+    try:
+        db.info["hevy_api_key"] = _get_db_api_key(db)
+        return workout_corrections.refresh_from_hevy(db, hevy_workout_id)
+    except workout_corrections.CorrectionError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+    finally:
+        _sync_lock.release()
 
 
 @app.put("/api/workout-sessions/{hevy_workout_id}/verify")

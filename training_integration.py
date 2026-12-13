@@ -99,6 +99,14 @@ def record_key_for_hevy(hevy_id):
     return hevy_links.record_key_for_hevy(hevy_id)
 
 
+def hevy_id_for(record_key):
+    """The Hevy ID behind a record key (the key itself for an import), or None when Hevy has no copy."""
+    if not _host_started:
+        return record_key
+    from rackbook import hevy_links
+    return hevy_links.hevy_id_for(record_key)
+
+
 def link_for_hevy(hevy_id):
     if not _host_started:
         return None

@@ -61,6 +61,25 @@ class HevyClient:
         response.raise_for_status()
         return response.json()
 
+    def get_workout(self, workout_id: str) -> dict | None:
+        """Fetch one workout by its Hevy ID. Returns None when Hevy has no such workout."""
+        if not self.api_key:
+            raise ValueError("No Hevy API key is configured.")
+        try:
+            response = self.session.get(f"{self.base_url}/workouts/{workout_id}", timeout=30)
+            if response.status_code == 404:
+                return None
+            response.raise_for_status()
+            return response.json()
+        except requests.exceptions.HTTPError as exc:
+            if exc.response is not None and exc.response.status_code == 401:
+                raise PermissionError("Unauthorized Hevy API request.") from exc
+            raise RuntimeError("Hevy API request failed.") from exc
+        except requests.exceptions.JSONDecodeError as exc:
+            raise RuntimeError("Hevy API returned invalid JSON.") from exc
+        except requests.exceptions.RequestException as exc:
+            raise RuntimeError("Failed to reach the Hevy API.") from exc
+
     def get_workout_events(self, since: str, page: int = 1, page_size: int = 10) -> dict:
         """
         Fetch paginated workout events (updates and deletes) since a given timestamp.

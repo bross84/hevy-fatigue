@@ -101,9 +101,9 @@ const record={recorded:true,soreness_editable:true,exercises:[
 out=detailCtx._sessionSetList({...hostDetail,record});
 assert.ok(out.indexOf('1. Squat')<out.indexOf('2. Bench'));
 assert.match(out,/session-set-chip warmup">W 132.3 × 5</);
-assert.match(out,/315 × 3 · planned 8 · did 8/);
-assert.match(out,/275 × 5 · planned 7 · did 5.5/);
-assert.match(out,/185 × 5 · planned 7 · <span class="unrated">no RPE/);
+assert.match(out,/315 × 3 · Rx RPE 8 · Act RPE 8/);
+assert.match(out,/275 × 5 · Rx RPE 7 · Act RPE 5.5/);
+assert.match(out,/185 × 5 · Rx RPE 7 · <span class="unrated">no RPE/);
 assert.match(out,/Belt on top set/);
 assert.match(detailCtx._sessionSorenessButton({record}),/Edit soreness/);
 console.log('session log details: ok');
