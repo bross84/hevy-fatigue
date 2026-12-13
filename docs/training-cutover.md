@@ -1197,3 +1197,13 @@ and one real weekly coaching call carried through Plan next week → a real type
 reply → Accept (or Repeat this week) → Undo, since that exercises the real AI
 Coach call-start and send paths (`AICoach.reviewWeek`, the live `/messages`
 route) that mocked tests stand in for.
+
+## Rest push verification (2026-12-13)
+
+Preserve the existing signing key and subscriptions. No migration is required.
+After an authorized release, reopen the iPhone Home Screen app, open the rest
+timer, enable alerts if needed and tap Send test alert. Preview mode suppresses
+delivery. For an expired subscription, turn alerts off and back on. If accepted,
+check Notification Center, Sounds, Focus, Silent mode and Watch routing. Separately
+start a short rest and lock the phone to check delivery and sound at expiry.
+Record both results. Rollback uses the previous image and unchanged volumes.

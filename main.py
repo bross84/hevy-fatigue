@@ -515,6 +515,7 @@ async def start_host():
     from rackbook import rest_alerts
     startup()
     rest_alerts.start(app)
+    training_app.state.active_rest_sender = app.state.active_rest_sender
 
 
 @app.on_event("shutdown")

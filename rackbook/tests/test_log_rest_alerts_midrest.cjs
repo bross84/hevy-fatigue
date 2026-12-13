@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
-const html = read('log.html');
+const html = read('log.html').replaceAll('\r\n', '\n');
 
 // The running-rest sheet offers the same alerts row as the idle sheet.
 const running = html.slice(html.indexOf('if (restEnd !== null) {\n      restSheet = openSheet('),

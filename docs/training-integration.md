@@ -1160,3 +1160,13 @@ and the outside-tap guards treat the RPE part as part of the field. The RPE part
 named "Reps and RPE performed. RPE 7" for screen readers, and the pad's RPE row (tap
 again to clear) is where the value is set. The look is unchanged. Desktop keeps the
 typeable RPE and its picker; the Targets sheet's RPErx picker is unchanged.
+
+## Rest alert delivery (2026-12-13)
+
+Reproduced VapidException before HTTP in two local images. The corrected Docker
+build passed 13 focused server tests including signing and encryption with
+intercepted HTTP. All 49 JavaScript checks passed after normalizing CRLF in the
+mid-rest test fixture. The disposable Edge check passed opt-in, preview test
+suppression, timer changes, reload, cancellation, recorded delivery and opt-out.
+Live provider acceptance, physical iPhone sound and deployed data remain untested.
+Full offline Docker suites passed with temporary SQLite storage (675 Rackbook and 449 host tests).

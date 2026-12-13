@@ -126,14 +126,38 @@ class RecordingSender:
 
 def web_push(subscription, payload):
     from pywebpush import WebPushException, webpush
+    from py_vapid import Vapid
+    signer = Vapid.from_file(private_key_file=str(key_path()))
+    # py-vapid's strict contact regex rejects HTTPS paths. Only use this
+    # signer with the fixed project contact below, never a supplied subject.
+    signer.conf["no-strict"] = True
     try:
         result = webpush(subscription_info=subscription, data=json.dumps(payload),
-                         vapid_private_key=str(key_path()),
+                         vapid_private_key=signer,
                          vapid_claims={"sub": "https://github.com/bross84/hevy-fatigue"},
-                         ttl=0, timeout=5)
+                         ttl=30, headers={"Urgency": "high"}, timeout=5)
         return result.status_code
     except WebPushException as exc:
         return exc.response.status_code if exc.response is not None else 0
+
+
+def send_test(endpoint, sender):
+    with get_db() as db:
+        row = db.execute("SELECT p256dh,auth FROM push_subscriptions WHERE endpoint=?",
+                         (endpoint,)).fetchone()
+    if not row:
+        return {"status": "missing"}
+    if isinstance(sender, RecordingSender):
+        return {"status": "preview"}
+    try:
+        code = sender({"endpoint": endpoint, "keys": dict(row)},
+                      {"title": "Rest alert test", "body": "Your rest alerts are connected.", "test": True})
+    except Exception as exc:
+        log.warning("Rest alert test failed: %s", type(exc).__name__)
+        return {"status": "failed"}
+    if code in (404, 410):
+        return {"status": "missing"}
+    return {"status": "accepted" if 200 <= code < 300 else "failed", "code": code}
 
 
 def deliver_due(sender):
@@ -190,6 +214,7 @@ def start(app):
                 pass
     app.state.rest_alert_stop = stop
     app.state.rest_alert_task = asyncio.create_task(run())
+    app.state.active_rest_sender = sender
 
 
 async def stop(app):

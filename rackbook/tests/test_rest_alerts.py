@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import concurrent.futures
 import os
 from pathlib import Path
@@ -38,6 +39,28 @@ class RestAlertsTest(unittest.TestCase):
     def statuses(self):
         with get_db() as db:
             return [r[0] for r in db.execute("SELECT status FROM rest_alerts ORDER BY id")]
+
+    def test_real_signing_and_encryption_before_http(self):
+        from requests import Response
+        result = Response()
+        result.status_code = 201
+        subscription = {"endpoint": DEVICE, "keys": {
+            "auth": base64.urlsafe_b64encode(os.urandom(16)).decode().rstrip("="),
+            "p256dh": alerts.public_key()}}
+        with patch("requests.sessions.Session.send", return_value=result) as send:
+            self.assertEqual(201, alerts.web_push(subscription, {"title": "Test"}))
+        request = send.call_args.args[0]
+        self.assertEqual(DEVICE, request.url)
+        self.assertTrue(request.headers.get("Authorization"))
+        self.assertEqual("aes128gcm", request.headers["Content-Encoding"])
+        self.assertEqual("30", request.headers["TTL"])
+        self.assertEqual("high", request.headers["Urgency"])
+
+    def test_diagnostics_preserve_pending_rest(self):
+        self.schedule()
+        for code, status in [(201, "accepted"), (403, "failed"), (410, "missing")]:
+            self.assertEqual(status, alerts.send_test(DEVICE, lambda *_: code)["status"])
+        self.assertEqual(["pending"], self.statuses())
 
     def test_replace_cancel_and_device_scope(self):
         self.schedule()
@@ -171,6 +194,7 @@ class RestAlertsTest(unittest.TestCase):
                 self.assertTrue(client.get(prefix + "vapid-public-key").json()["public_key"])
                 subscription = {"endpoint": DEVICE, "keys": {"p256dh": "key", "auth": "auth"}}
                 self.assertEqual(204, client.post(prefix + "subscription", json=subscription).status_code)
+                self.assertEqual({"status": "preview"}, client.post(prefix + "test", json={"endpoint": DEVICE}).json())
                 payload = dict(endpoint=DEVICE, remaining_seconds=30, exercise_title="Bench", next_set_label="")
                 self.assertEqual(204, client.put(prefix + "rest-alert", json=payload).status_code)
                 self.assertEqual(204, client.request("DELETE", prefix + "rest-alert", json={"endpoint": DEVICE}).status_code)

@@ -38,6 +38,10 @@ with sync_playwright() as playwright:
     row.click()
     expect(page.get_by_role("button", name="Rest alerts on ✓", exact=False)).to_be_visible()
     route = URL + "/training/api/push/rest-alert"
+    test = page.get_by_role("button", name="Send test alert")
+    test.click()
+    expect(test.locator("small")).to_have_text("Preview only. No notification was sent.")
+    assert context.request.get(COUNT).json() == {"recorded": 0}
 
     def response(method):
         return page.expect_response(lambda r: r.url == route and r.request.method == method)

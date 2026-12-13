@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <script src="/training/static/training.js?v=2"></script>
-  <script src="/training/static/rest-alerts.js?v=2"></script>
+  <script src="/training/static/rest-alerts.js?v=3"></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/save-recovery.js?v=5"></script>
@@ -3098,11 +3098,17 @@
   // The same rest-alerts row is offered whether or not a rest is running.
   function restAlertItems() {
     const state = globalThis.RestAlerts?.describe();
-    return state ? [{v: "alerts", cls: "rest-alert", stay: true, ...state}] : [];
+    return state ? [{v: "alerts", cls: "rest-alert", stay: true, ...state},
+      {v: "testAlert", cls: "rest-alert", stay: true, label: "Send test alert", hidden: !state.enabled}] : [];
   }
   // Turning alerts on mid-rest gives the current rest its alarm straight away.
   async function toggleRestAlerts(button) {
     await RestAlerts.toggle(button);
+    const test = button.nextElementSibling;
+    if (test) {
+      test.hidden = !RestAlerts.describe().enabled;
+      test.textContent = "Send test alert";
+    }
     if (restEnd !== null) RestAlerts.sync(restEnd, restExercise());
   }
   if (globalThis.RestAlerts) RestAlerts.onLost = () =>
@@ -3116,6 +3122,7 @@
         (v) => {
           if (v === "skip") restSkip();
           else if (v === "alerts") toggleRestAlerts(restSheet.buttons.alerts);
+          else if (v === "testAlert") RestAlerts.test(restSheet.buttons.testAlert);
           else if (v === "keep") {
             const ex = restExercise(); if (!ex) return;
             ex.ref.restSec = restAdjusted(); restKept = true;
@@ -3133,7 +3140,9 @@
     items.push(...restAlertItems());
     const sheet = openSheet("Rest timer", "Starts by itself when you tick a working set.", items, 1,
       (v) => { if (v === "start") restStartNext(); else if (v === "exercise") openExerciseRest(ex);
-        else if (v === "alerts") toggleRestAlerts(sheet.buttons.alerts); else $("restPick").click(); });
+        else if (v === "alerts") toggleRestAlerts(sheet.buttons.alerts);
+        else if (v === "testAlert") RestAlerts.test(sheet.buttons.testAlert);
+        else $("restPick").click(); });
     if (alertState) sheet.buttons.alerts.disabled = !!alertState.disabled;
   });
   // Silent rest completion: never take an audio session away from the athlete's music.
