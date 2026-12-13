@@ -2246,3 +2246,7 @@ changes, tablet isolation and Apple Watch mirroring.
 
 Built and started the disposable Docker preview on port 8135. Headless Edge at 375 px verified all four Finish choices, numeric pending values, tap-to-clear and row width. Checked the Edit options for a legacy 7.5. Physical devices and deployed data remain unchecked.
 Both Python suites passed in disposable Docker containers with networking disabled (449 host and 675 Rackbook). All 47 Rackbook JavaScript scripts and the four host checks for recommendations, drafts, save recovery and Session Log passed locally.
+
+## Compact Workouts cards (2026-12-13)
+
+Mocked Edge preview at 1100, 375 and 320px passed summary taps, keyboard expansion, expanded-only Edit, Cancel, collapse and a mocked verification PUT. Physical devices and deployed data remain unchecked.

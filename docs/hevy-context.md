@@ -2273,3 +2273,5 @@ remain local. Automatic schedules push two seconds later and returns the row
 ID to the phone. A visible logger with running audio must atomically cancel
 that exact pending row before beeping. A failed or late claim stays quiet.
 No changes to the worker scope, notification handler or database schema.
+
+Tap a Workouts card summary or use Enter or Space to toggle details. Edit appears only when expanded. Editing locks the summary until Cancel or Save. Cancel keeps details open.
