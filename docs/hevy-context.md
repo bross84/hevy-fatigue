@@ -2216,3 +2216,13 @@ The dedicated signer relaxes only the subject format check for the fixed HTTPS
 project contact. Keep the subject constant. Pushes use high urgency and a
 30-second TTL. Send test alert uses the active sender and a separate notification
 tag, leaving scheduled rests untouched. Provider acceptance cannot confirm sound.
+
+## Foreground rest beeps (2026-12-13)
+
+Log offers per-device Rest beeps in both timer sheets. Default off. Test three
+beeps works without a check-in, subscription or set. The visible timer can
+play two lower tones at 15 seconds remaining and three at completion. Volume,
+tone and warning preferences live in training.restBeeps on the device. Apple
+devices require ambient mixing support. No playback session or background
+audio loop is requested. Hiding the page releases audio. A restored rest may
+need a tap to unlock sound. Web Push remains independent and can also chime.

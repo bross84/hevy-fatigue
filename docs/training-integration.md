@@ -1170,3 +1170,12 @@ mid-rest test fixture. The disposable Edge check passed opt-in, preview test
 suppression, timer changes, reload, cancellation, recorded delivery and opt-out.
 Live provider acceptance, physical iPhone sound and deployed data remain untested.
 Full offline Docker suites passed with temporary SQLite storage (675 Rackbook and 449 host tests).
+
+## Foreground rest beep checks (2026-12-13)
+
+Docker build and disposable startup passed, with 675 logging tests, 449 host
+tests and 50 JavaScript checks. The 390px Edge preview observed three preview
+oscillators and three saved low tones on a timed completion after reload.
+Simulated session tests covered mixing, unavailable audio, skip, timing and
+visibility. Actual iPhone music continuity, audibility and deployed behavior
+remain unverified.

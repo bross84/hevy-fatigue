@@ -3,6 +3,7 @@
 <head>
   <script src="/training/static/training.js?v=2"></script>
   <script src="/training/static/rest-alerts.js?v=3"></script>
+  <script src="/training/static/rest-beeps.js?v=1" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/save-recovery.js?v=5"></script>
@@ -150,6 +151,17 @@
     .sheetgrid.list button { text-align: left; padding: 8px 14px; font-size: 17px; }
     .sheetgrid.list button.rest-alert { border-color: var(--accent); }
     .sheetgrid.list button.rest-alert small { display: block; }
+    #beepDialog { box-sizing:border-box; width:min(92vw,380px); max-height:85dvh; overflow:auto; border:1px solid var(--line); border-radius:18px; padding:18px; color:var(--text); background:var(--card); }
+    #beepDialog::backdrop { background:rgba(0,0,0,.45); }
+    #beepDialog h2 { margin:0; font-size:20px; }
+    #beepDialog label { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; }
+    #beepDialog :is(select,button) { font-size:16px; padding:8px 12px; min-height:44px; }
+    #beepDialog input[type=checkbox] { width:22px; height:22px; accent-color:var(--accent); }
+    #beepDialog input[type=range] { width:55%; accent-color:var(--accent); }
+    #beepDialog footer { display:flex; gap:8px; margin-top:14px; }
+    #beepDialog button { flex:1; }
+    #beepDialog button[type=submit] { background:var(--accent); color:var(--bg); }
+    #beepDialog p { font-size:14px; line-height:1.4; }
     .sheetgrid:not(.list) button.rest-alert { grid-column: 1 / -1; text-align: left; padding: 8px 14px; font-size: 17px; border-color: var(--accent); }
     .sheetgrid:not(.list) button.rest-alert small { display: block; }
     .sheetgrid.list button.danger { color: var(--danger); }
@@ -426,6 +438,19 @@
   </section>
 </main>
 
+<dialog id="beepDialog" aria-labelledby="beepTitle">
+  <form>
+    <h2 id="beepTitle">Rest beeps</h2>
+    <p>Three beeps when rest ends while Log is visible. Lock-screen alerts are separate.</p>
+    <label>Enable rest beeps<input type="checkbox" name="enabled"></label>
+    <label>Two beeps at 15 seconds left<input type="checkbox" name="warning"></label>
+    <label>Tone<select name="tone"><option value="timer">Timer</option><option value="high">High</option><option value="low">Low</option></select></label>
+    <label>Volume<input type="range" name="volume" min="5" max="100" step="5"></label>
+    <p role="status">Test with music playing before enabling. Silent mode may mute the beeps.</p>
+    <button type="button" id="beepTest">Test three beeps</button>
+    <footer><button type="button" id="beepCancel">Cancel</button><button type="submit">Save</button></footer>
+  </form>
+</dialog>
 <div id="bar" class="bar" hidden>
 <div id="barMsg" class="bar-msg" role="status" aria-live="polite" hidden></div>
 <div id="restProg" class="restprog"><i></i></div>
@@ -3118,11 +3143,12 @@
     if (restEnd !== null) {
       restSheet = openSheet("Rest " + $("restTime").textContent, "\u221215 and +15 change only this rest. Keep makes it the exercise's rest from now on.",
         [{ v: "minus", label: "\u221215", stay: true }, { v: "plus", label: "+15", stay: true }, { v: "skip", label: "Skip" },
-          { v: "keep", label: "Keep", stay: true, cls: "keep", hidden: true }, ...restAlertItems()], 3,
+          { v: "keep", label: "Keep", stay: true, cls: "keep", hidden: true }, ...restAlertItems(), ...restBeepItems()], 3,
         (v) => {
           if (v === "skip") restSkip();
           else if (v === "alerts") toggleRestAlerts(restSheet.buttons.alerts);
           else if (v === "testAlert") RestAlerts.test(restSheet.buttons.testAlert);
+          else if (v === "beeps") RestBeeps.open(restSheet.buttons.beeps);
           else if (v === "keep") {
             const ex = restExercise(); if (!ex) return;
             ex.ref.restSec = restAdjusted(); restKept = true;
@@ -3138,29 +3164,36 @@
     items.push({ v: "default", label: "Default rest " + restLabel(restSecs) + " \u25BE" });
     const alertState = globalThis.RestAlerts?.describe();
     items.push(...restAlertItems());
+    items.push(...restBeepItems());
     const sheet = openSheet("Rest timer", "Starts by itself when you tick a working set.", items, 1,
       (v) => { if (v === "start") restStartNext(); else if (v === "exercise") openExerciseRest(ex);
         else if (v === "alerts") toggleRestAlerts(sheet.buttons.alerts);
         else if (v === "testAlert") RestAlerts.test(sheet.buttons.testAlert);
+        else if (v === "beeps") RestBeeps.open(sheet.buttons.beeps);
         else $("restPick").click(); });
     if (alertState) sheet.buttons.alerts.disabled = !!alertState.disabled;
   });
-  // Silent rest completion: never take an audio session away from the athlete's music.
+  function restBeepItems() {
+    return globalThis.RestBeeps ? [{v: "beeps", cls: "rest-alert", stay: true, label: RestBeeps.label()}] : [];
+  }
   function restNotify() {
     try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400, 150, 400]); } catch (e) {}
   }
   function restLoop() {
     if (restEnd === null) return;
-    if (Date.now() >= restEnd) { restEnd = null; restDone = true; clearInterval(restTimer); restSave(); restNotify(); }
+    const now = Date.now();
+    globalThis.RestBeeps?.tick(restEnd, now);
+    if (now >= restEnd) { restEnd = null; restDone = true; clearInterval(restTimer); restSave(); restNotify(); }
     restRender();
   }
   function restStart(secs, ex) {
     clearSkipUndo();
     restEnd = Date.now() + secs * 1000; restTotal = secs; restDone = false; restKept = false; restExId = ex ? ex.id : null; restSave();
+    globalThis.RestBeeps?.start(restEnd);
     clearInterval(restTimer); restTimer = setInterval(restLoop, 250); restRender();
     globalThis.RestAlerts?.sync(restEnd, ex);
   }
-  function restStop() { restEnd = null; restDone = false; clearInterval(restTimer); restSave(); restRender(); globalThis.RestAlerts?.sync(null); }
+  function restStop() { globalThis.RestBeeps?.stop(); restEnd = null; restDone = false; clearInterval(restTimer); restSave(); restRender(); globalThis.RestAlerts?.sync(null); }
   // Skipping a rest can be undone for five seconds: the remaining time, total and exercise are kept for that long.
   let skipUndo = null, skipUndoTimer = null;
   function clearSkipUndo() {
@@ -3183,6 +3216,7 @@
     if (!kept || restEnd !== null) return;
     clearSkipUndo();
     restEnd = Date.now() + kept.left; restTotal = kept.total; restDone = false; restKept = kept.kept; restExId = kept.exId;
+    globalThis.RestBeeps?.start(restEnd);
     restSave(); clearInterval(restTimer); restTimer = setInterval(restLoop, 250); restRender();
     globalThis.RestAlerts?.sync(restEnd, restExercise());
   }
@@ -3199,6 +3233,7 @@
     if (restEnd === null) return;
     const was = restEnd;
     restEnd = Math.max(Date.now() + 1000, restEnd + secs * 1000);
+    globalThis.RestBeeps?.start(restEnd);
     restTotal = Math.max(1, restTotal + (restEnd - was) / 1000);
     restSave(); restRender();
     globalThis.RestAlerts?.sync(restEnd, restExercise());
