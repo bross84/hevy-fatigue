@@ -123,6 +123,11 @@ def unsubscribe_push(body: PushEndpoint):
     rest_alerts.unsubscribe(body.endpoint)
 
 
+@app.post("/api/push/test")
+def test_push(body: PushEndpoint):
+    return rest_alerts.send_test(body.endpoint, app.state.active_rest_sender)
+
+
 @app.put("/api/push/rest-alert", status_code=204)
 def schedule_rest_alert(body: RestAlert):
     if not rest_alerts.schedule(body.endpoint, body.remaining_seconds, body.exercise_title, body.next_set_label):

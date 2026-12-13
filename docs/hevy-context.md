@@ -2208,3 +2208,11 @@ typeable RPE and its picker; the Targets sheet's RPErx picker is unchanged.
   running, and says plainly when Hevy still holds the same numbers.
 - Routes: `PUT /api/workout-sessions/{id}/sets/{log_id}/weight`, `POST /api/workout-sessions/{id}/refresh-from-hevy`.
   Service logic: `workout_corrections.py`. Tests: `tests/test_workout_corrections.py`.
+
+## Rest push signing and diagnostics (2026-12-13)
+
+The strict py-vapid subject check rejected the project URL path before HTTP.
+The dedicated signer relaxes only the subject format check for the fixed HTTPS
+project contact. Keep the subject constant. Pushes use high urgency and a
+30-second TTL. Send test alert uses the active sender and a separate notification
+tag, leaving scheduled rests untouched. Provider acceptance cannot confirm sound.

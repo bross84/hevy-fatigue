@@ -10,7 +10,7 @@ self.addEventListener("push", event => {
   let message;
   try { message = event.data?.json(); } catch { /* An empty push still needs a notification. */ }
   event.waitUntil(self.registration.showNotification(message?.title || "Rest's up", {
-    body: message?.body || "", tag: "rest", renotify: true
+    body: message?.body || "", tag: message?.test ? "rest-test" : "rest", renotify: true
   }));
 });
 

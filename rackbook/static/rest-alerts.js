@@ -42,7 +42,7 @@
     if (globalThis.Notification?.permission === "denied")
       return {label: "Turn on rest alerts", desc: "Allow notifications for this app in Settings → Notifications.", disabled: true};
     if (endpoint() && globalThis.Notification?.permission === "granted")
-      return {label: "Rest alerts on ✓", desc: "Tap to turn off on this device"};
+      return {label: "Rest alerts on ✓", desc: "Tap to turn off on this device", enabled: true};
     return {label: "Turn on rest alerts", desc: "Chime on your lock screen when rest ends.",
       disabled: !("PushManager" in globalThis && "Notification" in globalThis && navigator.serviceWorker)};
   }
@@ -82,9 +82,29 @@
           localStorage.setItem(storageKey, subscription.endpoint);
         }
       }
-    } catch { /* The row remains available for another tap. */ }
+    } catch {
+      render(button, {...describe(), desc: "Couldn’t update rest alerts. Check your connection and try again."});
+      return;
+    }
     render(button, describe());
   }
-  const api = {sync, describe, render, toggle, onLost: null};
+  async function test(button) {
+    const device = endpoint();
+    render(button, {label: "Sending test…", disabled: true});
+    let desc;
+    try {
+      const response = await request("test", "POST", {endpoint: device});
+      const {status, code} = await response.json();
+      if (status === "preview") desc = "Preview only. No notification was sent.";
+      else if (status === "accepted") desc = "Push service accepted the test. Check your notifications.";
+      else if (status === "missing") desc = "Subscription expired. Turn rest alerts off and back on.";
+      else desc = code ? "Push service returned HTTP " + code + ". Try turning alerts off and back on."
+                       : "Server couldn’t send the test. Check the server logs.";
+    } catch {
+      desc = "Couldn’t confirm the test. Check your connection and try again.";
+    }
+    render(button, {label: "Send test alert", desc});
+  }
+  const api = {sync, describe, render, toggle, test, onLost: null};
   globalThis.RestAlerts = api;
 })();
