@@ -100,7 +100,7 @@ def cancel(endpoint):
             AND subscription_id=(SELECT id FROM push_subscriptions WHERE endpoint=?)""", (endpoint,))
 
 
-def schedule(endpoint, remaining_seconds, exercise_title, next_set_label):
+def schedule(endpoint, remaining_seconds, exercise_title, next_set_label, automatic=False):
     now = time.time()
     with get_db() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -110,9 +110,21 @@ def schedule(endpoint, remaining_seconds, exercise_title, next_set_label):
         db.execute("UPDATE rest_alerts SET status='cancelled' WHERE subscription_id=? AND status='pending'",
                    (sub["id"],))
         body = ", ".join(filter(None, (exercise_title, next_set_label)))
-        db.execute("""INSERT INTO rest_alerts(subscription_id,due_at,title,body,status,created_at)
-            VALUES (?,?,?,?,'pending',?)""", (sub["id"], now + remaining_seconds, "Rest's up", body, now))
-        return True
+        # Leave a short window for the visible logger to claim the completion.
+        due = now + remaining_seconds + (2 if automatic else 0)
+        row = db.execute("""INSERT INTO rest_alerts(subscription_id,due_at,title,body,status,created_at)
+            VALUES (?,?,?,?,'pending',?)""", (sub["id"], due, "Rest's up", body, now))
+        return row.lastrowid
+
+
+def claim_foreground(endpoint, alert_id):
+    # The worker transitions out of pending before any network I/O. A late
+    # claim or an old tab cannot cancel a newer rest or duplicate a sent push.
+    with get_db() as db:
+        return db.execute("""UPDATE rest_alerts SET status='cancelled'
+            WHERE id=? AND status='pending' AND subscription_id=(
+                SELECT id FROM push_subscriptions WHERE endpoint=?)""",
+            (alert_id, endpoint)).rowcount == 1
 
 
 class RecordingSender:

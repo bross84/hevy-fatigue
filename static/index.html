@@ -1467,6 +1467,7 @@ tbody tr:hover td { background: var(--row-hover); }
   color: var(--muted);
   margin-bottom: 4px;
 }
+.verify-field select,
 .verify-field input[type="number"] {
   min-height: 44px;
   padding: 10px 10px;
@@ -6668,6 +6669,17 @@ async function toggleSessionDetail(btn) {
   }
 }
 
+function sessionRpeOptions(current, lifting) {
+  const choices = [[4, 'Easy'], [6, 'Normal'], [8, 'Moderate'], [9, 'Hard']];
+  if (current != null && !choices.some(([v]) => v === Number(current))) {
+    choices.push([Number(current), 'Saved ' + Number(current)]);
+  }
+  return `<option value="">${lifting ? 'optional' : 'needed to count it'}</option>` +
+    choices.map(([v, label]) =>
+      `<option value="${v}"${current != null && Number(current) === v ? ' selected' : ''}>${label}</option>`
+    ).join('');
+}
+
 function renderSessionLog(appendRows) {
   const wrap = document.getElementById('session-log-wrap');
   if (!wrap) return;
@@ -6711,8 +6723,10 @@ function renderSessionLog(appendRows) {
                 <input type="number" min="1" max="480" class="sv-duration" value="${session.duration_minutes == null ? '' : Number(session.duration_minutes)}" placeholder="required">
               </div>
               <div class="verify-field sv-srpe-row">
-                <label>Session RPE (0-10)</label>
-                <input type="number" min="0" max="10" step="0.5" class="sv-srpe" value="${session.srpe ?? ''}" placeholder="${Number(session.lifting_sets || 0) > 0 ? 'optional' : 'needed to count it'}">
+                <label>Session RPE</label>
+                <select class="sv-srpe" aria-label="Session RPE">
+                  ${sessionRpeOptions(session.srpe, Number(session.lifting_sets || 0) > 0)}
+                </select>
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">

@@ -1827,8 +1827,8 @@ also returns the importer's `new_sets` and `error` when present (additive).
 
 ## Session RPE at Finish and the feel check (2026-11-27, local; #199)
 
-Owner-agreed design (see #199). The Log page's Finish workout box has an optional **Session RPE** row using the
-set RPE values and buttons (4–10 in 0.5 steps; tap again to clear). The value is carried in the frozen save as
+Owner-agreed design (see #199). The Log page's Finish workout box has an optional **Session RPE** row.
+As of 2026-12-13, Finish and Session Log → Edit offer Easy (4), Normal (6), Moderate (8) and Hard (9). Tap again at Finish to clear. Older values remain exact until replaced. The value is carried in the frozen save as
 `session_rpe` (omitted when blank so older saves keep their hash; a frozen retry shows its value read-only),
 validated by `WorkoutEntry`, never sent to Hevy, and recorded at finalize in the logging table `session_rpe`
 (`rackbook/session_rpe.py`). The host importer (`importer.logged_session_rpe`, read-only) and the post-save
@@ -2262,3 +2262,14 @@ need a tap to unlock sound. Web Push remains independent and can also chime.
 - Check-in, entry editor (with "Not rated" for older days), check-in history, diagnostics and the exercise mapping
   editor (slider, split bar, "100% Arms" quick set, chips) show Arms in pink (`--arms`).
 - Tests: `tests/test_arms_group.py`.
+
+## Unified rest alert (2026-12-13)
+
+One Rest alert row in both timer sheets selects Off, Automatic, Timer beeps,
+Push notification or Timer beeps + push notification. Existing single modes
+are preserved. Both previously enabled maps to Automatic unless the user
+explicitly chose both in the new dialog. Tone, volume and the optional warning
+remain local. Automatic schedules push two seconds later and returns the row
+ID to the phone. A visible logger with running audio must atomically cancel
+that exact pending row before beeping. A failed or late claim stays quiet.
+No changes to the worker scope, notification handler or database schema.
