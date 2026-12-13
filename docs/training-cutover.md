@@ -1207,3 +1207,15 @@ delivery. For an expired subscription, turn alerts off and back on. If accepted,
 check Notification Center, Sounds, Focus, Silent mode and Watch routing. Separately
 start a short rest and lock the phone to check delivery and sound at expiry.
 Record both results. Rollback uses the previous image and unchanged volumes.
+
+## Foreground rest beeps (2026-12-13)
+
+Ship log.html and static/rest-beeps.js together. No database or container
+changes are needed. On iPhone, start music, open an empty workout and tap
+the bottom-right timer. Choose Rest beeps and Test three beeps. Check that
+the music continues after the third tone, including through gym headphones.
+Silent mode can mute ambient sound. Enable beeps and save, then start a manual
+rest longer than 15 seconds to check both cues. Verify Skip and adjustments.
+Web Push remains independent, so both sounds can occur when both are enabled.
+If music stays paused, disable rest beeps and reload Log. The prior image
+ignores the preference and can be restored without migrating data.

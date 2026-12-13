@@ -29,10 +29,29 @@ with sync_playwright() as playwright:
     page = context.new_page()
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    page.add_init_script("""
+        window.notes = [];
+        const start = OscillatorNode.prototype.start;
+        OscillatorNode.prototype.start = function(...args) {
+            window.notes.push(this.frequency.value);
+            return start.apply(this, args);
+        };
+    """)
     page.goto(URL + "/training/log")
     page.get_by_role("button", name="Start an empty workout", exact=True).click()
     pill = page.locator("#restPill")
     pill.click()
+    page.get_by_role("button", name="Rest beeps · Off").click()
+    dialog = page.locator("#beepDialog")
+    expect(dialog).to_be_visible()
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+    dialog.get_by_role("button", name="Test three beeps").click()
+    page.wait_for_function("notes.length === 3", timeout=5000)
+    assert not dialog.get_by_label("Enable rest beeps").is_checked()
+    dialog.get_by_label("Enable rest beeps").check()
+    dialog.get_by_label("Tone").select_option("low")
+    dialog.get_by_role("button", name="Save").click()
+    expect(page.get_by_role("button", name="Rest beeps · On")).to_be_visible()
     row = page.get_by_role("button", name="Turn on rest alerts", exact=False)
     expect(row.locator("small")).to_have_text("Chime on your lock screen when rest ends.")
     row.click()
@@ -82,6 +101,7 @@ with sync_playwright() as playwright:
         time.sleep(.1)
     assert recorded == 1, f"Expected a single recorded delivery, got {recorded}"
     page.wait_for_function("restDone")
+    assert page.evaluate("notes") == [550, 550, 550]
     pill.click()
     pill.click()
     page.get_by_role("button", name="Rest alerts on ✓", exact=False).click()
