@@ -7703,7 +7703,7 @@ async function ensureReadinessCombinedHistoryPayload() {
   if (_readinessCombinedHistoryPayload) return _readinessCombinedHistoryPayload;
   if (_readinessCombinedHistoryFetchPromise) return _readinessCombinedHistoryFetchPromise;
 
-  _readinessCombinedHistoryFetchPromise = fetch('/api/readiness/combined-history?days=7')
+  _readinessCombinedHistoryFetchPromise = fetch('/api/readiness/combined-history?days=30')
     .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
     .then(({ ok, data }) => {
       if (!ok) throw new Error(data?.detail || 'Failed to load readiness history.');
@@ -7832,7 +7832,7 @@ function renderTodayReadinessChart(history) {
 
   if (!Array.isArray(history) || !history.length) {
     _destroyTodayReadinessChart();
-    card.innerHTML = '<div class="card-title">7-Day Readiness Trend</div><div class="today-chart-empty">No readiness trend data yet.</div>';
+    card.innerHTML = '<div class="card-title">Fatigue Trend</div><div class="today-chart-empty">No readiness trend data yet.</div>';
     return;
   }
 
@@ -7850,7 +7850,7 @@ function renderTodayReadinessChart(history) {
 
   const c = themeColors();
   const ctx = document.getElementById('today-readiness-chart').getContext('2d');
-  const labels = history.map(item => _weekdayLabel(item.date));
+  const labels = history.map(item => _dateLabel(item.date));
   const points = history.map(item => !item.data_sufficient || item.smoothed_score == null ? null : Number(item.smoothed_score));
   _destroyTodayReadinessChart();
 
@@ -7866,8 +7866,8 @@ function renderTodayReadinessChart(history) {
           backgroundColor: c.accent + '33',
           pointBackgroundColor: c.accent,
           pointBorderColor: c.card,
-          pointBorderWidth: 2,
-          pointRadius: 4,
+          pointBorderWidth: 1.5,
+          pointRadius: 2.5,
           pointHoverRadius: 6,
           pointHitRadius: 12,
           borderWidth: 2.5,
@@ -7875,7 +7875,7 @@ function renderTodayReadinessChart(history) {
           spanGaps: false,
         },
         {label:'Raw combined',data:history.map(day=>day.combined_score ?? null),
-          borderColor:c.accent,borderDash:[5,4],borderWidth:1,pointRadius:2,
+          borderColor:c.accent,borderDash:[5,4],borderWidth:1,pointRadius:1,
           spanGaps:false,tension:0},
       ],
     },

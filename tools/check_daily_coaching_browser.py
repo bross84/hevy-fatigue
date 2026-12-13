@@ -67,7 +67,7 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             day=saved.value.json()['date']
             view=page.request.get(URL+'/api/ai/daily-reviews/'+day).json()
             monitoring=page.request.get(URL+'/api/diagnostics/snapshot').json()
-            history=page.request.get(URL+'/api/readiness/combined-history?days=7').json()
+            history=page.request.get(URL+'/api/readiness/combined-history?days=30').json()
             assert history[-1]['historical_range']['sufficient']
             expect(page.locator('#today-readiness-trend-card')).to_contain_text('Usual range')
             assert 'Optimal' not in page.locator('#today-readiness-trend-card').inner_text()
