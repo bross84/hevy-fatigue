@@ -1219,3 +1219,17 @@ rest longer than 15 seconds to check both cues. Verify Skip and adjustments.
 Web Push remains independent, so both sounds can occur when both are enabled.
 If music stays paused, disable rest beeps and reload Log. The prior image
 ignores the preference and can be restored without migrating data.
+
+## Unified rest alert acceptance (2026-12-13)
+
+Release the host, logger and versioned alert and beep scripts together.
+Reopen Log after rollout. No schema migration. Rollback to the previous image
+restores independent switches, so disable one to avoid a double cue.
+
+On the installed iPhone app select Automatic in the bottom-right timer sheet.
+With music playing and Silent mode off, test the tone, then run a short manual
+timer with Log visible. Expect three beeps and no notification. Repeat locked
+and expect one push after a roughly two-second grace period. Reopen after it
+arrives and verify no second sound. Check audio continuity and a last-second
+screen lock. Automatic needs connectivity. A lost acknowledgement or a lock
+during the handoff can miss the cue. Use Timer beeps for offline workouts.

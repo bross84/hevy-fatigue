@@ -103,9 +103,14 @@ class PushSubscription(PushEndpoint):
 
 
 class RestAlert(PushEndpoint):
+    automatic: bool = False
     remaining_seconds: int = Field(gt=0, le=2147483647, strict=True)
     exercise_title: str = Field(max_length=512)
     next_set_label: str = Field(max_length=128)
+
+
+class ForegroundClaim(PushEndpoint):
+    alert_id: int = Field(gt=0, le=9223372036854775807, strict=True)
 
 
 @app.get("/api/push/vapid-public-key")
@@ -129,9 +134,18 @@ def test_push(body: PushEndpoint):
 
 
 @app.put("/api/push/rest-alert", status_code=204)
-def schedule_rest_alert(body: RestAlert):
-    if not rest_alerts.schedule(body.endpoint, body.remaining_seconds, body.exercise_title, body.next_set_label):
+def schedule_rest_alert(body: RestAlert, response: Response):
+    alert_id = rest_alerts.schedule(body.endpoint, body.remaining_seconds, body.exercise_title,
+                                    body.next_set_label, body.automatic)
+    if not alert_id:
         raise HTTPException(404, "Rest alert subscription missing")
+    if body.automatic:
+        response.headers["X-Rest-Alert-Id"] = str(alert_id)
+
+
+@app.post("/api/push/claim")
+def claim_rest_alert(body: ForegroundClaim):
+    return {"claimed": rest_alerts.claim_foreground(body.endpoint, body.alert_id)}
 
 
 @app.delete("/api/push/rest-alert", status_code=204)

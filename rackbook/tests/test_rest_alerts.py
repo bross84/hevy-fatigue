@@ -62,6 +62,22 @@ class RestAlertsTest(unittest.TestCase):
             self.assertEqual(status, alerts.send_test(DEVICE, lambda *_: code)["status"])
         self.assertEqual(["pending"], self.statuses())
 
+    def test_automatic_completion_has_one_owner(self):
+        with patch.object(alerts.time, "time", return_value=100):
+            first = alerts.schedule(DEVICE, 5, "", "", automatic=True)
+            second = alerts.schedule(DEVICE, 5, "", "", automatic=True)
+        self.deliver(106)
+        self.assertFalse(alerts.claim_foreground(OTHER, second))
+        self.assertFalse(alerts.claim_foreground(DEVICE, first))
+        self.assertTrue(alerts.claim_foreground(DEVICE, second))
+        self.assertFalse(alerts.claim_foreground(DEVICE, second))
+        self.deliver(108)
+        self.assertEqual([], self.sender.calls)
+        with patch.object(alerts.time, "time", return_value=110):
+            third = alerts.schedule(DEVICE, 5, "", "", automatic=True)
+        self.deliver(117, lambda *_: self.assertFalse(alerts.claim_foreground(DEVICE, third)) or 201)
+        self.assertEqual(["cancelled", "cancelled", "sent"], self.statuses())
+
     def test_replace_cancel_and_device_scope(self):
         self.schedule()
         self.schedule(seconds=20)

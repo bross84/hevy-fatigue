@@ -2226,3 +2226,14 @@ tone and warning preferences live in training.restBeeps on the device. Apple
 devices require ambient mixing support. No playback session or background
 audio loop is requested. Hiding the page releases audio. A restored rest may
 need a tap to unlock sound. Web Push remains independent and can also chime.
+
+## Unified rest alert (2026-12-13)
+
+One Rest alert row in both timer sheets selects Off, Automatic, Timer beeps,
+Push notification or Timer beeps + push notification. Existing single modes
+are preserved. Both previously enabled maps to Automatic unless the user
+explicitly chose both in the new dialog. Tone, volume and the optional warning
+remain local. Automatic schedules push two seconds later and returns the row
+ID to the phone. A visible logger with running audio must atomically cancel
+that exact pending row before beeping. A failed or late claim stays quiet.
+No changes to the worker scope, notification handler or database schema.

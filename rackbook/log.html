@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <script src="/training/static/training.js?v=2"></script>
-  <script src="/training/static/rest-alerts.js?v=3"></script>
-  <script src="/training/static/rest-beeps.js?v=1" defer></script>
+  <script src="/training/static/rest-alerts.js?v=4"></script>
+  <script src="/training/static/rest-beeps.js?v=2" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/save-recovery.js?v=5"></script>
@@ -162,6 +162,11 @@
     #beepDialog button { flex:1; }
     #beepDialog button[type=submit] { background:var(--accent); color:var(--bg); }
     #beepDialog p { font-size:14px; line-height:1.4; }
+    #beepDialog [hidden] { display:none; }
+    #beepDialog select[name=mode] { width:100%; margin-top:12px; }
+    #beepDialog #pushTest { display:block; width:100%; margin-top:8px; }
+    #beepDialog #pushTest[hidden] { display:none; }
+    #beepDialog small { display:block; }
     .sheetgrid:not(.list) button.rest-alert { grid-column: 1 / -1; text-align: left; padding: 8px 14px; font-size: 17px; border-color: var(--accent); }
     .sheetgrid:not(.list) button.rest-alert small { display: block; }
     .sheetgrid.list button.danger { color: var(--danger); }
@@ -440,14 +445,23 @@
 
 <dialog id="beepDialog" aria-labelledby="beepTitle">
   <form>
-    <h2 id="beepTitle">Rest beeps</h2>
-    <p>Three beeps when rest ends while Log is visible. Lock-screen alerts are separate.</p>
-    <label>Enable rest beeps<input type="checkbox" name="enabled"></label>
+    <h2 id="beepTitle">Rest alert</h2>
+    <select name="mode" aria-label="Alert mode">
+      <option value="off">Off</option>
+      <option value="auto">Automatic</option>
+      <option value="beeps">Timer beeps</option>
+      <option value="push">Push notification</option>
+      <option value="both">Timer beeps + push notification</option>
+    </select>
+    <p id="modeHint"></p>
+    <div id="soundOptions">
     <label>Two beeps at 15 seconds left<input type="checkbox" name="warning"></label>
     <label>Tone<select name="tone"><option value="timer">Timer</option><option value="high">High</option><option value="low">Low</option></select></label>
     <label>Volume<input type="range" name="volume" min="5" max="100" step="5"></label>
-    <p role="status">Test with music playing before enabling. Silent mode may mute the beeps.</p>
     <button type="button" id="beepTest">Test three beeps</button>
+    </div>
+    <button type="button" id="pushTest" hidden>Send test alert</button>
+    <p role="status"></p>
     <footer><button type="button" id="beepCancel">Cancel</button><button type="submit">Save</button></footer>
   </form>
 </dialog>
@@ -3122,19 +3136,12 @@
   }
   // The same rest-alerts row is offered whether or not a rest is running.
   function restAlertItems() {
-    const state = globalThis.RestAlerts?.describe();
-    return state ? [{v: "alerts", cls: "rest-alert", stay: true, ...state},
-      {v: "testAlert", cls: "rest-alert", stay: true, label: "Send test alert", hidden: !state.enabled}] : [];
+    return globalThis.RestBeeps ? [{v: "alerts", cls: "rest-alert", stay: true, label: RestBeeps.label()}] : [];
   }
-  // Turning alerts on mid-rest gives the current rest its alarm straight away.
-  async function toggleRestAlerts(button) {
-    await RestAlerts.toggle(button);
-    const test = button.nextElementSibling;
-    if (test) {
-      test.hidden = !RestAlerts.describe().enabled;
-      test.textContent = "Send test alert";
-    }
-    if (restEnd !== null) RestAlerts.sync(restEnd, restExercise());
+  function openRestAlert(button) {
+    RestBeeps.open(button, () => {
+      if (restEnd !== null) RestAlerts.sync(restEnd, restExercise());
+    });
   }
   if (globalThis.RestAlerts) RestAlerts.onLost = () =>
     say("Rest alerts stopped on this phone. Turn them on again.", {sticky: true});
@@ -3143,39 +3150,28 @@
     if (restEnd !== null) {
       restSheet = openSheet("Rest " + $("restTime").textContent, "\u221215 and +15 change only this rest. Keep makes it the exercise's rest from now on.",
         [{ v: "minus", label: "\u221215", stay: true }, { v: "plus", label: "+15", stay: true }, { v: "skip", label: "Skip" },
-          { v: "keep", label: "Keep", stay: true, cls: "keep", hidden: true }, ...restAlertItems(), ...restBeepItems()], 3,
+          { v: "keep", label: "Keep", stay: true, cls: "keep", hidden: true }, ...restAlertItems()], 3,
         (v) => {
           if (v === "skip") restSkip();
-          else if (v === "alerts") toggleRestAlerts(restSheet.buttons.alerts);
-          else if (v === "testAlert") RestAlerts.test(restSheet.buttons.testAlert);
-          else if (v === "beeps") RestBeeps.open(restSheet.buttons.beeps);
+          else if (v === "alerts") openRestAlert(restSheet.buttons.alerts);
           else if (v === "keep") {
             const ex = restExercise(); if (!ex) return;
             ex.ref.restSec = restAdjusted(); restKept = true;
             saveDraft(); saveRef(ex); refreshCard(ex); restRender();
           } else restNudge(v === "minus" ? -15 : 15);
         }, () => { restSheet = null; });
-      if (restSheet.buttons.alerts) restSheet.buttons.alerts.disabled = !!globalThis.RestAlerts.describe().disabled;
       restRender();
       return;
     }
     const ex = restNextEx(), items = [{ v: "start", label: "Start " + restLabel(restNext() || restSecs || 180) }];
     if (ex) items.push({ v: "exercise", label: ex.title + " rest " + restLabel(restFor(ex)) + " \u25BE" });
     items.push({ v: "default", label: "Default rest " + restLabel(restSecs) + " \u25BE" });
-    const alertState = globalThis.RestAlerts?.describe();
     items.push(...restAlertItems());
-    items.push(...restBeepItems());
     const sheet = openSheet("Rest timer", "Starts by itself when you tick a working set.", items, 1,
       (v) => { if (v === "start") restStartNext(); else if (v === "exercise") openExerciseRest(ex);
-        else if (v === "alerts") toggleRestAlerts(sheet.buttons.alerts);
-        else if (v === "testAlert") RestAlerts.test(sheet.buttons.testAlert);
-        else if (v === "beeps") RestBeeps.open(sheet.buttons.beeps);
+        else if (v === "alerts") openRestAlert(sheet.buttons.alerts);
         else $("restPick").click(); });
-    if (alertState) sheet.buttons.alerts.disabled = !!alertState.disabled;
   });
-  function restBeepItems() {
-    return globalThis.RestBeeps ? [{v: "beeps", cls: "rest-alert", stay: true, label: RestBeeps.label()}] : [];
-  }
   function restNotify() {
     try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400, 150, 400]); } catch (e) {}
   }
