@@ -1251,3 +1251,5 @@ during the handoff can miss the cue. Use Timer beeps for offline workouts.
 ## Session effort choices (2026-12-13, local)
 
 No migration required. Check all four choices at Finish and in Session Log → Edit. Confirm an older half-point rating survives a duration edit and that set RPE still accepts half points. Roll back with the prior image.
+
+Workouts smoke check. On a phone, tap a long workout title to open and close details. Verify Edit appears only when expanded and Cancel returns to the open workout.
