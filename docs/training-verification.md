@@ -2251,6 +2251,8 @@ Both Python suites passed in disposable Docker containers with networking disabl
 
 Mocked Edge preview at 1100, 375 and 320px passed summary taps, keyboard expansion, expanded-only Edit, Cancel, collapse and a mocked verification PUT. Physical devices and deployed data remain unchecked.
 
+Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320px passed overflow and Edit/Details open-close checks with a synthetic workout. Physical devices and deployed data unchecked.
+
 ## Log screen: top Finish, stats row, lb figure, last time — local, 2026-12-13
 
 - Mocked preview (`tools.preview_app`, disposable data) at 375×812 and 1280×800: Finish sits top right in the
@@ -2269,5 +2271,3 @@ Mocked Edge preview at 1100, 375 and 320px passed summary taps, keyboard expansi
   editor's Reps field before its transfer section (that section was removed with the panel).
 - Not checked: physical phone, deployed data, the TS error text through the real Finish flow (the check-in
   gate fires first in the mocked preview).
-
-Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320px passed overflow and Edit/Details open-close checks with a synthetic workout. Physical devices and deployed data unchecked.
