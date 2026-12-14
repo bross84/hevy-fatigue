@@ -115,5 +115,13 @@ const review = {
   assert.ok(calls.length > 0);
   assert.ok(calls.every(c => c.method === 'GET'), JSON.stringify(calls));
 
-  console.log('Weekly review UI: sample payload, striped skipped bar, provisional stress row, dose relabel, readiness note, hidden with no microcycle, no AI call on load passed.');
+  // 9. Phone layout: the one-column grid must be able to shrink below its content. A bare "1fr" means
+  // minmax(auto, 1fr), so the nowrap microcycle labels (which only ellipsize once the column is narrower
+  // than they are) set a minimum width, and a long block name pushed the bar chart past the card edge.
+  const html = fs.readFileSync(path.join(__dirname, '../static/index.html'), 'utf8');
+  const phone = html.match(/@media \(max-width: 700px\) \{[^}]*\.wr-grid \{([^}]*)\}/);
+  assert.ok(phone, 'phone rule for .wr-grid not found');
+  assert.match(phone[1], /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+
+  console.log('Weekly review UI: sample payload, striped skipped bar, provisional stress row, dose relabel, readiness note, hidden with no microcycle, no AI call on load, shrinkable phone grid passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

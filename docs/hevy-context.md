@@ -2331,3 +2331,9 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
   The scope assertions in CI (`integration-checks.yml`), `tests/test_training_integration.py` and
   `rackbook/tests/test_front_door.py` now expect `/`. Not checked by automation: that an installed iPhone
   app really stays full-screen from every Menu item (physical device, after re-adding the shortcut).
+- **Week in review chart stays inside the card on phones.** On a phone the card's two sections stack in one
+  grid column. That column was `1fr`, which cannot shrink below its content, and the microcycle names under
+  the bars never wrap (they only get a "…" once squeezed), so a long block name such as "BS-Base Strength 2"
+  made the bar chart wider than the card and pushed the newest bar off the right edge. The phone rule is now
+  `minmax(0,1fr)`, so the chart fits and the long name is cut with "…". CSS only, in `static/index.html`;
+  `tests/test_weekly_review_ui.cjs` pins the rule.
