@@ -2405,3 +2405,16 @@ yields the same server-sent events `coaching_stream.relay` already records, plus
 lookup. No route calls it yet, no tools are registered, and nothing in the stored conversation changes.
 Lookup results are never stored; a lookup that fails returns a plain message, never its error text.
 Tests: `tests/test_coaching_agent.py`.
+
+## Coach lookups, first four (2026-12-14, local, not wired)
+
+`coach_tools.py` builds the first read-only lookups for `coaching_agent.py`: `current_block` (plans with program,
+cycle, week, days trained/skipped/pending, and the next unfinished day), `microcycle` (one plan day by day: planned
+movements against what was logged with weight, reps and RPE, and a skipped day's note), `plan_document` (the full
+saved prescription with each day's state) and `recent_sessions` (latest sessions with exact sets, optionally one
+movement; limit 1 to 20, days 1 to 183). They read the logger's `mesocycles` and `mesocycle_completions` read-only
+and reuse `coaching.local_evidence` and `coaching._merged_sessions`, the same readers as the frozen report, so
+numbers match it. Bad arguments and unknown plan ids come back as a plain `error` the coach can read. The
+athlete's own words (a skip note, a plan note) appear only in fields named `athlete_note`, to be treated as data.
+No settings, credentials, Hevy client or network are touched. No route calls these yet and nothing in the stored
+conversation changes. Tests: `tests/test_coach_tools.py`.
