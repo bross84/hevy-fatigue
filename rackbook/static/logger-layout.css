@@ -354,6 +354,15 @@ body.panel-open { overflow:hidden; }
 .rest-pill.over { color:var(--accent); border-color:var(--accent); }
 .rest-pill-prog { display:block; height:3px; border-radius:2px; background:var(--line); overflow:hidden; }
 .rest-pill-prog > i { display:block; height:100%; width:0; background:var(--accent); transition:width .25s linear; }
+/* No plates (dumbbells, machines): the rest timer fills the row instead of sitting alone at the right edge,
+   and an empty row takes no room above Finish. */
+body:not(.has-plate-strip) .bar-row .rest-pill { flex:1 1 auto; margin-left:0; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:12px; row-gap:6px; padding:8px 14px; }
+body:not(.has-plate-strip) .bar-row .rest-pill > .rest-pill-label { grid-column:1; font-size:13px; font-weight:500; }
+body:not(.has-plate-strip) .bar-row .rest-pill > #restPillTime { grid-column:2; }
+body:not(.has-plate-strip) .bar-row .rest-pill > .rest-pill-prog { grid-column:1 / -1; }
+body:not(.has-plate-strip) .bar-row .rest-pill.running::before { content:"Rest"; grid-column:1; font-size:13px; font-weight:500; color:var(--muted); }
+body:not(.has-plate-strip) .bar-row .rest-pill.over > #restPillTime { grid-column:1 / -1; text-align:center; }
+.bar-row:not(:has(> :not([hidden]))) { display:none; }
 
 /* Plate strip: the plates in bold, then the set, weight in both units and the bar on one small line.
    Tapping it opens the plate loader, which draws the plates. */

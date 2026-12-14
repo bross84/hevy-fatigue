@@ -2317,3 +2317,7 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
   **See more** is a quiet text button, and **Discard workout** ends the scrolling body with even space.
   Keep training still takes focus when the sheet opens. Markup lives in `log.html`, styles in
   `logger-layout.css`.
+- **Bottom bar without plates.** For exercises with no plate loader (dumbbells, machines) the rest timer
+  now fills the bar row ("Rest" on the left, the countdown on the right, progress underneath) instead of
+  sitting alone at the right edge. With plates the strip and small timer share the row as before, and an
+  empty row takes no room. Styles only, in `logger-layout.css`.
