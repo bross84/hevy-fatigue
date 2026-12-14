@@ -81,6 +81,20 @@ assert.equal(usesPlates('Leg Extension (Machine)'), false);
 assert.equal(usesPlates('Squat (Smith Machine)'), true, 'Smith machine movements load plates');
 assert.equal(usesPlates('Bench Press (Smith Machine)'), true);
 assert.equal(usesPlates('Smith Machine Hip Thrust'), true);
+// The athlete's own choice (Plate loader in the exercise's menu) beats the name; blank follows the name.
+const withChoice = (title, plateLoader) => vm.runInContext('usesPlates', t)({title, ref: {plateLoader}});
+assert.equal(withChoice('Cable Row (Cable)', 'on'), true, 'A cable rig loaded with a Smith bar is plate-loaded');
+assert.equal(withChoice('Leg Extension (Machine)', 'on'), true);
+assert.equal(withChoice('Lat Pulldown (Cable)', null), false, 'No choice follows the name');
+assert.equal(withChoice('Lat Pulldown (Cable)', undefined), false);
+assert.equal(withChoice('Squat (Barbell)', 'off'), false, 'No plates hides it even for a barbell');
+assert.equal(withChoice('Squat (Smith Machine)', 'off'), false);
+assert.equal(withChoice('Squat (Barbell)', null), true);
+const plateText = ex => vm.runInContext('plateLoaderText', t)(ex);
+assert.equal(plateText({title: 'Squat (Barbell)', ref: {plateLoader: null}}), 'Follows the name (plates)');
+assert.equal(plateText({title: 'Cable Row (Cable)', ref: {plateLoader: null}}), 'Follows the name (none)');
+assert.equal(plateText({title: 'Cable Row (Cable)', ref: {plateLoader: 'on'}}), 'On');
+assert.equal(plateText({title: 'Squat (Barbell)', ref: {plateLoader: 'off'}}), 'Off');
 console.log('Target column and plate-free movement checks passed.');
 
 // ── Strip cards: initials ─────────────────────────────────────────────────────

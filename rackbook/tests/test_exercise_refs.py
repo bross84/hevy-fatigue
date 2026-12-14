@@ -68,13 +68,13 @@ class TestMovementSettings(RefsCase):
     def test_defaults_are_e1rm_last_set_on_and_95_percent(self):
         r = self.client.put("/exercise-refs/tpl-bench", json={})
         self.assertEqual(
-            {"exercise_template_id": "tpl-bench", "basis": "e1rm", "auto_weights": True, "ls": True, "tm_pct": 0.95, "step_kg": 2.5, "step_lb": 5.0, "bar_kg": 20.0, "chain_kg": 0.0, "rest_sec": None, "weight_unit": None}, r.json()
+            {"exercise_template_id": "tpl-bench", "basis": "e1rm", "auto_weights": True, "ls": True, "tm_pct": 0.95, "step_kg": 2.5, "step_lb": 5.0, "bar_kg": 20.0, "chain_kg": 0.0, "rest_sec": None, "weight_unit": None, "plate_loader": None}, r.json()
         )
 
     def test_save_and_list(self):
         r = self.client.put("/exercise-refs/tpl-squat", json={"basis": "tm", "ls": False, "tm_pct": 0.9})
         self.assertEqual(200, r.status_code, r.text)
-        expected = {"exercise_template_id": "tpl-squat", "basis": "tm", "auto_weights": True, "ls": False, "tm_pct": 0.9, "step_kg": 2.5, "step_lb": 5.0, "bar_kg": 20.0, "chain_kg": 0.0, "rest_sec": None, "weight_unit": None}
+        expected = {"exercise_template_id": "tpl-squat", "basis": "tm", "auto_weights": True, "ls": False, "tm_pct": 0.9, "step_kg": 2.5, "step_lb": 5.0, "bar_kg": 20.0, "chain_kg": 0.0, "rest_sec": None, "weight_unit": None, "plate_loader": None}
         self.assertEqual(expected, r.json())
         self.assertEqual([expected], self.client.get("/exercise-refs").json())
 
@@ -111,6 +111,34 @@ class TestMovementSettings(RefsCase):
         row = self.client.get('/exercise-refs').json()[0]
         self.assertIsNone(row['weight_unit'])
         self.assertEqual((row['step_kg'], row['step_lb'], row['rest_sec']), (0.5, 2.5, 90))
+
+    def test_plate_loader_choice_is_saved_per_movement_and_defaults_to_the_name(self):
+        self.assertIsNone(self.client.put('/exercise-refs/row', json={}).json()['plate_loader'])
+        for exercise, choice in [('cable-row', 'on'), ('barbell-curl', 'off'), ('leg-press', None)]:
+            response = self.client.put('/exercise-refs/' + exercise, json={'plate_loader': choice})
+            self.assertEqual(200, response.status_code, response.text)
+        got = {r['exercise_template_id']: r['plate_loader'] for r in self.client.get('/exercise-refs').json()}
+        self.assertEqual({'row': None, 'cable-row': 'on', 'barbell-curl': 'off', 'leg-press': None}, got)
+        # Each save is the whole record, so choosing "follow the name" clears the stored choice.
+        self.assertIsNone(self.client.put('/exercise-refs/cable-row', json={'plate_loader': None}).json()['plate_loader'])
+        for bad in ('yes', 'true', '', 1):
+            self.assertEqual(422, self.client.put('/exercise-refs/cable-row', json={'plate_loader': bad}).status_code, bad)
+
+    def test_plate_loader_migration_keeps_every_existing_setting_and_follows_the_name(self):
+        self.client.put('/exercise-refs/cable-row', json={'plate_loader': 'on', 'bar_kg': 15, 'step_kg': 1, 'rest_sec': 75})
+        self.client.put('/exercise-refs/squat', json={'basis': 'tm', 'weight_unit': 'lb'})
+        with database.get_db() as conn:
+            before = {r['exercise_template_id']: dict(r) for r in conn.execute('SELECT * FROM exercise_refs')}
+            conn.execute('ALTER TABLE exercise_refs DROP COLUMN plate_loader')
+        database.init_db()
+        database.init_db()
+        with database.get_db() as conn:
+            after = {r['exercise_template_id']: dict(r) for r in conn.execute('SELECT * FROM exercise_refs')}
+        self.assertEqual(set(before), set(after))
+        for key, row in after.items():
+            self.assertIsNone(row.pop('plate_loader'), key)
+            expected = dict(before[key]); expected.pop('plate_loader')
+            self.assertEqual(expected, row, key)
 
     def test_rejects_unknown_basis_and_silly_tm_percentages(self):
         for bad in ({"basis": "percent"}, {"tm_pct": 0.2}, {"tm_pct": 1.5}):
@@ -171,7 +199,7 @@ class TestMovementSettings(RefsCase):
         conn.close()
         database.init_db()
         self.assertEqual(
-            [{"exercise_template_id": "old", "basis": "tm", "auto_weights": True, "ls": True, "tm_pct": 0.95, "step_kg": 2.5, "step_lb": 5.0, "bar_kg": 20.0, "chain_kg": 0.0, "rest_sec": None, "weight_unit": None}],
+            [{"exercise_template_id": "old", "basis": "tm", "auto_weights": True, "ls": True, "tm_pct": 0.95, "step_kg": 2.5, "step_lb": 5.0, "bar_kg": 20.0, "chain_kg": 0.0, "rest_sec": None, "weight_unit": None, "plate_loader": None}],
             self.client.get("/exercise-refs").json(),
         )
 

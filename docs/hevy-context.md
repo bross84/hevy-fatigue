@@ -2337,3 +2337,16 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
   made the bar chart wider than the card and pushed the newest bar off the right edge. The phone rule is now
   `minmax(0,1fr)`, so the chart fits and the long name is cut with "…". CSS only, in `static/index.html`;
   `tests/test_weekly_review_ui.cjs` pins the rule.
+- **Plate loader is a per-exercise choice.** Whether an exercise shows the Plates button and the plate strip
+  used to depend only on its name (dumbbell, kettlebell, cable, machine, band, assisted and bodyweight names had
+  none; Smith names always did). A cable rig loaded with a Smith bar is plate-loaded whatever its name says,
+  so each exercise's ⋯ menu now has **Plate loader** with three choices: **Follow the name** (the default and
+  the old rule), **Loaded with plates** and **No plates**. The choice is remembered for that exercise in every
+  workout, next to its bar, rounding step and rest: a nullable `plate_loader` column on `exercise_refs`
+  (`NULL` follows the name, `'on'` / `'off'` is the choice), added by the usual `ALTER TABLE` pass in
+  `init_db`, carried by `PUT /exercise-refs/{id}` and `refs_store`, and read into `ex.ref.plateLoader` in
+  `log.html`. Existing exercises keep following the name until a choice is made. Display only: no set, weight,
+  backup, trial or monitoring behavior changes. The bar weight for such an exercise (your Smith bar, say) is
+  set in the Plates sheet with the existing bar picker's Custom option. Tests: `test_exercise_refs.py`
+  (round trip, rejects other values, migration keeps every existing setting) and `test_log_redesign.cjs`
+  (the choice beats the name; blank follows it).

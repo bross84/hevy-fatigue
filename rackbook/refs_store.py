@@ -9,6 +9,7 @@ Keyed by the Hevy exercise template id so the same choices follow the movement i
   step_kg the plate step planned weights are rounded to (default 2.5 kg; a light lift like a pull-up wants 0.5)
   rest_sec the rest timer for this movement, in seconds (0 = off); None means use the page's default rest
   weight_unit 'kg' or 'lb'; None follows the page's default unit
+  plate_loader 'on' or 'off': whether this movement shows the plate loader; None follows the movement's name
 The e1RM and TM themselves are not stored: they are worked out from the movement's last session in Hevy.
 (The table also holds older e1rm_lb / tm_lb / auto columns from an earlier version; they are unused.)
 """
@@ -24,7 +25,7 @@ DEFAULT_STEP_LB = 5.0
 DEFAULT_BAR_KG = 20.0
 DEFAULT_CHAIN_KG = 0.0
 
-_COLUMNS = "exercise_template_id, basis, auto_weights, ls, tm_pct, step_kg, step_lb, bar_kg, chain_kg, rest_sec, weight_unit"
+_COLUMNS = "exercise_template_id, basis, auto_weights, ls, tm_pct, step_kg, step_lb, bar_kg, chain_kg, rest_sec, weight_unit, plate_loader"
 
 
 def _row_to_ref(row) -> dict[str, Any]:
@@ -40,6 +41,7 @@ def _row_to_ref(row) -> dict[str, Any]:
         "chain_kg": row["chain_kg"],
         "rest_sec": row["rest_sec"],
         "weight_unit": row["weight_unit"],
+        "plate_loader": row["plate_loader"],
     }
 
 
@@ -55,12 +57,15 @@ def save_ref(
     bar_kg: float = DEFAULT_BAR_KG, chain_kg: float = DEFAULT_CHAIN_KG, rest_sec: int | None = None,
     weight_unit: str | None = None,
     auto_weights: bool = True,
+    plate_loader: str | None = None,
 ) -> dict[str, Any]:
+    if plate_loader not in (None, "on", "off"):
+        raise ValueError("plate_loader must be 'on', 'off' or None")
     with get_db() as conn:
         conn.execute(
             """
-            INSERT INTO exercise_refs (exercise_template_id, basis, ls, tm_pct, step_kg, step_lb, bar_kg, chain_kg, rest_sec, weight_unit, auto_weights)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO exercise_refs (exercise_template_id, basis, ls, tm_pct, step_kg, step_lb, bar_kg, chain_kg, rest_sec, weight_unit, auto_weights, plate_loader)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(exercise_template_id) DO UPDATE SET
                 basis = excluded.basis,
                 auto_weights = excluded.auto_weights,
@@ -72,9 +77,10 @@ def save_ref(
                 chain_kg = excluded.chain_kg,
                 rest_sec = excluded.rest_sec,
                 weight_unit = excluded.weight_unit,
+                plate_loader = excluded.plate_loader,
                 updated_at = CURRENT_TIMESTAMP
             """,
-            (exercise_template_id, basis, 1 if ls else 0, tm_pct, step_kg, step_lb, bar_kg, chain_kg, rest_sec, weight_unit, int(auto_weights)),
+            (exercise_template_id, basis, 1 if ls else 0, tm_pct, step_kg, step_lb, bar_kg, chain_kg, rest_sec, weight_unit, int(auto_weights), plate_loader),
         )
         row = conn.execute(
             f"SELECT {_COLUMNS} FROM exercise_refs WHERE exercise_template_id = ?", (exercise_template_id,)
