@@ -64,6 +64,11 @@ Do not commit or push: the host context reserves commits for Brian's review.
 Use conventional logical commits if that restriction is explicitly lifted.
 When authorized to commit and push, Claude uses `dev` and Codex uses `codex-dev`, so
 the two never push to the same branch. Ask Brian before creating another branch.
+Where Claude works: a new Claude chat opens in the main folder, which sits on `main`.
+Claude must not edit there. Before the first edit, switch to the separate `dev` folder,
+`.claude/worktrees/dev`, confirm it is on `dev` (`git branch --show-current`), and make
+every edit, test run and preview from that folder (`dev` cannot be opened in the main
+folder because git already has it open in the `dev` folder). Codex keeps to its own `codex-dev` folder.
 
 ## Agent skills
 
