@@ -18,7 +18,10 @@ import threading
 from pattern_recovery import build_pattern_history
 import ai_provider
 import coaching
+import coach_tools
+import coaching_agent
 import coaching_equipment
+import coaching_provider
 import coaching_stream
 import exercise_metrics
 import weekly_coaching
@@ -706,43 +709,54 @@ def _ai_endpoint(db: Session) -> dict:
     return endpoint
 
 
-def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish=None, endpoint: dict | None = None) -> StreamingResponse:
-    # The name is historical: any provider in ai_provider.PROVIDERS is reached the same way.
-    endpoint = endpoint or dict(label="OpenRouter", url=ai_provider.PROVIDERS["openrouter"][1])
-    label = endpoint["label"]
-    client = httpx.Client(timeout=httpx.Timeout(90.0, connect=20.0))
-    request = client.build_request(
-        "POST",
-        endpoint["url"],
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": model,
-            "messages": messages,
-            "stream": True,
-        },
-    )
-    try:
-        response = client.send(request, stream=True)
-    except httpx.HTTPError as exc:
-        client.close()
-        raise HTTPException(status_code=502, detail=f"{label} request failed: {exc}") from exc
+def _coach_tools_enabled() -> bool:
+    """The coach's lookups are off unless COACH_TOOLS_ENABLED=1 (docs/plans/coach-tools.md)."""
+    return os.environ.get("COACH_TOOLS_ENABLED", "0") == "1"
 
-    if response.status_code >= 400:
-        response.read()
-        detail = _extract_provider_error_message(response)
-        response.close()
-        client.close()
-        raise HTTPException(status_code=502, detail=f"{label} error: {detail}")
+
+def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish=None, endpoint: dict | None = None, tools=None) -> StreamingResponse:
+    # The name is historical: any provider in ai_provider.PROVIDERS is reached the same way.
+    # With `tools` (coaching_agent.Tool list) the reply may look things up first; a provider that refuses
+    # tools gets the same request once more without them, so the reply still arrives.
+    endpoint = endpoint or dict(label="OpenRouter", url=ai_provider.PROVIDERS["openrouter"][1])
+    client = httpx.Client(timeout=httpx.Timeout(90.0, connect=20.0))
+    responses = []
+
+    def open_round(round_messages, tool_schemas):
+        response = coaching_provider.open_round(client, endpoint, api_key, model, round_messages, tool_schemas,
+                                                _extract_provider_error_message)
+        responses.append(response)
+        return response
 
     def _close():
-        response.close()
+        for response in responses:
+            response.close()
         client.close()
 
+    schemas = coaching_agent.schemas(tools) if tools else None
+    try:
+        try:
+            first = open_round(messages, schemas)
+        except coaching_provider.ProviderRequestError as exc:
+            if not (schemas and exc.status in coaching_provider.TOOLS_REFUSED_STATUSES):
+                raise
+            schemas = None
+            first = open_round(messages, None)
+    except coaching_provider.ProviderRequestError as exc:
+        client.close()
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    if schemas:
+        def later_round(round_messages, tool_schemas):
+            try:
+                return open_round(round_messages, tool_schemas).iter_text()
+            except coaching_provider.ProviderRequestError as exc:
+                raise coaching_agent.ProviderError(str(exc)) from exc
+        chunks = coaching_agent.run(later_round, messages, tools, first=first.iter_text())
+    else:
+        chunks = first.iter_text()
     return StreamingResponse(
-        coaching_stream.relay(response.iter_text(), on_finish, close=_close),
+        coaching_stream.relay(chunks, on_finish, close=_close),
         media_type="text/event-stream",
     )
 
@@ -2594,7 +2608,10 @@ def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = De
     if not model: raise HTTPException(422,'Choose a model in Settings first.')
     try:
         view = coaching.conversation(db,str(conversation_id))
-        messages = coaching.messages(view,message,live=coaching.live_planning(str(conversation_id)))
+        # Lookups are offered only when switched on, and never on a daily-recommendation turn (its reply has a strict format).
+        tools = (coach_tools.build_tools(SessionLocal) if _coach_tools_enabled()
+                 and not coaching.needs_daily_recommendation(view) else None)
+        messages = coaching.messages(view,message,live=coaching.live_planning(str(conversation_id)),lookups=bool(tools))
         coaching.begin_turn(
             db, str(conversation_id), str(data.id), message, model, data.expected_sequence,
             retry_pending_turn_id=str(data.retry_pending_turn_id) if data.retry_pending_turn_id else None,
@@ -2607,7 +2624,7 @@ def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = De
     def finish(content, status, reason=None):
         coaching.finish_turn(SessionLocal,str(data.id),view,content,status,reason)
     try:
-        return _stream_openrouter(model,api_key,messages,on_finish=finish,endpoint=endpoint)
+        return _stream_openrouter(model,api_key,messages,on_finish=finish,endpoint=endpoint,**(dict(tools=tools) if tools else {}))
     except Exception as exc:
         # An HTTP error before streaming (bad key, unknown model, no credit) carries the provider's own message.
         finish('', 'failed', coaching_stream.clip(getattr(exc,'detail',None) or 'The request to the AI provider failed.'))

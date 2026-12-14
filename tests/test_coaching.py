@@ -186,6 +186,54 @@ class CoachingTests(TestCase):
     def send(self, identity, seq=0, turn=None, message='Review my training'):
         return self.client.post('/api/ai/conversations/'+identity+'/messages',json=dict(id=turn or str(uuid4()),message=message,model='test/model',expected_sequence=seq))
 
+    def sent_system(self, remote, index=0):
+        return remote.build_request.call_args_list[index].kwargs['json']['messages'][0]['content']
+
+    def test_lookups_are_off_by_default(self):
+        identity,_=self.create()
+        provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep."}}]}\n\ndata: [DONE]\n\n'])
+        with patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
+            self.assertEqual(self.send(identity).status_code,200)
+        self.assertNotIn('tools',remote.build_request.call_args.kwargs['json'])
+        self.assertNotIn('LOOKUPS:',self.sent_system(remote))
+
+    def test_switched_on_the_coach_is_offered_the_four_lookups_and_told_about_them(self):
+        identity,_=self.create()
+        provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep."}}]}\n\ndata: [DONE]\n\n'])
+        with patch.dict(os.environ,COACH_TOOLS_ENABLED='1'),patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
+            self.assertEqual(self.send(identity).status_code,200)
+        body=remote.build_request.call_args.kwargs['json']
+        self.assertEqual(['current_block','microcycle','plan_document','recent_sessions'],sorted(t['function']['name'] for t in body['tools']))
+        self.assertIn('LOOKUPS:',body['messages'][0]['content'])
+        self.assertEqual('complete',self.client.get('/api/ai/conversations/'+identity).json()['turns'][0]['status'])
+
+    def test_a_daily_recommendation_turn_never_gets_lookups(self):
+        identity,_=self.create()
+        provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep."}}]}\n\ndata: [DONE]\n\n'])
+        with patch.dict(os.environ,COACH_TOOLS_ENABLED='1'),patch.object(coaching,'needs_daily_recommendation',return_value=True),\
+                patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
+            self.send(identity)
+        self.assertNotIn('tools',remote.build_request.call_args.kwargs['json'])
+
+    def test_a_lookup_runs_against_the_logger_data_and_the_answer_is_saved(self):
+        identity,_=self.create()
+        with logger.get_db() as conn:
+            conn.execute("INSERT INTO mesocycles (id, document, active) VALUES ('p5', ?, 1)",
+                         (json.dumps(dict(name='KBR1.5',program_name='KBR',cycle=1,week=5,weeks=[dict(sessions=[dict(id='a',name='Push',exercises=[])])])),))
+        client=MagicMock()
+        asks='data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"current_block","arguments":"{}"}}]}}]}\n\ndata: [DONE]\n\n'
+        first,second=client.send.side_effect=[MagicMock(status_code=200),MagicMock(status_code=200)]
+        first.iter_text.return_value=iter([asks])
+        second.iter_text.return_value=iter(['data: {"choices":[{"delta":{"content":"Repeat KBR1.5."}}]}\n\ndata: [DONE]\n\n'])
+        with patch.dict(os.environ,COACH_TOOLS_ENABLED='1'),patch.object(main,'_get_ai_api_key',return_value='mock-only'),\
+                patch.object(main.httpx,'Client',return_value=client):
+            self.assertEqual(self.send(identity).status_code,200)
+        tool_message=client.build_request.call_args_list[1].kwargs['json']['messages'][-1]
+        self.assertEqual('tool',tool_message['role'])
+        self.assertEqual(['KBR1.5'],[p['name'] for p in json.loads(tool_message['content'])['plans']])
+        saved=self.client.get('/api/ai/conversations/'+identity).json()['turns'][0]
+        self.assertEqual(('complete','Repeat KBR1.5.'),(saved['status'],saved['response']))
+
     def test_stream_and_followup_persist_with_frozen_evidence_and_selected_model(self):
         identity,view=self.create()
         provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep the current plan."}}]}\n\ndata: [DONE]\n\n'])

@@ -2418,3 +2418,18 @@ numbers match it. Bad arguments and unknown plan ids come back as a plain `error
 athlete's own words (a skip note, a plan note) appear only in fields named `athlete_note`, to be treated as data.
 No settings, credentials, Hevy client or network are touched. No route calls these yet and nothing in the stored
 conversation changes. Tests: `tests/test_coach_tools.py`.
+
+## Coach lookups wired into the chat, off by default (2026-12-14, local)
+
+`COACH_TOOLS_ENABLED=1` (default 0; set in the dev `docker-compose.yml` as `${COACH_TOOLS_ENABLED:-0}`, not in
+the production compose) makes `POST /api/ai/conversations/{id}/messages` offer the four `coach_tools` lookups
+through `coaching_agent.run`. The report and everything stored are unchanged: the full report is still sent, the
+lookups are added on top, and only the final reply is saved. The provider request now lives in
+`coaching_provider.open_round`. If the provider answers 400, 404 or 422 to a request carrying tools, the same
+request is sent once more without them, so a model with no tool support still replies; any other refusal (bad key,
+no credit) is not retried and shows its own message. A refusal on a later round is recorded as a failed reply
+with the provider's message. Daily-recommendation turns never get lookups (their reply has a strict format). The
+coach is told the lookups exist by `coaching.LOOKUPS_NOTE`. Each lookup opens its own database session because
+a reply streams after the request that started it has finished. No schema change. The chat does not yet show
+"Looking up…" lines (the events are sent and ignored). Not yet checked against a real model.
+Tests: `tests/test_coaching_provider.py`, `tests/test_coaching.py`, `tests/test_coach_tools.py`.

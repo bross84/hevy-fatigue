@@ -126,14 +126,17 @@ def _session_view(session):
                 exercises=_by_exercise(session))
 
 
-def build_tools(db, *, today=None):
-    """The lookups, bound to one imported-history database session. `today` is for tests."""
+def build_tools(open_session, *, today=None):
+    """The lookups. `open_session()` returns a context manager yielding an imported-history database session; each
+    lookup opens its own, because a reply streams long after the request that started it has finished.
+    `today` is for tests."""
     def now():
         return today or local_day.local_today()
 
     def merged(start, end, exercise_id=None):
         local = coaching.local_evidence(start, end)
-        return coaching._merged_sessions(db, start, end, local, exercise_id=exercise_id)
+        with open_session() as db:
+            return coaching._merged_sessions(db, start, end, local, exercise_id=exercise_id)
 
     def current_block():
         plans = _read('SELECT id,active,archived,revision,document FROM mesocycles WHERE archived=0 '

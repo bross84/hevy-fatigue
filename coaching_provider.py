@@ -1,0 +1,41 @@
+"""One request to the AI provider, shared by the plain reply and the reply that may use lookups.
+
+Kept apart from the web routes so both paths send the same request. `open_round` returns the open streaming
+response; a refusal (HTTP error or an unreachable provider) raises ProviderRequestError carrying the status,
+so the caller can decide whether the refusal means "this model does not take tools" or is a real failure.
+"""
+import httpx
+
+# A provider that cannot take `tools` answers with one of these; the same request without tools is then sent once.
+TOOLS_REFUSED_STATUSES = (400, 404, 422)
+
+
+class ProviderRequestError(Exception):
+    """The provider refused the request or could not be reached. `status` is None when it was unreachable."""
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
+
+
+def open_round(client, endpoint, api_key, model, messages, tool_schemas, extract_error):
+    """Send one streaming request and return the open response, or raise ProviderRequestError."""
+    label = endpoint['label']
+    body = {'model': model, 'messages': messages, 'stream': True}
+    if tool_schemas:
+        body['tools'] = tool_schemas
+    request = client.build_request(
+        'POST', endpoint['url'],
+        headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'},
+        json=body)
+    try:
+        response = client.send(request, stream=True)
+    except httpx.HTTPError as exc:
+        raise ProviderRequestError(f'{label} request failed: {exc}') from exc
+    if response.status_code >= 400:
+        response.read()
+        detail = extract_error(response)
+        status = response.status_code
+        response.close()
+        raise ProviderRequestError(f'{label} error: {detail}', status)
+    return response

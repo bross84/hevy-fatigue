@@ -4,6 +4,7 @@ Temporary SQLite only (an in-memory host database and a throwaway logger file); 
 provider, no real data. Each lookup is also run once through the real tool loop with a fake provider.
 """
 import ast
+from contextlib import nullcontext
 from datetime import date, timedelta
 import json
 import os
@@ -52,7 +53,7 @@ class CoachToolsTests(TestCase):
         self.db = sessionmaker(bind=engine)()
         self.addCleanup(engine.dispose)
         self.addCleanup(self.db.close)
-        self.tools = {t.name: t for t in coach_tools.build_tools(self.db, today=DAY)}
+        self.tools = {t.name: t for t in coach_tools.build_tools(lambda: nullcontext(self.db), today=DAY)}
 
     def call(self, name, **arguments):
         return self.tools[name].handler(**arguments)

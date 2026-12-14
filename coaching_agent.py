@@ -172,11 +172,13 @@ def _execute(tool, arguments, room):
     return _clip(text, max(0, min(tool.max_chars, room)))
 
 
-def run(open_round, messages, tools, *, max_calls=MAX_TOOL_CALLS, max_result_chars=MAX_TOOL_RESULT_CHARS):
+def run(open_round, messages, tools, *, first=None, max_calls=MAX_TOOL_CALLS, max_result_chars=MAX_TOOL_RESULT_CHARS):
     """Yield server-sent events for a reply that may use lookups.
 
     `open_round(messages, tool_schemas)` returns the provider's text chunks for one request;
     `tool_schemas` is None once the limits are used up, so the model must answer. `messages` is not changed.
+    `first` is the first request's chunks when the caller already sent it (so an HTTP refusal could be handled
+    before streaming began); later rounds are opened with `open_round`.
     """
     by_name = {tool.name: tool for tool in tools}
     available = schemas(tools)
@@ -187,8 +189,11 @@ def run(open_round, messages, tools, *, max_calls=MAX_TOOL_CALLS, max_result_cha
     try:
         while True:
             exhausted = calls_made >= max_calls or chars_used >= max_result_chars
-            round_ = yield from _stream_round(
-                open_round(conversation, None if exhausted or not available else available), break_before_text)
+            if first is not None:
+                chunks, first = first, None
+            else:
+                chunks = open_round(conversation, None if exhausted or not available else available)
+            round_ = yield from _stream_round(chunks, break_before_text)
             if not round_.complete:
                 return  # the provider stopped early; the relay records it as interrupted
             last_finish = round_.finish
