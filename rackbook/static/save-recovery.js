@@ -188,24 +188,27 @@ const WorkoutSave = (() => {
   }
   function monitoring(saved) {
     document.getElementById('monitoringRefresh')?.remove();
-    const box=document.createElement('section');box.id='monitoringRefresh';box.setAttribute('aria-live','polite');
-    const status=document.createElement('p');
-    const show=value=>{status.textContent=value==='complete'?'Your workout is saved and the dashboard is up to date.'
-      :value==='failed'?"Your workout is saved. The dashboard didn't update; sync it from Settings."
-      :value==='unavailable'?"Your workout is saved. Couldn't check the dashboard update just now."
-      :'Your workout is saved. The dashboard will update shortly.';};
-    show(saved.monitoring_refresh);
+    const box=document.createElement('section');box.id='monitoringRefresh';box.className='done-row';box.setAttribute('data-label','Dashboard');box.setAttribute('aria-live','polite');
+    const status=document.createElement('p');status.className='row-status';
     const settings=document.createElement('a');settings.href='/#settings';settings.textContent='Open Settings to sync';
     const check=document.createElement('button');check.type='button';check.textContent='Check dashboard update';
+    // Only the row's own next step shows: nothing once it is current, Settings after a failed sync, a re-check otherwise.
+    const show=value=>{status.textContent=value==='complete'?'Up to date'
+      :value==='failed'?"Didn't update"
+      :value==='unavailable'?"Couldn't check just now"
+      :'Updating shortly';
+      box.setAttribute('data-state',value||'pending');
+      settings.hidden=value!=='failed';check.hidden=value==='complete';};
+    show(saved.monitoring_refresh);
     check.addEventListener('click',async()=>{check.disabled=true;try{const response=await fetch(trainingUrl('/workout-saves/'+saved.client_workout_id));if(!response.ok)throw Error();show((await response.json()).monitoring_refresh);}catch(e){show('unavailable');}finally{check.disabled=false;}});
-    box.append(status,settings,check);document.getElementById('done').append(box);
+    box.append(status,settings,check);(document.getElementById('doneStatus')||document.getElementById('done')).append(box);
   }
   // The server copy is already saved; this shows how the Hevy backup is going and offers the two explicit taps.
   function backup(saved, {delay=5000, attempts=60} = {}) {
     document.getElementById('backupStatus')?.remove();
-    const box=document.createElement('section');box.id='backupStatus';box.setAttribute('aria-live','polite');box.setAttribute('style','margin:12px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center');
-    const status=document.createElement('p');status.className='backup-line';
-    const detail=document.createElement('p');detail.className='hint';detail.setAttribute('style','flex-basis:100%;margin:0');
+    const box=document.createElement('section');box.id='backupStatus';box.className='done-row';box.setAttribute('data-label','Hevy backup');box.setAttribute('aria-live','polite');
+    const status=document.createElement('p');status.className='backup-line row-status';
+    const detail=document.createElement('p');detail.className='hint';
     const check=document.createElement('button');check.type='button';check.textContent='Check Hevy';
     const again=document.createElement('button');again.type='button';again.textContent='Send again';
     const id=saved.client_workout_id;let state=saved.backup_state,busy=false;
@@ -235,7 +238,7 @@ const WorkoutSave = (() => {
       state==='needs_check'?"Only if this workout isn't already in Hevy. Send it again?":''));
     box.append(status,detail,check,again);
     show(saved);
-    document.getElementById('done').append(box);
+    (document.getElementById('doneStatus')||document.getElementById('done')).append(box);
     let tries=0;
     (function poll(){
       if(!box.isConnected||!['queued','sending'].includes(state)||tries++>=attempts)return;

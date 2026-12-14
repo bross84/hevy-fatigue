@@ -1206,7 +1206,7 @@ RPEs, timer behaviour, the check-in rule, save, recovery and microcycle completi
   different dark colours.
 - **Wording.** "Finish and save to Hevy" is now **Finish workout**; the saved screen says "Workout
   saved." and the dashboard line says "The dashboard will update shortly" / "is up to date" / "didn't
-  update; sync it from Settings" instead of "Monitoring refresh pending". Empty lists say "No recent
+  update; sync it from Settings" (since shortened, see "Saved screen redesigned") instead of "Monitoring refresh pending". Empty lists say "No recent
   workouts yet." The Microcycle Builder page is titled **Plans**, matching the menu. The server's save
   status texts and the recovery panel's "Saved to Hevy" (a real partial state) are unchanged.
 - Asset versions bumped (logger-layout v7, save-recovery v3, training.js v2) so phones fetch the new files.
@@ -2302,3 +2302,11 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
 - **TS error wording.** An unticked TS set now says "<exercise>: your TS set isn't ticked yet. Tick it if
   you did it, or tap its TS label to make it a normal set."
 - The muscle map for the stats area is tracked in #282.
+- **Saved screen redesigned.** After Finish, Log shows a check, "Workout saved." and "Safe on your
+  server", then one status card with a **Hevy backup** row and a **Dashboard** row, then the actions:
+  **See it in Workouts** (the highlighted one, still a link to `/#workouts`) and **Log another workout**.
+  Each row shows its own next step only when needed: Check Hevy and Send again on a backup that needs a
+  check or was rejected; Open Settings to sync after a failed dashboard update; Check dashboard update
+  until the dashboard is current. The dashboard row's text is now short ("Up to date", "Updating
+  shortly", "Didn't update", "Couldn't check just now"). Backup wording, the ADR 0003 behavior and the
+  save order are unchanged. The rows are added into `#doneStatus` by `save-recovery.js`.
