@@ -1638,6 +1638,8 @@ tbody tr:hover td { background: var(--row-hover); }
 }
 .session-log-summary:has(.session-detail-btn[aria-expanded="true"]:enabled) + .session-edit-btn {
   display: flex;
+  align-items: center;
+  justify-content: center;
 }
 @media (pointer: coarse) {
   .session-log-item .session-edit-btn { min-height: 44px; }
@@ -1773,21 +1775,26 @@ tbody tr:hover td { background: var(--row-hover); }
 
 /* Show Details, merged from the old Recent page (#198). */
 .session-detail-description { margin-top: 10px; font-size: 13px; line-height: 1.5; white-space: pre-line; }
-.session-exercise-notes { font-size: 12px; color: var(--muted); margin: 2px 0 6px; white-space: pre-line; }
-.session-set-list { display: grid; gap: 8px; }
-.session-set-list .session-detail-exercise-title { margin-bottom: 6px; }
+.session-exercise-notes { font-size: 12px; color: var(--muted); margin: 2px 0 12px; white-space: pre-line; }
+.session-set-list { display: grid; gap: 12px; }
+.session-set-list .session-detail-exercise { padding: 16px; }
+.session-set-list .session-detail-exercise-title { margin-bottom: 10px; }
 .session-set-rows { display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
-.session-set-row, .session-set-head { display: grid; grid-template-columns: 40px minmax(120px, 220px) 64px; align-items: center; gap: 6px; padding: 5px 6px; font-size: 13px; }
-.session-set-head { font-size: 11px; color: var(--muted); padding-top: 0; padding-bottom: 2px; }
+.session-set-row, .session-set-head { display: grid; grid-template-columns: 40px minmax(120px, 220px) 64px; align-items: center; gap: 6px; padding: 8px 10px; font-size: 13px; }
+.session-set-head { font-size: 11px; color: var(--muted); padding-top: 0; padding-bottom: 5px; }
 .session-set-row:nth-child(even) { background: var(--chip); border-radius: 6px; }
 .session-set-row .set-no, .session-set-head .set-no { text-align: center; font-weight: 600; }
 .session-set-row .set-no.warmup { color: var(--warning, #d9a21b); }
 .session-set-row .set-rpe, .session-set-head .set-rpe { text-align: center; }
 .session-set-row .unrated { color: var(--muted); }
-.session-stat-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); text-align: center; }
+.session-stat-strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); text-align: center; }
 .session-stat-strip .stat-label { font-size: 11px; color: var(--muted); }
 .session-stat-strip .stat-value { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-@media (max-width: 420px) { .session-stat-strip { grid-template-columns: repeat(3, 1fr); row-gap: 8px; } }
+@media (max-width: 420px) {
+  .session-set-list .session-detail-exercise { padding: 14px 10px; }
+  .session-set-row, .session-set-head { grid-template-columns: 32px minmax(0, 1fr) 44px; padding-inline: 4px; }
+  .session-stat-strip { grid-template-columns: repeat(3, 1fr); row-gap: 10px; }
+}
 .session-soreness { margin-top: 12px; }
 .session-soreness fieldset { border: 0; padding: 0; margin: 10px 0; }
 .session-soreness legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
