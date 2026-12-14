@@ -2310,3 +2310,10 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
   until the dashboard is current. The dashboard row's text is now short ("Up to date", "Updating
   shortly", "Didn't update", "Couldn't check just now"). Backup wording, the ADR 0003 behavior and the
   save order are unchanged. The rows are added into `#doneStatus` by `save-recovery.js`.
+- **Finish sheet layout.** The Finish confirmation scrolls inside a body with a pinned footer: **Save
+  workout** (highlighted) above **Keep training**, each full width and 44px, so Save is reachable without
+  scrolling. The two count lines sit in one summary card, and "unticked working sets will be excluded"
+  only shows when something is excluded. Session RPE sits under a divider with roomier pill spacing,
+  **See more** is a quiet text button, and **Discard workout** ends the scrolling body with even space.
+  Keep training still takes focus when the sheet opens. Markup lives in `log.html`, styles in
+  `logger-layout.css`.

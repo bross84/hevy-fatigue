@@ -2919,15 +2919,16 @@
   const saveDialog = document.createElement("dialog");
   saveDialog.id = "saveConfirmation";
   saveDialog.setAttribute("aria-labelledby", "saveConfirmationTitle");
-  saveDialog.style.cssText = "box-sizing:border-box;width:calc(100% - 32px);max-width:480px;max-height:80dvh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:20px;color:inherit;background:var(--bg, Canvas)";
-  saveDialog.innerHTML = '<h2 id="saveConfirmationTitle">Finish workout</h2><p id="saveWorkoutName" class="muted"></p>' +
+  saveDialog.style.cssText = "box-sizing:border-box;width:calc(100% - 32px);max-width:480px;max-height:80dvh;overflow:hidden;border:1px solid var(--line);border-radius:16px;padding:0;color:inherit;background:var(--bg, Canvas)";
+  saveDialog.innerHTML = '<div class="finish-body"><h2 id="saveConfirmationTitle">Finish workout</h2><p id="saveWorkoutName" class="muted"></p>' +
     '<div id="saveStats" class="finish-stats"></div><div id="saveSummary" class="finish-rows"></div>' +
     '<button id="saveMore" type="button" class="finish-more" aria-expanded="false">See more ▾</button><div id="saveMoreBox" class="finish-compare" hidden></div>' +
-    '<p id="saveSetCount"></p><p id="saveExcludedCount"></p><ul id="saveExcludedSets"></ul>' +
+    '<div class="finish-counts"><p id="saveSetCount"></p><p id="saveExcludedCount"></p><ul id="saveExcludedSets"></ul></div>' +
+    '<hr class="finish-divider">' +
     '<fieldset id="saveSessionRpe" class="session-rpe"><legend>Session RPE <span class="muted">· optional</span></legend>' +
     '<p class="muted">How hard was the whole session?</p><div class="session-rpe-picks" role="group" aria-label="Session RPE"></div></fieldset>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:12px"><button id="keepTraining" type="button" autofocus>Keep training</button><button id="confirmSave" type="button" class="primary">Save workout</button></div>' +
-    '<button id="saveDiscard" type="button" class="finish-discard">Discard workout</button>';
+    '<button id="saveDiscard" type="button" class="finish-discard">Discard workout</button></div>' +
+    '<div class="finish-foot"><button id="confirmSave" type="button" class="primary">Save workout</button><button id="keepTraining" type="button" autofocus>Keep training</button></div>';
   document.body.append(saveDialog);
   let pendingSaveEntry = null;
   $("keepTraining").addEventListener("click", () => saveDialog.close());
@@ -2972,6 +2973,7 @@
     $("saveWorkoutName").textContent = entry.title;
     $("saveSetCount").textContent = entry.exercises.reduce((n, ex) => n + ex.sets.length, 0) + " completed sets will be saved.";
     $("saveExcludedCount").textContent = excluded.length + " unticked working sets will be excluded.";
+    $("saveExcludedCount").hidden = excluded.length === 0;
     $("saveExcludedSets").replaceChildren(...excluded.map(text => { const li = document.createElement("li"); li.textContent = text; return li; }));
     pendingSaveEntry = entry;
     for (const id of new Set(entry.exercises.map(ex => ex.exercise_template_id))) queueStress(id);
