@@ -84,7 +84,7 @@ vm.runInContext(save,saveCtx);
 // #198: Show Details absorbs the old Recent page. Sets in the order done; this app's own record when it has one.
 assert.ok(!html.includes('/training/recent'),'no link to the retired Recent page');
 assert.ok(!fs.readFileSync('rackbook/static/app-menu.js','utf8').includes('/training/recent'),'Recent left the shared menu');
-assert.match(fs.readFileSync('rackbook/log.html','utf8'),/<a href="\/#workouts">See it in Workouts<\/a>/);
+assert.match(fs.readFileSync('rackbook/log.html','utf8'),/<a [^>]*href="\/#workouts">See it in Workouts<\/a>/);
 assert.ok(!fs.existsSync('rackbook/recent.html'),'Recent page retired');
 assert.match(between('async function toggleSessionDetail','\nfunction '),/trainingUrl\('\/workout-record\/'\)/);
 const detailCtx=vm.createContext({});

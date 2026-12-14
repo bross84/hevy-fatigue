@@ -62,6 +62,16 @@ class TestFrontDoor(unittest.TestCase):
         manifest = json.loads(r.text)
         self.assertEqual(("/training/log", "standalone"), (manifest["start_url"], manifest["display"]))
 
+    # The Menu on every training page links to Dashboard tabs (/, /#workouts, ...). An installed
+    # iPhone app opens any link outside the manifest scope in a browser view, so the app scope is the
+    # whole site. The service worker is a separate, narrower thing: it stays /training/ and network-only.
+    def test_app_scope_covers_the_dashboard_links_in_the_menu(self):
+        manifest = json.loads(self.client.get("/manifest.webmanifest").text)
+        self.assertEqual("/", manifest["scope"])
+        self.assertTrue(manifest["start_url"].startswith(manifest["scope"]))
+        # No header widens the worker beyond its default /training/ scope.
+        self.assertNotIn("Service-Worker-Allowed", self.client.get("/sw.js").headers)
+
     def test_every_icon_in_the_manifest_is_served_as_a_png(self):
         icons = json.loads(self.client.get("/manifest.webmanifest").text)["icons"]
         self.assertTrue({"192x192", "512x512"} <= {i["sizes"] for i in icons})

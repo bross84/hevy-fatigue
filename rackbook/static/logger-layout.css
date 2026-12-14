@@ -354,6 +354,15 @@ body.panel-open { overflow:hidden; }
 .rest-pill.over { color:var(--accent); border-color:var(--accent); }
 .rest-pill-prog { display:block; height:3px; border-radius:2px; background:var(--line); overflow:hidden; }
 .rest-pill-prog > i { display:block; height:100%; width:0; background:var(--accent); transition:width .25s linear; }
+/* No plates (dumbbells, machines): the rest timer fills the row instead of sitting alone at the right edge,
+   and an empty row takes no room above Finish. */
+body:not(.has-plate-strip) .bar-row .rest-pill { flex:1 1 auto; margin-left:0; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:12px; row-gap:6px; padding:8px 14px; }
+body:not(.has-plate-strip) .bar-row .rest-pill > .rest-pill-label { grid-column:1; font-size:13px; font-weight:500; }
+body:not(.has-plate-strip) .bar-row .rest-pill > #restPillTime { grid-column:2; }
+body:not(.has-plate-strip) .bar-row .rest-pill > .rest-pill-prog { grid-column:1 / -1; }
+body:not(.has-plate-strip) .bar-row .rest-pill.running::before { content:"Rest"; grid-column:1; font-size:13px; font-weight:500; color:var(--muted); }
+body:not(.has-plate-strip) .bar-row .rest-pill.over > #restPillTime { grid-column:1 / -1; text-align:center; }
+.bar-row:not(:has(> :not([hidden]))) { display:none; }
 
 /* Plate strip: the plates in bold, then the set, weight in both units and the bar on one small line.
    Tapping it opens the plate loader, which draws the plates. */
@@ -379,6 +388,19 @@ body.panel-open { overflow:hidden; }
 .workout-log #sessionMotivationHome #sessionMotivation h3 { display:none; }
 .workout-log #sessionMotivationHome #sessionSoreness + #sessionMotivation { margin-top:16px; }
 
+/* Finish sheet: a scrolling body over a footer that stays put, so Save is never scrolled away. */
+#saveConfirmation[open] { display:flex; flex-direction:column; }
+#saveConfirmation .finish-body { flex:1 1 auto; min-height:0; overflow-y:auto; padding:20px 20px 8px; }
+#saveConfirmation .finish-body h2 { margin:0 0 4px; }
+#saveConfirmation .finish-body > .muted { margin:0; }
+#saveConfirmation .finish-foot { flex:0 0 auto; display:grid; gap:8px; padding:12px 20px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--line,#8884); background:var(--bg,Canvas); }
+#saveConfirmation .finish-foot button { width:100%; min-height:44px; margin:0; }
+#saveConfirmation .finish-counts { margin:12px 0 16px; padding:12px 14px; border-radius:12px; background:var(--chip,#8882); font-size:14px; }
+#saveConfirmation .finish-counts p { margin:0; }
+#saveConfirmation .finish-counts p + p { margin-top:4px; }
+#saveConfirmation .finish-counts ul { margin:8px 0 0; padding-left:18px; color:var(--muted); font-size:13px; }
+#saveConfirmation .finish-counts ul:empty { display:none; }
+#saveConfirmation .finish-divider { border:0; border-top:1px solid var(--line,#8884); margin:0 0 16px; }
 /* Finish sheet */
 #saveConfirmation .finish-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0; }
 #saveConfirmation .finish-stats > div { padding:10px; border-radius:12px; background:var(--chip,#8882); text-align:center; }
@@ -390,7 +412,7 @@ body.panel-open { overflow:hidden; }
 #saveConfirmation .finish-row.some i { background:var(--warn,#e8c66a); }
 #saveConfirmation .finish-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #saveConfirmation .finish-best { font-size:13px; opacity:.75; font-variant-numeric:tabular-nums; white-space:nowrap; }
-#saveConfirmation .finish-more { width:100%; margin:12px 0 4px; }
+#saveConfirmation .finish-more { display:block; width:100%; min-height:44px; margin:4px 0 0; border:0; background:transparent; color:var(--accent,#95baff); }
 #saveConfirmation .finish-session { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; padding:10px 12px; border-radius:12px; background:var(--chip,#8882); }
 #saveConfirmation .finish-session > span:first-child { flex-basis:100%; font-size:12px; opacity:.75; }
 #saveConfirmation .finish-session > b:nth-child(2) { font-size:22px; }
@@ -406,16 +428,16 @@ body.panel-open { overflow:hidden; }
 #saveConfirmation .up { color:var(--accent,#95baff); }
 #saveConfirmation .down { color:var(--hard,#b4530a); }
 /* Session RPE row (#199): the set RPE buttons, wrapping so a phone needs no scrolling. */
-#saveConfirmation .session-rpe { border:0; padding:0; margin:12px 0 4px; }
+#saveConfirmation .session-rpe { border:0; padding:0; margin:0; min-width:0; }
 #saveConfirmation .session-rpe legend { padding:0; font-weight:600; }
-#saveConfirmation .session-rpe p { margin:2px 0 6px; font-size:13px; }
-#saveConfirmation .session-rpe-picks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+#saveConfirmation .session-rpe p { margin:2px 0 10px; font-size:13px; }
+#saveConfirmation .session-rpe-picks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 #saveConfirmation .session-rpe-picks .rpe-pick { flex:0 0 auto; min-width:44px; min-height:40px; height:40px; padding:0 10px; border-radius:20px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--accent); background:transparent; border:2px solid var(--line); }
 #saveConfirmation .session-rpe-picks .rpe-pick.mid { color:var(--warn); }
 #saveConfirmation .session-rpe-picks .rpe-pick.hard { color:var(--hard,#b4530a); }
 #saveConfirmation .session-rpe-picks .rpe-pick.on { background:var(--accent); border-color:var(--accent); color:var(--card); }
 #saveConfirmation .session-rpe-picks .rpe-pick:disabled:not(.on) { opacity:.45; }
-#saveConfirmation .finish-discard { display:block; width:100%; margin-top:12px; border-color:transparent; background:transparent; color:var(--danger,#f09595); }
+#saveConfirmation .finish-discard { display:block; width:100%; min-height:44px; margin:20px 0 8px; border-color:transparent; background:transparent; color:var(--danger,#f09595); }
 @media (min-width:1900px) { #exStrip { grid-column:1; } }
 /* The older phone rule hid the 4th and 9th headings (the second unit and stress); here they are Kg and Done. */
 .workout-log #exercises .cols > :nth-child(4), .workout-log #exercises .cols > :nth-child(9) { display:block; }

@@ -1206,7 +1206,7 @@ RPEs, timer behaviour, the check-in rule, save, recovery and microcycle completi
   different dark colours.
 - **Wording.** "Finish and save to Hevy" is now **Finish workout**; the saved screen says "Workout
   saved." and the dashboard line says "The dashboard will update shortly" / "is up to date" / "didn't
-  update; sync it from Settings" instead of "Monitoring refresh pending". Empty lists say "No recent
+  update; sync it from Settings" (since shortened, see "Saved screen redesigned") instead of "Monitoring refresh pending". Empty lists say "No recent
   workouts yet." The Microcycle Builder page is titled **Plans**, matching the menu. The server's save
   status texts and the recovery panel's "Saved to Hevy" (a real partial state) are unchanged.
 - Asset versions bumped (logger-layout v7, save-recovery v3, training.js v2) so phones fetch the new files.
@@ -2302,3 +2302,38 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
 - **TS error wording.** An unticked TS set now says "<exercise>: your TS set isn't ticked yet. Tick it if
   you did it, or tap its TS label to make it a normal set."
 - The muscle map for the stats area is tracked in #282.
+- **Saved screen redesigned.** After Finish, Log shows a check, "Workout saved." and "Safe on your
+  server", then one status card with a **Hevy backup** row and a **Dashboard** row, then the actions:
+  **See it in Workouts** (the highlighted one, still a link to `/#workouts`) and **Log another workout**.
+  Each row shows its own next step only when needed: Check Hevy and Send again on a backup that needs a
+  check or was rejected; Open Settings to sync after a failed dashboard update; Check dashboard update
+  until the dashboard is current. The dashboard row's text is now short ("Up to date", "Updating
+  shortly", "Didn't update", "Couldn't check just now"). Backup wording, the ADR 0003 behavior and the
+  save order are unchanged. The rows are added into `#doneStatus` by `save-recovery.js`.
+- **Finish sheet layout.** The Finish confirmation scrolls inside a body with a pinned footer: **Save
+  workout** (highlighted) above **Keep training**, each full width and 44px, so Save is reachable without
+  scrolling. The two count lines sit in one summary card, and "unticked working sets will be excluded"
+  only shows when something is excluded. Session RPE sits under a divider with roomier pill spacing,
+  **See more** is a quiet text button, and **Discard workout** ends the scrolling body with even space.
+  Keep training still takes focus when the sheet opens. Markup lives in `log.html`, styles in
+  `logger-layout.css`.
+- **Bottom bar without plates.** For exercises with no plate loader (dumbbells, machines) the rest timer
+  now fills the bar row ("Rest" on the left, the countdown on the right, progress underneath) instead of
+  sitting alone at the right edge. With plates the strip and small timer share the row as before, and an
+  empty row takes no room. Styles only, in `logger-layout.css`.
+- **Installed app keeps the Menu inside it.** The training manifest's app `scope` is now `/` (it was
+  `/training/`); `start_url` stays `/training/log`. The shared Menu links every training page to dashboard
+  tabs (`/#workouts`, `/#exercise-metrics`, `/#exercises`, `/#log`, `/#ai`, `/#settings`) and to `/` and
+  `/static/docs.html`, which sat outside the old scope, so an iPhone Home Screen app opened each of them
+  in Safari's browser view (X, domain title, bottom toolbar). The service worker is unchanged: it is still
+  registered at `/training/`, network-only, with no `Service-Worker-Allowed` header. iOS reads the manifest
+  when a shortcut is added, so an existing shortcut keeps the old scope until it is deleted and added again.
+  The scope assertions in CI (`integration-checks.yml`), `tests/test_training_integration.py` and
+  `rackbook/tests/test_front_door.py` now expect `/`. Not checked by automation: that an installed iPhone
+  app really stays full-screen from every Menu item (physical device, after re-adding the shortcut).
+- **Week in review chart stays inside the card on phones.** On a phone the card's two sections stack in one
+  grid column. That column was `1fr`, which cannot shrink below its content, and the microcycle names under
+  the bars never wrap (they only get a "…" once squeezed), so a long block name such as "BS-Base Strength 2"
+  made the bar chart wider than the card and pushed the newest bar off the right edge. The phone rule is now
+  `minmax(0,1fr)`, so the chart fits and the long name is cut with "…". CSS only, in `static/index.html`;
+  `tests/test_weekly_review_ui.cjs` pins the rule.

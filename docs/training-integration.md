@@ -95,7 +95,10 @@ models, except additive save-recovery fields and the retired 5/3/1 designer rout
 
 Packaged assets include all six HTML pages, both RPE CSVs,
 Chart.js/Hammer/zoom vendors, stress-chart helper, PWA icons, manifest and worker.
-The worker remains network-only and its default scope is `/training/`.
+The worker remains network-only and its default scope is `/training/`. The manifest's app scope is `/`
+(start page `/training/log`): the shared Menu links every training page to dashboard tabs such as
+`/#workouts`, and an installed iPhone app opens links outside its scope in a browser view. App scope and
+worker scope are independent; widening the first does not change the second.
 
 Logging data retained: `logged_sets`, exercise refs, TS/TM history, RPE tables and
 assignments/history, cached templates, body measurements, microcycle documents,

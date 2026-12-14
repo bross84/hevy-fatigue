@@ -133,7 +133,8 @@ control the Cloudflare host. Do not delete site storage or unregister workers
 during this review. At cutover open the Cloudflare training URL directly on both
 devices and replace an old Rackbook shortcut if used; its old `/log` URL and root
 manifest do not identify the new `/training/log` app. Verify the new training
-manifest/worker scope is `/training/` on the Cloudflare origin.
+manifest starts `/training/log` with app scope `/` and the worker scope is `/training/` on the Cloudflare
+origin.
 
 For the current review, do not save workouts, discard drafts, reload an open
 old editor or remove home-screen apps. In each already-open old page, this
@@ -299,8 +300,10 @@ message.
 9. Confirm on each device that no unfinished workout was left on the old origin
    (drafts can no longer be imported; see above).
    Uninstall/re-add an old home-screen shortcut if it points to the old origin.
-   The combined training manifest starts `/training/log`; its worker scope is
-   `/training/` and cannot own the root dashboard.
+   The combined training manifest starts `/training/log` with app scope `/`, so Menu links to the
+   dashboard stay inside the installed app. Its worker scope is still `/training/` and cannot own the
+   root dashboard. A shortcut added before the scope change keeps the old scope: delete it and add it
+   again from a training page.
 10. Perform the phone checklist below with mocked/disposable data first. Only
     after save-recovery regressions pass and all operator checks succeed, set
     `HEVY_WRITES_ENABLED=1` for the controlled cutover. Confirm the shared host

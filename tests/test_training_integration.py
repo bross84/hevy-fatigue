@@ -827,7 +827,7 @@ for i in range(2):
   for path in ('/training/static/training.js','/training/static/draft-transfer.js','/training/static/save-recovery.js','/training/static/vendor/chart-4.4.0.umd.js','/training/sw.js'):
    assert c.get(path).status_code==200,path
   manifest=c.get('/training/manifest.webmanifest').json()
-  assert manifest['scope']=='/training/' and manifest['start_url']=='/training/log'
+  assert manifest['scope']=='/' and manifest['start_url']=='/training/log'
   for icon in manifest['icons']: assert c.get(icon['src']).status_code==200
   assert '/training/log' in c.get('/').text and 'Check-in History' in c.get('/').text
   recent=c.get('/training/recent',follow_redirects=False); assert recent.status_code in (302,307) and recent.headers['location']=='/#workouts'
