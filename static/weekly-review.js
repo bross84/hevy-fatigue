@@ -56,23 +56,54 @@ const WeeklyReview = (() => {
     return [tiredness, joints];
   }
 
+  // One bar per planned day inside each microcycle, so a skipped day shows as an empty slot in its own
+  // place rather than making the whole week look skipped. A microcycle with no readable plan has no
+  // days to draw, so it falls back to a single bar for its total.
+  const DAY_SLOT_LABEL = {skipped: 'skipped', marked: 'done', pending: 'open'};
+  // The slot is only about 30px wide, so its visible word is shorter than the spoken/hover one.
+  const DAY_SLOT_SHORT = {skipped: 'skip', marked: 'done', pending: 'open'};
+
+  function daySlot(m, day, scale) {
+    const col = node('div', null, 'wr-micro-day');
+    if (day.state === 'trained') {
+      const bar = node('div', null, 'wr-micro-bar' + (m.current ? ' wr-micro-current' : ''));
+      bar.style.height = Math.max(4, Math.round(day.sets / scale * 90)) + 'px';
+      bar.setAttribute('aria-label', m.name + ' day ' + day.day + ': ' + day.sets + ' sets');
+      col.append(node('div', String(day.sets), 'wr-micro-value'), bar);
+      return col;
+    }
+    const slot = node('div', null, 'wr-micro-gap wr-micro-gap-' + day.state);
+    const reason = day.state === 'skipped' && day.note ? ': ' + day.note : '';
+    slot.setAttribute('aria-label', m.name + ' day ' + day.day + ' ' + DAY_SLOT_LABEL[day.state] + reason);
+    slot.title = (day.name ? day.name + ' · ' : '') + DAY_SLOT_LABEL[day.state] + reason;
+    col.append(node('div', DAY_SLOT_SHORT[day.state], 'wr-micro-value'), slot);
+    return col;
+  }
+
   function microcyclesChart(list) {
     const wrap = node('div');
-    wrap.append(node('p', 'Sets per microcycle', 'wr-h'));
-    const scale = Math.max(1, ...list.map(m => m.working_sets));
-    const bars = node('div', null, 'wr-micro-bars');
-    const labels = node('div', null, 'wr-micro-labels');
+    wrap.append(node('p', 'Sets per day', 'wr-h'));
+    const scale = Math.max(1, ...list.flatMap(m => (m.days && m.days.length) ? m.days.map(d => d.sets || 0) : [m.working_sets]));
+    const row = node('div', null, 'wr-micro-bars');
     for (const m of list) {
-      const col = node('div', null, 'wr-micro-col');
-      const bar = node('div', null, 'wr-micro-bar' + (m.current ? ' wr-micro-current' : '') + (m.skipped_sessions ? ' wr-micro-skipped' : ''));
-      bar.style.height = Math.max(4, Math.round(m.working_sets / scale * 90)) + 'px';
-      bar.setAttribute('aria-label', m.name + ': ' + m.working_sets + ' sets' + (m.skipped_sessions ? ' (a session was skipped)' : ''));
-      col.append(node('div', String(m.working_sets), 'wr-micro-value'), bar);
-      bars.append(col);
-      labels.append(node('span', m.name, 'wr-micro-label'));
+      const cluster = node('div', null, 'wr-micro-cluster');
+      const days = node('div', null, 'wr-micro-days');
+      if (m.days && m.days.length) {
+        for (const day of m.days) days.append(daySlot(m, day, scale));
+      } else {
+        const col = node('div', null, 'wr-micro-day');
+        const bar = node('div', null, 'wr-micro-bar' + (m.current ? ' wr-micro-current' : ''));
+        bar.style.height = Math.max(4, Math.round(m.working_sets / scale * 90)) + 'px';
+        bar.setAttribute('aria-label', m.name + ': ' + m.working_sets + ' sets');
+        col.append(node('div', String(m.working_sets), 'wr-micro-value'), bar);
+        days.append(col);
+      }
+      const label = node('div', null, 'wr-micro-label');
+      label.append(node('span', m.name), node('small', m.working_sets + ' sets'));
+      cluster.append(days, label);
+      row.append(cluster);
     }
-    wrap.append(bars, labels);
-    if (list.some(m => m.skipped_sessions)) wrap.append(node('p', 'Striped = a session was skipped', 'wr-note'));
+    wrap.append(row);
     return wrap;
   }
 
@@ -163,7 +194,7 @@ const WeeklyReview = (() => {
   // (no latest=1) already excludes a plan whose next week is set, so that state never reaches here —
   // the whole card disappears instead (see load()).
   async function loadNextWeek(callId, planId, conversation) {
-    let dayChanges = null, summary = null, nextName = null, failure = null, turnText = null, turnId = null;
+    let dayChanges = null, summary = null, nextName = null, failure = null, turnText = null, turnId = null, proposal = null;
     const turns = (conversation && conversation.turns) || [];
     const turn = turns.length ? turns[turns.length - 1] : null;
     try {
@@ -174,6 +205,7 @@ const WeeklyReview = (() => {
           {text: turn.response, conversation_id: callId, turn_id: turn.id});
         if (preview.valid) {
           dayChanges = preview.day_changes; summary = preview.weekly_summary; nextName = preview.call.next_name;
+          proposal = {rationale: preview.rationale || '', sessions: preview.sessions || []};
           turnText = turn.response; turnId = turn.id;
         } else failure = 'No usable plan was found in that reply.';
       }
@@ -181,7 +213,36 @@ const WeeklyReview = (() => {
     if (failure) return {kind: 'failed', failure, turnCount: turns.length, turns};
     if (!dayChanges) return {kind: 'not_started', turns};
     const noChanges = dayChanges.days.every(d => !d.added_day && !d.removed_day && d.changes.length === 0);
-    return {kind: noChanges ? 'ready_no_changes' : 'ready', nextName, dayChanges, summary, turnText, turnId, turns};
+    return {kind: noChanges ? 'ready_no_changes' : 'ready', nextName, dayChanges, summary, proposal, turnText, turnId, turns};
+  }
+
+  // The proposed week itself, day by day, so the athlete can see exactly what Accept would set up. The
+  // chat reply only carries a placeholder where the machine-readable proposal was, and the change list
+  // below it shows differences only (nothing at all for a kept week), so this is the one place the
+  // whole week is visible. Movements the proposal changes, swaps in or adds are marked.
+  function proposedWeek(proposal, dayChanges) {
+    const marked = new Map();
+    for (const day of dayChanges.days) for (const change of day.changes) {
+      if (change.op !== 'removed') marked.set(day.day + '|' + change.exercise_template_id, change);
+    }
+    const grid = node('div', null, 'wr-week-grid');
+    proposal.sessions.forEach((session, index) => {
+      const card = node('div', null, 'wr-week-day');
+      card.append(node('p', 'Day ' + (index + 1) + ' · ' + session.name, 'wr-week-day-name'));
+      for (const movement of session.exercises) {
+        const change = marked.get((index + 1) + '|' + movement.exercise_template_id);
+        const row = node('div', null, 'wr-week-move' + (change ? ' wr-week-move-changed' : ''));
+        row.append(node('span', movement.title, 'wr-week-move-name'));
+        const sets = node('span', movement.summary, 'wr-week-move-sets');
+        if (change && change.op === 'changed') sets.append(node('small', 'was ' + change.was));
+        else if (change && change.op === 'added') sets.append(node('small', 'new'));
+        else if (change && change.op === 'swap') sets.append(node('small', 'swapped in'));
+        row.append(sets);
+        card.append(row);
+      }
+      grid.append(card);
+    });
+    return grid;
   }
 
   function changeText(change) {
@@ -238,37 +299,54 @@ const WeeklyReview = (() => {
   // show as a "you" bubble. _aiMarkdown/_aiEscapeHtml are the AI Coach tab's own renderers (loaded
   // before this file); referenceUrls points link-checking at this conversation's own evidence rather
   // than whatever the AI Coach tab currently has open.
+  // One chat bubble: returns the row (to append) and the bubble inside it (whose HTML a streaming reply keeps updating).
+  function chatBubble(role, html) {
+    const msg = node('div', null, 'wr-chat-msg ' + role);
+    const b = node('div', null, 'wr-chat-bubble');
+    b.innerHTML = html;
+    msg.append(b);
+    return {msg, bubble: b};
+  }
+
   function chatMessages(turns, evidence) {
     const wrap = node('div', null, 'wr-chat-messages');
     if (!turns.length) {
-      wrap.append(node('p', 'No conversation for this week yet.', 'wr-chat-placeholder'));
+      wrap.placeholder = node('p', 'No conversation for this week yet.', 'wr-chat-placeholder');
+      wrap.append(wrap.placeholder);
       return wrap;
     }
     const referenceUrls = ((evidence && evidence.references) || []).map(r => r.url);
-    const bubble = (role, html) => {
-      const msg = node('div', null, 'wr-chat-msg ' + role);
-      const b = node('div', null, 'wr-chat-bubble');
-      b.innerHTML = html;
-      msg.append(b);
-      return msg;
-    };
+    const bubble = (role, html) => chatBubble(role, html).msg;
+    // Try again re-sends the same fixed call instructions as a new turn; that is still not something
+    // the athlete said, so it never shows as a "you" bubble.
+    const callMessage = typeof AICoach !== 'undefined' && AICoach ? AICoach.callMessage : null;
     turns.forEach((turn, index) => {
-      if (index > 0) wrap.append(bubble('user', _aiEscapeHtml(turn.message)));
-      if (turn.response) wrap.append(bubble('assistant', _aiMarkdown(turn.response, referenceUrls)));
+      const last = index === turns.length - 1;
+      if (index > 0 && !(callMessage && turn.message === callMessage)) wrap.append(bubble('user', _aiEscapeHtml(turn.message)));
+      if (turn.response) wrap.append(bubble('assistant', _aiMarkdown(tidyReply(turn.response), referenceUrls)));
       if (turn.status !== 'complete') {
-        const note = 'Recorded response status: ' + turn.status + '.' +
-          (typeof turn.failure === 'string' && turn.failure.trim() ? ' Reason: ' + turn.failure.trim() : '') +
-          ' This message will not be automatically resent.';
+        const reason = typeof turn.failure === 'string' && turn.failure.trim() ? ' Reason: ' + turn.failure.trim() : '';
+        // A failed attempt that a later turn replaced is history; only the latest one needs the full warning.
+        const note = last
+          ? 'Recorded response status: ' + turn.status + '.' + reason + ' This message will not be automatically resent.'
+          : 'An earlier attempt was ' + turn.status + '.' + reason;
         wrap.append(bubble('assistant', _aiEscapeHtml(note)));
       }
     });
     return wrap;
   }
 
+  // The coach often writes a bold label (for example "Next week:") on the line right under the last bullet
+  // with no blank line. Markdown then reads it as more of that bullet. A blank line before a bold-led
+  // line that follows a bullet keeps the label as its own paragraph.
+  function tidyReply(text) {
+    return String(text || '').replace(/^([ \t]*(?:[-*+]|\d+[.)])[ \t].*)\n(?=\*\*[^\n]+)/gm, '$1\n\n');
+  }
+
   // Sends one athlete-typed reply in the weekly call's own conversation, reusing the exact send
   // route and streaming reader (AICoach.readStream) the AI Coach tab uses — not a reimplementation.
   // expected_sequence is simply the turn count already read, same guard the server already enforces.
-  async function sendMessage(conversation, message, setStatus) {
+  async function sendMessage(conversation, message, setStatus, onDelta) {
     const settings = await getJSON('/api/settings/ai');
     if (!settings.configured) throw new Error('Configure AI in Settings. Your check-in and workout logging remain available.');
     const model = settings.model || settings.default_model;
@@ -284,18 +362,100 @@ const WeeklyReview = (() => {
       throw new Error(typeof err.detail === 'string' ? err.detail : 'That message failed to send.');
     }
     if (!response.body) throw new Error('Response interrupted. Reload to check its saved status.');
-    const done = await AICoach.readStream(response, {fallback: 'That message failed to send.'});
+    const done = await AICoach.readStream(response, {fallback: 'That message failed to send.', onDelta});
     if (!done) throw new Error('Response interrupted. Reload to check its saved status; no automatic resend.');
   }
 
-  function chatInputRow(conversation, status, reload) {
+  // The same conversation-space reading the AI Coach tab shows (the server measures the whole request a
+  // send would make). Without it a full conversation just stops accepting messages with no explanation.
+  const CONTEXT_STATUSES = ['ok', 'nearly_full', 'full'];
+  function contextUsage(conversation) {
+    const usage = conversation && conversation.context_usage;
+    return usage && typeof usage.percent === 'number' && CONTEXT_STATUSES.includes(usage.status) ? usage : null;
+  }
+
+  // The bar's percentage mostly reflects what every message carries (coach instructions, the training
+  // report, planning state), so the words say how much chat still fits. Older servers send no estimate.
+  function roomText(usage) {
+    const n = usage.messages_left;
+    if (typeof n !== 'number' || !isFinite(n) || n < 0) return null;
+    if (n === 0) return 'Almost no room left';
+    const shown = n <= 10 ? n : Math.round(n / 5) * 5;
+    return 'Room for about ' + shown + ' more ' + (shown === 1 ? 'message' : 'messages');
+  }
+
+  function contextMeter(conversation, canAccept) {
+    const usage = contextUsage(conversation);
+    if (!usage) return [];
+    const percent = usage.status === 'full' ? 100 : Math.max(0, Math.min(100, Math.round(usage.percent)));
+    const meter = node('div', null, 'ai-context-meter ' + usage.status);
+    const track = node('div', null, 'ai-context-track');
+    track.setAttribute('role', 'progressbar');
+    track.setAttribute('aria-label', 'Conversation space used');
+    track.setAttribute('aria-valuemin', '0'); track.setAttribute('aria-valuemax', '100'); track.setAttribute('aria-valuenow', String(percent));
+    const fill = node('div', null, 'ai-context-fill');
+    fill.style.width = percent + '%';
+    track.append(fill);
+    meter.append(node('span', 'Conversation space'), track, node('span', usage.status === 'full' ? 'Full' : (roomText(usage) || percent + '% used')));
+    const nodes = [meter];
+    if (usage.status === 'nearly_full') nodes.push(node('p', 'Nearly full. Long questions may not fit.', 'ai-context-note nearly_full'));
+    if (usage.status === 'full') {
+      nodes.push(node('p', 'This conversation is full and stays saved, so it cannot take more messages.' +
+        (canAccept ? ' You can still accept next week or repeat this week.' : ' Repeat this week, or start a new review in AI Coach.'),
+        'ai-context-note full'));
+    }
+    return nodes;
+  }
+
+  // Shows the athlete's message and the coach's reply as it arrives, right in the chat, with the same
+  // formatting the finished reply gets. The page follows the reply only while its end is on screen.
+  function liveReply(messages, message, evidence, status) {
+    const referenceUrls = ((evidence && evidence.references) || []).map(r => r.url);
+    if (messages.placeholder) messages.placeholder.hidden = true;
+    const you = chatBubble('user', _aiEscapeHtml(message));
+    const reply = chatBubble('assistant', '');
+    reply.bubble.className += ' streaming';
+    messages.append(you.msg, reply.msg);
+    if (reply.msg.scrollIntoView) reply.msg.scrollIntoView({block: 'nearest'});
+    const hasLayout = typeof reply.msg.getBoundingClientRect === 'function' && typeof window !== 'undefined';
+    const below = () => (hasLayout ? reply.msg.getBoundingClientRect().bottom - window.innerHeight : 0);
+    const follow = AICoach.followReply({
+      gap: below,
+      toEnd: () => { const gap = below(); if (gap > 0) window.scrollBy(0, gap + 16); },
+      listenOn: hasLayout ? window : null, host: messages,
+    });
+    let text = '';
+    return {
+      onDelta(delta) {
+        text += delta;
+        status.textContent = '';
+        reply.bubble.innerHTML = _aiMarkdown(tidyReply(text), referenceUrls);
+        follow.update();
+      },
+      // The saved conversation redraws the card after a good reply; a failed send with nothing
+      // received takes its two bubbles back out so no message appears to have gone through.
+      finish() { follow.stop(); },
+      fail() {
+        follow.stop();
+        if (text) { reply.bubble.className = 'wr-chat-bubble'; return; }
+        for (const row of [you.msg, reply.msg]) if (row.remove) row.remove();
+        if (messages.placeholder) messages.placeholder.hidden = false;
+      },
+    };
+  }
+
+  function chatInputRow(conversation, status, reload, messages) {
     const row = node('div', null, 'wr-chat-input-row');
     const input = document.createElement('textarea');
     input.className = 'wr-chat-input'; input.rows = 1;
     const send = node('button', 'Send', 'wr-chat-send');
     send.type = 'button';
     const pending = conversation.turns.some(t => t.status === 'pending');
-    if (pending) {
+    const usage = contextUsage(conversation);
+    if (usage && usage.status === 'full') {
+      input.placeholder = 'This conversation is full.';
+      input.disabled = true; send.disabled = true;
+    } else if (pending) {
       input.placeholder = 'A response is pending. Reload to check its status.';
       input.disabled = true; send.disabled = true;
     } else {
@@ -311,8 +471,13 @@ const WeeklyReview = (() => {
       input.value = ''; input.style.height = 'auto';
       send.disabled = true; input.disabled = true;
       status.textContent = '';
-      try { await sendMessage(conversation, message, text => { status.textContent = text; }); reload(); }
-      catch (error) {
+      const live = messages ? liveReply(messages, message, conversation.evidence, status) : null;
+      try {
+        await sendMessage(conversation, message, text => { status.textContent = text; }, live && live.onDelta);
+        if (live) live.finish();
+        reload();
+      } catch (error) {
+        if (live) live.fail();
         status.textContent = (error.message || 'That message failed to send.') + ' Nothing was changed.';
         send.disabled = false; input.disabled = false;
       }
@@ -345,15 +510,26 @@ const WeeklyReview = (() => {
 
     if (nextWeek.kind === 'not_started' || nextWeek.kind === 'failed') section.append(readinessNote(ctx.pendingSessions));
 
-    section.append(chatMessages(nextWeek.turns, ctx.conversation && ctx.conversation.evidence));
+    const messages = chatMessages(nextWeek.turns, ctx.conversation && ctx.conversation.evidence);
+    section.append(messages);
 
     if (nextWeek.kind === 'ready' || nextWeek.kind === 'ready_no_changes') {
+      const kept = nextWeek.kind === 'ready_no_changes';
+      const proposal = nextWeek.proposal;
+      section.append(node('p', kept ? 'Proposed week · no changes from this week' : 'Proposed week', 'wr-week-title'));
+      if (proposal && proposal.rationale) section.append(node('p', proposal.rationale, 'wr-week-why'));
+      if (proposal && proposal.sessions.length) section.append(proposedWeek(proposal, nextWeek.dayChanges));
       section.append(...dayChangeRows(nextWeek.dayChanges, nextWeek.summary));
-      section.append(node('p', 'Everything else stays as before · ' + nextWeek.dayChanges.unchanged_movements + ' movements unchanged', 'wr-next-note'));
+      section.append(node('p', kept
+        ? 'Plan kept as is · ' + nextWeek.dayChanges.unchanged_movements + ' movements unchanged'
+        : 'Everything else stays as before · ' + nextWeek.dayChanges.unchanged_movements + ' movements unchanged', 'wr-next-note'));
       if (nextWeek.summary && nextWeek.summary.watch) section.append(node('p', 'Watch this week: ' + nextWeek.summary.watch, 'wr-next-note'));
     }
 
-    if (ctx.conversation) section.append(chatInputRow(ctx.conversation, status, ctx.reload));
+    if (ctx.conversation) {
+      section.append(chatInputRow(ctx.conversation, status, ctx.reload, messages),
+        ...contextMeter(ctx.conversation, nextWeek.kind === 'ready' || nextWeek.kind === 'ready_no_changes'));
+    }
 
     if (nextWeek.kind === 'not_started') {
       addButton('Plan next week', true, setStatus => AICoach.reviewWeek(ctx.planId, 'call', null, setStatus).then(ctx.reload));

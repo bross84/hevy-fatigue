@@ -680,7 +680,9 @@ class CoachingTests(TestCase):
         usage=coaching.context_usage(view,live=live)
         sent=sum(len(m['content']) for m in coaching.messages(view,'',live=live))
         limit=coaching.MAX_CONTEXT_CHARS+coaching.MAX_REPLY_CHARS
-        self.assertEqual(usage,dict(used=sent,limit=limit,percent=round(sent*100/limit),status='ok'))
+        typical=min(15_000,max(1_500,len('Earlier')+len('Reply '*50)))
+        self.assertEqual(usage,dict(used=sent,limit=limit,percent=round(sent*100/limit),status='ok',room=limit-sent,
+                                    messages_left=min(coaching.MAX_TURNS-1,(limit-sent)//typical)))
         base=coaching.context_usage(dict(evidence={'padding':''},turns=[]))['used']
         def at(used):
             return coaching.context_usage(dict(evidence={'padding':'x'*(used-base)},turns=[]))
@@ -693,6 +695,29 @@ class CoachingTests(TestCase):
         # Already over the cap still reads full at 100%, never more.
         over=at(limit+500)
         self.assertEqual((over['status'],over['percent'],over['used']),('full',100,limit+500))
+
+    def test_messages_left_is_room_over_typical_exchange_capped_by_turns_and_zero_when_full(self):
+        limit=coaching.MAX_CONTEXT_CHARS+coaching.MAX_REPLY_CHARS
+        base=coaching.context_usage(dict(evidence={'padding':''},turns=[]))['used']
+        def at(used,turns=()):
+            return coaching.context_usage(dict(evidence={'padding':'x'*(used-base)},turns=list(turns)))
+        # No exchanges yet: the default size, and the turn cap does not bind while there is a lot of room.
+        fresh=at(base+100_000)
+        self.assertEqual(fresh['room'],limit-fresh['used'])
+        self.assertEqual(fresh['messages_left'],min(coaching.MAX_TURNS,fresh['room']//coaching.TYPICAL_EXCHANGE_CHARS))
+        # Less room than ten default exchanges: the room binds.
+        tight=at(limit-10*coaching.TYPICAL_EXCHANGE_CHARS-500)
+        self.assertEqual((tight['status'],tight['messages_left']),('nearly_full',10))
+        # The conversation's own exchanges set the size: 6,000-character exchanges halve the count.
+        long_turn=dict(message='q',response='r'*5999,status='complete')
+        both=at(limit-10*coaching.TYPICAL_EXCHANGE_CHARS-500,[long_turn])
+        self.assertLess(both['messages_left'],tight['messages_left'])
+        # Plenty of room but the turn limit is nearly reached: the turn limit wins.
+        turns=[dict(message='q',response='r',status='complete')]*(coaching.MAX_TURNS-3)
+        self.assertEqual(at(base+1000,turns)['messages_left'],3)
+        # Full reads zero, never negative.
+        self.assertEqual(at(limit+500)['messages_left'],0)
+        self.assertEqual(at(limit-coaching.CONTEXT_FULL_ROOM+1)['messages_left'],0)
 
     def test_conversation_routes_carry_context_usage(self):
         identity,created=self.create()

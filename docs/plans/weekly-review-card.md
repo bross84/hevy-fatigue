@@ -41,7 +41,7 @@ at a glance, plus **concrete guidance for next week** that he can accept with on
 | Working sets tile | sets this microcycle, and the change against the latest earlier microcycle with no skipped sessions ("vs last full week"); omit the delta if none | `microcycle_summary` |
 | Tiredness tile | min–max of daily `tiredness` (0–4) on dates first..last, with a word: 0–1 Low, 2 Moderate, 3–4 High; "No check-ins" if none | `daily_checkins` |
 | Joints tile | min–max of `max(joint_upper, joint_lower)` (0–4) on the same dates, same words; add "no flags" when the joint call has nothing due | `daily_checkins`, existing joint status |
-| Sets per microcycle | bars for the latest up to 6 microcycles from plans (source `plan`); a microcycle with skipped sessions is striped; this one is the darkest | `microcycle_summary` |
+| Sets per microcycle | bars for the latest up to 6 microcycles from plans (source `plan`); one bar per planned day (a skipped day is a dashed slot), limited to the target plan's program block; this one is the darkest | `microcycle_summary` |
 | Stress vs usual | one row per pattern (push, pull, knee, hip): a bar for the latest 7-day window and a **tick mark** at the usual level, plus a label (rules below) | `pattern_stress_index` |
 | Lift trends | one stacked bar: progressing / flat ("Holding") / declining / too new to judge, with counts; name the progressing movement with the largest `change_pct` and its percent | `progress_summary.movements` and each exercise's `progress` |
 | Coach's take | at most two sentences, serif. Only after the call has run | call summary block |

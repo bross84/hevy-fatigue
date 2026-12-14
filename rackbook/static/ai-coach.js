@@ -69,5 +69,30 @@ const AICoach = (() => {
       }
     }
   }
-  return {reviewWeek,reviewPrepared,readStream,openUrl,callUrl,endUrl:callUrl};
+  // Keeps a streaming reply in view only while the reader is at its end, like any chat app: scroll up to
+  // reread and it leaves you alone, and a "Jump to latest" button brings you back. `gap()` says how many
+  // pixels of the reply are below the visible area (0 or less = the end is showing); `toEnd()` scrolls
+  // down by that much; `listenOn` is whatever scrolls (the chat box, or the window for the card).
+  function followReply({gap, toEnd, listenOn, host, label = 'Jump to latest ↓'}) {
+    const NEAR = 48;
+    const measure = () => { const g = gap(); return Number.isFinite(g) ? g : 0; };
+    const jump = document.createElement('button');
+    jump.type = 'button'; jump.className = 'ai-jump-latest'; jump.textContent = label; jump.hidden = true;
+    let pinned = true, stopped = false;
+    const sync = () => { if (stopped) return; pinned = measure() <= NEAR; jump.hidden = pinned; };
+    jump.addEventListener('click', () => { pinned = true; toEnd(); jump.hidden = true; });
+    if (listenOn) listenOn.addEventListener('scroll', sync, {passive: true});
+    if (host) host.append(jump);
+    return {
+      // Call after the reply grows. Scrolls only while pinned; otherwise offers the jump button.
+      update() { if (stopped) return; if (pinned) toEnd(); else jump.hidden = false; },
+      isPinned: () => pinned,
+      stop() {
+        stopped = true; jump.hidden = true;
+        if (listenOn && listenOn.removeEventListener) listenOn.removeEventListener('scroll', sync);
+        if (jump.remove) jump.remove();
+      },
+    };
+  }
+  return {reviewWeek,reviewPrepared,readStream,followReply,openUrl,callUrl,endUrl:callUrl,callMessage:MESSAGES.call};
 })();

@@ -10,8 +10,9 @@ function element(tag) {
     tag, children: [], style: {}, attrs: {}, textContent: null, innerHTML: null, className: '', hidden: false,
     disabled: false, href: null, placeholder: null, value: '', rows: null, type: null,
     listeners: {},
-    append(...nodes) { this.children.push(...nodes); },
+    append(...nodes) { for (const n of nodes) n.parent = this; this.children.push(...nodes); },
     replaceChildren(...nodes) { this.children = nodes; },
+    remove() { if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this); },
     setAttribute(name, value) { this.attrs[name] = value; },
     addEventListener(type, handler) { (this.listeners[type] = this.listeners[type] || []).push(handler); },
     scrollIntoView() {},
@@ -71,7 +72,7 @@ const SUMMARY = {version: 'weekly-summary-v1', verdict: 'adjust', take: 'A stead
 // _aiMarkdown/_aiEscapeHtml stand in for the AI Coach tab's own renderers (normally global by the time
 // weekly-review.js runs in the real page); kept as simple, inspectable passthroughs here.
 function makeContext(state) {
-  const calls = [], aiCalls = [], sentMessages = [];
+  const calls = [], aiCalls = [], sentMessages = [], follows = [];
   const fetchImpl = async (url, options) => {
     const body = options && options.body ? JSON.parse(options.body) : undefined;
     calls.push({url, method: (options && options.method) || 'GET', body});
@@ -98,12 +99,22 @@ function makeContext(state) {
     _aiEscapeHtml: s => String(s == null ? '' : s),
     _aiMarkdown: (content) => String(content == null ? '' : content),
     AICoach: {
+      callMessage: '(the fixed call prompt)',
       reviewWeek: async (...args) => { aiCalls.push(args); return state.onReviewWeek ? state.onReviewWeek(...args) : {id: 'call-1', turns: []}; },
-      readStream: async () => (state.streamDone === undefined ? true : state.streamDone),
+      readStream: async (_response, options) => {
+        for (const delta of (state.deltas || [])) { options.onDelta(delta); if (state.afterDelta) state.afterDelta(); }
+        return state.streamDone === undefined ? true : state.streamDone;
+      },
+      // The shared scroll helper: records how it was used; the real one is exercised in the browser check.
+      followReply: options => {
+        const follow = {options, updates: 0, stopped: false, update() { this.updates += 1; }, stop() { this.stopped = true; }, isPinned: () => true};
+        follows.push(follow);
+        return follow;
+      },
     },
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/weekly-review.js'), 'utf8') + ';this.WeeklyReview=WeeklyReview', context);
-  return {WeeklyReview: context.WeeklyReview, calls, aiCalls, sentMessages};
+  return {WeeklyReview: context.WeeklyReview, calls, aiCalls, sentMessages, follows};
 }
 
 (async () => {
@@ -248,6 +259,50 @@ function makeContext(state) {
     assert.ok(loadsAfterSend > loadsBeforeSend, 'card must reload from the server after sending, not assume locally');
   }
 
+  // 7b. The reply shows up in the chat while it is still arriving, formatted like a finished reply,
+  // with the athlete's own message above it; the scroll helper follows it and is stopped afterwards.
+  {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY},
+      deltas: ['Hold hip ', 'steady this week.']};
+    const seen = [];
+    const {WeeklyReview, follows} = makeContext(state);
+    const box = element('section');
+    state.afterDelta = () => seen.push(allText(box));
+    await WeeklyReview.load(box);
+    chatInput(box).value = 'Can we hold hip steady instead?';
+    await click(sendButton(box));
+    assert.equal(seen.length, 2);
+    assert.ok(seen[0].includes('Can we hold hip steady instead?'), 'the athlete\'s message shows at once');
+    assert.ok(seen[0].includes('Hold hip ') && !seen[0].includes('steady this week.'), 'partial reply is visible mid-stream');
+    assert.ok(seen[1].includes('Hold hip steady this week.'), 'reply grows as it arrives');
+    assert.equal(follows.length, 1);
+    assert.equal(follows[0].updates, 2, 'the scroll helper is told after every piece of the reply');
+    assert.ok(follows[0].stopped, 'the scroll helper is stopped once the reply ends');
+  }
+
+  // 7c. A send that dies with part of a reply keeps what arrived (the saved turn is reloaded on request);
+  // one that dies with nothing takes its two live bubbles back out.
+  {
+    const base = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY},
+      streamDone: false};
+    for (const [deltas, kept] of [[['Half a repl'], true], [[], false]]) {
+      const {WeeklyReview, follows} = makeContext({...base, deltas});
+      const box = element('section');
+      await WeeklyReview.load(box);
+      chatInput(box).value = 'Question that may not land';
+      await click(sendButton(box));
+      const text = allText(box);
+      assert.equal(text.includes('Question that may not land'), kept);
+      assert.equal(text.includes('Half a repl'), kept);
+      assert.ok(text.includes('Nothing was changed'));
+      assert.ok(follows[0].stopped);
+    }
+  }
+
   // 8. A send that fails leaves the card's existing state alone and reports the error; nothing is
   // reloaded or silently retried.
   {
@@ -265,6 +320,145 @@ function makeContext(state) {
     assert.ok(allText(box).includes('Nothing was changed'));
     const loadsAfterSend = calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
     assert.equal(loadsAfterSend, loadsBeforeSend, 'a failed send must not reload (nothing changed)');
+  }
+
+  // 9. A retry re-sends the fixed call prompt as a new turn. That turn is still not something the
+  // athlete said, and the attempt it replaced reads as history, not as the latest status.
+  {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', turns: [
+        {id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'interrupted', response: null},
+        {id: 't2', sequence: 2, message: '(the fixed call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    const {WeeklyReview} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    const text = allText(box);
+    assert.ok(!text.includes('(the fixed call prompt)'), 'the retry\'s fixed prompt must not render as a "you" bubble');
+    assert.ok(text.includes('An earlier attempt was interrupted.'));
+    assert.ok(!text.includes('Recorded response status'), 'only the latest turn gets the full status warning');
+    assert.ok(text.includes('(mocked reply)'));
+  }
+
+  // 9b. A reply the athlete really typed after the call still shows as theirs.
+  {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', turns: [
+        {id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'complete', response: '(first)'},
+        {id: 't2', sequence: 2, message: 'Why that change?', status: 'complete', response: '(second)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    const {WeeklyReview} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    assert.ok(allText(box).includes('Why that change?'));
+  }
+
+  // 10. The proposed week itself is always visible, so Accept is never a blind tap: every day and
+  // movement with its sets, changed movements marked with what they were, and a kept week says so.
+  {
+    const sessions = [
+      {name: 'Push day', exercises: [{exercise_template_id: 'ohp', title: 'Overhead Press', summary: '3×5 @8'}]},
+      {name: 'Pull day', exercises: [
+        {exercise_template_id: 'row', title: 'Row', summary: '3×10 @9'},
+        {exercise_template_id: 'incline-db', title: 'Incline DB Press', summary: '1×2 @8'}]}];
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, rationale: 'Keep the load steady.', sessions,
+        day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    const {WeeklyReview} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    const text = allText(box);
+    for (const needle of ['Proposed week', 'Keep the load steady.', 'Day 1 · Push day', 'Day 2 · Pull day', 'Overhead Press', '3×5 @8', 'Row', '3×10 @9']) {
+      assert.ok(text.includes(needle), 'missing from the proposed week: ' + needle);
+    }
+    const changed = findAll(box, n => (n.className || '').includes('wr-week-move-changed'));
+    assert.equal(changed.length, 1, 'only the movement the proposal changes is marked');
+    assert.ok(allText(changed[0]).includes('Incline DB Press'));
+    assert.ok(allText(changed[0]).includes('was 1x3 @8'));
+  }
+  {
+    const noChanges = {days: [{day: 1, name: 'Day 1', added_day: false, removed_day: false, changes: []}], unchanged_movements: 1, unchanged_sets: 3};
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, rationale: 'Same week again.', day_changes: noChanges,
+        sessions: [{name: 'Day 1', exercises: [{exercise_template_id: 'row', title: 'Row', summary: '3×10 @9'}]}],
+        weekly_summary: {...SUMMARY, verdict: 'keep', reasons: []}}};
+    const {WeeklyReview} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    const text = allText(box);
+    assert.ok(text.includes('Proposed week · no changes from this week'));
+    assert.ok(text.includes('Row') && text.includes('3×10 @9'), 'a kept week still lists what next week contains');
+    assert.ok(text.includes('Plan kept as is'));
+    assert.equal(findAll(box, n => (n.className || '').includes('wr-week-move-changed')).length, 0);
+  }
+
+  // 10b. A full conversation says so and stops offering to send; a nearly full one warns; an ok one only
+  // shows the meter. The reading is the server's own (the same context_usage the AI Coach tab uses).
+  for (const [status, percent] of [['full', 100], ['nearly_full', 85], ['ok', 12]]) {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', context_usage: {used: 1, limit: 2, percent, status},
+        turns: [{id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    const {WeeklyReview} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    const text = allText(box);
+    assert.equal(findAll(box, n => (n.className || '').startsWith('ai-context-meter')).length, 1);
+    assert.equal(chatInput(box).disabled, status === 'full', status + ': input disabled only when full');
+    assert.equal(sendButton(box).disabled, status === 'full');
+    assert.equal(text.includes('This conversation is full and stays saved'), status === 'full');
+    assert.equal(text.includes('Nearly full.'), status === 'nearly_full');
+    if (status === 'full') {
+      assert.ok(text.includes('You can still accept next week or repeat this week.'));
+      button(box, 'Accept as next week');
+    }
+  }
+
+  // 10b2. With the server's estimate the card's meter says how much chat fits, and falls back to the
+  // percentage when the estimate is missing.
+  for (const [usage, expected] of [
+    [{used: 1, limit: 2, percent: 20, status: 'ok', messages_left: 8}, 'Room for about 8 more messages'],
+    [{used: 1, limit: 2, percent: 20, status: 'ok', messages_left: 23}, 'Room for about 25 more messages'],
+    [{used: 1, limit: 2, percent: 90, status: 'nearly_full', messages_left: 0}, 'Almost no room left'],
+    [{used: 1, limit: 2, percent: 20, status: 'ok'}, '20% used']]) {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', context_usage: usage,
+        turns: [{id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    const {WeeklyReview} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    assert.ok(allText(box).includes(expected), 'expected "' + expected + '"');
+  }
+
+  // 10c. No reading from the server (older conversation, route error) shows no meter and leaves sending alone.
+  {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    const {WeeklyReview} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    assert.equal(findAll(box, n => (n.className || '').startsWith('ai-context-meter')).length, 0);
+    assert.equal(chatInput(box).disabled, false);
+  }
+
+  // 11. A bold label right under the last bullet gets its own paragraph instead of being absorbed
+  // into that bullet; ordinary wrapped bullets and plain prose are left alone.
+  {
+    const reply = '**Trends:**\n- Volume rose.\n- Stress is up.\n**Next week:** Keep the plan.\n\nSecond paragraph\n- a bullet\nwrapped on the next line';
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'complete', response: reply}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    const {WeeklyReview} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    const bubbles = findAll(box, n => (n.className || '') === 'wr-chat-bubble');
+    assert.equal(bubbles.length, 1);
+    assert.equal(bubbles[0].innerHTML,
+      '**Trends:**\n- Volume rose.\n- Stress is up.\n\n**Next week:** Keep the plan.\n\nSecond paragraph\n- a bullet\nwrapped on the next line');
   }
 
   console.log('Weekly review Next week: every state renders the inline chat (never the canned call prompt as a "you" bubble), Accept/Run it back/Try again/Send post only on a click with correct bodies, reload after success, card disappears once accepted/repeated (nothing due), no chat input when no conversation exists, no write route on page load passed.');
