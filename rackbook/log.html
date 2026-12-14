@@ -978,11 +978,11 @@
     if (input && document.activeElement !== input) input.value = primaryText(s, ex);
     if (cell) cell.textContent = refText(s, ex);
   }
-  function defaultRef() { return { basis: "e1rm", autoWeights: true, ls: true, tmPct: 0.95, stepKg: 2.5, stepLb: 5, barKg: 20, chainKg: 0, restSec: null, weightUnit: null, state: null, ts: null }; }
+  function defaultRef() { return { basis: "e1rm", autoWeights: true, ls: true, tmPct: 0.95, stepKg: 2.5, stepLb: 5, barKg: 20, chainKg: 0, restSec: null, weightUnit: null, plateLoader: null, state: null, ts: null }; }
   function refFromServer(id) {
     const r = refs[id];
     if (!r) return defaultRef();
-    return { basis: r.basis, autoWeights: r.auto_weights !== false, ls: r.ls, tmPct: r.tm_pct, stepKg: r.step_kg || 2.5, stepLb: r.step_lb || 5, barKg: r.bar_kg ?? 20, chainKg: r.chain_kg ?? 0, restSec: r.rest_sec ?? null, weightUnit: r.weight_unit ?? null, state: null, ts: null };
+    return { basis: r.basis, autoWeights: r.auto_weights !== false, ls: r.ls, tmPct: r.tm_pct, stepKg: r.step_kg || 2.5, stepLb: r.step_lb || 5, barKg: r.bar_kg ?? 20, chainKg: r.chain_kg ?? 0, restSec: r.rest_sec ?? null, weightUnit: r.weight_unit ?? null, plateLoader: r.plate_loader ?? null, state: null, ts: null };
   }
 
   // One set's e1RM in lb: its weight / the table percentage for its reps and RPE (the logged RPE once ticked,
@@ -1235,7 +1235,7 @@
     refSaveStates.set(id, 'pending');
     clearTimeout(refTimers[id]);
     refTimers[id] = setTimeout(async () => {
-      const body = { basis: ex.ref.basis, auto_weights: ex.ref.autoWeights !== false, ls: ex.ref.ls, tm_pct: ex.ref.tmPct, step_kg: ex.ref.stepKg, step_lb: ex.ref.stepLb, bar_kg: ex.ref.barKg, chain_kg: ex.ref.chainKg, rest_sec: ex.ref.restSec, weight_unit: ex.ref.weightUnit ?? null };
+      const body = { basis: ex.ref.basis, auto_weights: ex.ref.autoWeights !== false, ls: ex.ref.ls, tm_pct: ex.ref.tmPct, step_kg: ex.ref.stepKg, step_lb: ex.ref.stepLb, bar_kg: ex.ref.barKg, chain_kg: ex.ref.chainKg, rest_sec: ex.ref.restSec, weight_unit: ex.ref.weightUnit ?? null, plate_loader: ex.ref.plateLoader ?? null };
       const pending = (refSaveQueues.get(id) || Promise.resolve()).catch(()=>{}).then(async () => {
         // A planned override belongs to this workout, even when another preference is saved.
         const defaults = refFromServer(id);
@@ -2065,6 +2065,17 @@
     const v = parseFloat(String(prompt(label, current) || "").replace(",", "."));
     return v >= 0 && v <= max ? v : null;
   }
+  // Saved with this movement's other settings, so it follows it into every workout. Display only: no set,
+  // weight or backup changes.
+  function pickPlateLoader(ex) {
+    const current = ex.ref.plateLoader || "name";
+    const items = PLATE_LOADER_CHOICES.map((c) => ({ ...c, on: c.v === current }));
+    openSheet("Plate loader for " + ex.title, "Remembered for this movement. Choose the bar weight in Plates.", items, 1, (v) => {
+      if (draft && draft.frozenSave) return;
+      ex.ref.plateLoader = v === "name" ? null : v;
+      saveRef(ex); saveDraft(); refreshCard(ex); paintPlates();
+    });
+  }
   function pickBar(ex) {
     const items = BARS.map(([kg, name], k) => ({ v: "b" + k, label: name, on: kg === ex.ref.barKg }));
     items.push({ v: "custom", label: "Custom…", on: false });
@@ -2254,11 +2265,21 @@
     head.append(text, close);
     return head;
   }
-  // Dumbbell, cable and machine movements have no plates to load, so they get no plate strip or Plates button.
+  // Dumbbell, cable and machine movements have no plates to load, so by default they get no plate strip or Plates
+  // button. The athlete can override that per movement (Plate loader in the exercise's ⋯ menu): a cable rig
+  // loaded with a Smith bar, say, is plate-loaded whatever its name says.
   const NO_PLATES = /\b(dumbbells?|kettlebells?|cable|machine|bands?|assisted|bodyweight)\b/i;
   // A smith machine is loaded with plates like a barbell, so it keeps them.
   const SMITH = /\bsmith\b/i;
-  const usesPlates = (ex) => ex.ref?.barKg === 0 || SMITH.test(ex.title || "") || !NO_PLATES.test(ex.title || "");
+  const usesPlatesByName = (ex) => ex.ref?.barKg === 0 || SMITH.test(ex.title || "") || !NO_PLATES.test(ex.title || "");
+  const usesPlates = (ex) => ex.ref?.plateLoader === "on" ? true : ex.ref?.plateLoader === "off" ? false : usesPlatesByName(ex);
+  const PLATE_LOADER_CHOICES = [
+    { v: "name", label: "Follow the name", desc: "Plates unless it's a dumbbell, cable or machine lift" },
+    { v: "on", label: "Loaded with plates", desc: "Show the plate loader and strip" },
+    { v: "off", label: "No plates", desc: "Never show the plate loader" },
+  ];
+  const plateLoaderText = (ex) => ex.ref?.plateLoader === "on" ? "On" : ex.ref?.plateLoader === "off" ? "Off"
+    : usesPlatesByName(ex) ? "Follows the name (plates)" : "Follows the name (none)";
   // What the plan asked for on a set: the planned weight (the automatic suggestion while there is one), the planned
   // reps and the RPE target. Shown beside the boxes, so changing a box never hides the target.
   function targetText(ex, s) {
@@ -2318,11 +2339,13 @@
     const moreMenu = () => openSheet(ex.title, "", [
       { v: "unit", label: "Weight unit", desc: unit + (ex.ref.weightUnit == null ? " (follows the page)" : "") },
       { v: "round", label: "Round weights to", desc: trim(stepOf(ex.ref)) + " " + unit },
+      { v: "plates", label: "Plate loader", desc: plateLoaderText(ex) },
       { v: "last", label: "Remove last set" },
       { v: "all", label: "Remove exercise", cls: "danger" },
     ], 1, (v) => {
       if (v === "unit") { unitChip.click(); return; }
       if (v === "round") { chip.click(); return; }
+      if (v === "plates") { pickPlateLoader(ex); return; }
       if (v === "last") {
         const last = ex.sets[ex.sets.length - 1];
         if (!last) return;
@@ -3556,7 +3579,7 @@
     if (draft && Array.isArray(draft.exercises)) {
       for (const ex of draft.exercises) {
         const old = ex.ref || {};
-        ex.ref = { basis: old.basis || "e1rm", autoWeights: old.autoWeights === undefined ? refs[ex.template_id]?.auto_weights !== false : old.autoWeights, ls: old.ls === undefined ? true : old.ls, tmPct: old.tmPct || 0.95, stepKg: old.stepKg || 2.5, stepLb: old.stepLb || 5, barKg: old.barKg ?? 20, chainKg: old.chainKg ?? 0, restSec: old.restSec ?? null, weightUnit: old.weightUnit === undefined ? (refs[ex.template_id]?.weight_unit ?? null) : old.weightUnit, state: old.state || null, ts: old.ts || null };
+        ex.ref = { basis: old.basis || "e1rm", autoWeights: old.autoWeights === undefined ? refs[ex.template_id]?.auto_weights !== false : old.autoWeights, ls: old.ls === undefined ? true : old.ls, tmPct: old.tmPct || 0.95, stepKg: old.stepKg || 2.5, stepLb: old.stepLb || 5, barKg: old.barKg ?? 20, chainKg: old.chainKg ?? 0, restSec: old.restSec ?? null, weightUnit: old.weightUnit === undefined ? (refs[ex.template_id]?.weight_unit ?? null) : old.weightUnit, plateLoader: old.plateLoader === undefined ? (refs[ex.template_id]?.plate_loader ?? null) : old.plateLoader, state: old.state || null, ts: old.ts || null };
         for (const s of ex.sets) {
           if (s.manual === undefined) s.manual = false;
           if (s.kg === undefined) { const l = parseFloat(s.lb); s.kg = l > 0 ? String(Math.round(l / LB_PER_KG * 2) / 2) : ""; delete s.lb; }

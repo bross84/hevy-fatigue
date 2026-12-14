@@ -2337,3 +2337,71 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
   made the bar chart wider than the card and pushed the newest bar off the right edge. The phone rule is now
   `minmax(0,1fr)`, so the chart fits and the long name is cut with "…". CSS only, in `static/index.html`;
   `tests/test_weekly_review_ui.cjs` pins the rule.
+- **Plate loader is a per-exercise choice.** Whether an exercise shows the Plates button and the plate strip
+  used to depend only on its name (dumbbell, kettlebell, cable, machine, band, assisted and bodyweight names had
+  none; Smith names always did). A cable rig loaded with a Smith bar is plate-loaded whatever its name says,
+  so each exercise's ⋯ menu now has **Plate loader** with three choices: **Follow the name** (the default and
+  the old rule), **Loaded with plates** and **No plates**. The choice is remembered for that exercise in every
+  workout, next to its bar, rounding step and rest: a nullable `plate_loader` column on `exercise_refs`
+  (`NULL` follows the name, `'on'` / `'off'` is the choice), added by the usual `ALTER TABLE` pass in
+  `init_db`, carried by `PUT /exercise-refs/{id}` and `refs_store`, and read into `ex.ref.plateLoader` in
+  `log.html`. Existing exercises keep following the name until a choice is made. Display only: no set, weight,
+  backup, trial or monitoring behavior changes. The bar weight for such an exercise (your Smith bar, say) is
+  set in the Plates sheet with the existing bar picker's Custom option. Tests: `test_exercise_refs.py`
+  (round trip, rejects other values, migration keeps every existing setting) and `test_log_redesign.cjs`
+  (the choice beats the name; blank follows it).
+
+## Week in review: day-by-day chart, visible next week, chat fixes (2026-12-13, local)
+
+- **Sets per day.** The chart now draws one bar per planned day inside each microcycle, with the total under the
+  microcycle name. A skipped day is a dashed empty slot in its own place (hover shows the athlete's skip note), so
+  one skipped day no longer makes the whole week look skipped. Days done elsewhere read "done"; unfinished days
+  read "open". `coaching_microcycles.attach(..., with_days=True)` adds a `days` list to each summary entry
+  (`day`, `name`, `state` trained/skipped/marked/pending, `sets`, `note`); only `weekly_review.review` asks for it
+  (`build_report(..., microcycle_days=True)`), so the AI report and its prompts are unchanged.
+- **Current block only.** The chart covers up to six microcycles of the target's own block, meaning plans with the
+  same `program_name` and `cycle`. A plan with no program name keeps the old last-six behavior. A weekly "skip"
+  logged to close out an old program therefore no longer appears next to the new one.
+- **Proposed week is always visible.** The Next week section now lists the proposed week day by day (movement and
+  sets, the coach's rationale above it), marks changed, swapped-in and added movements, and says "Plan kept as is"
+  when nothing changed. Before this, the chat reply showed only "(Plan proposal shown below.)" and the card listed
+  differences only, so a kept week showed no proposal at all. It reads `preview.sessions` and `preview.rationale`
+  from the existing read-only `/preview` route; nothing new is written.
+- **Chat fixes.** Try again re-sends the fixed call prompt as a new turn; it is no longer drawn as a "you" bubble
+  (`AICoach.callMessage` exposes the prompt text). An attempt a later turn replaced reads "An earlier attempt was
+  interrupted." and only the latest turn keeps the full status warning. A bold label directly under a bullet (for
+  example "**Next week:**") now gets its own paragraph, and bullet lists in coach replies are indented.
+- **Full conversation.** The card now shows the AI Coach tab's conversation-space meter (the server's own
+  `context_usage`), warns when nearly full, and when full disables the reply box and says what still works (accept
+  next week, repeat this week). Before this a full conversation simply stopped sending with no explanation.
+- **Meter says room, not percent.** `coaching.context_usage` now also returns `room` (characters left) and
+  `messages_left`, an estimate: the room divided by the average size of this conversation's own exchanges (3,000
+  characters when it has none; bounded 1,500 to 15,000), capped by the turns left before `MAX_TURNS`, and 0 when
+  full. Both meters (AI Coach tab and Dashboard card) read "Room for about N more messages" (exact to 10, then
+  nearest 5, "Almost no room left" at 0) and fall back to the old percentage when the server sends no estimate.
+  The bar, thresholds, cap and what is sent to the coach are unchanged. Tests: `tests/test_coaching.py`,
+  `tests/test_context_meter_ui.cjs`, `tests/test_weekly_review_next_week.cjs`.
+- **Live reply and scrolling.** The card now shows the athlete's message and the coach's reply in the chat as it
+  arrives (same formatting as the finished reply, with a small caret), instead of only a status line until the whole
+  answer landed; the saved conversation still redraws the card afterwards. Both the card and the AI Coach tab use
+  one shared helper, `AICoach.followReply` (`rackbook/static/ai-coach.js`): while a reply streams the view follows
+  it only while its end is on screen; scrolling up to reread leaves the view alone and shows "Jump to latest"; the
+  AI Coach tab also puts the reader back where they were when the saved thread is redrawn. A send that fails with
+  nothing received removes its two live bubbles. The Georgia font on the card's coach replies is gone (the app font
+  is used, as in the AI Coach tab). Checked in the mocked preview with a slow fake stream. Tests:
+  `tests/test_weekly_review_next_week.cjs` (cases 7b, 7c).
+- **Not done.** Other provider errors (out of credits, bad key) still show only the generic failure (#287). A fresh
+  report is about 394,000 characters of the 460,000-character conversation cap (the `exercises` section is about
+  236,000 of it) before the coach's instructions or any chat, so a conversation starts around 90% used and fills
+  after a few exchanges. Whether to shrink the report for weekly calls is undecided.
+- Tests: `tests/test_weekly_review.py`, `tests/test_weekly_review_ui.cjs`, `tests/test_weekly_review_next_week.cjs`.
+
+## Coach lookup loop (2026-12-14, local, not wired)
+
+`coaching_agent.py` is the tool-calling loop for the plan in `docs/plans/coach-tools.md`: it reads a provider's
+streamed reply, runs read-only lookups the model asks for (at most 8 per reply, 80,000 characters of results
+together, 30,000 each unless a tool says less), sends the results back and repeats until the model answers. It
+yields the same server-sent events `coaching_stream.relay` already records, plus a `{"status": ...}` line per
+lookup. No route calls it yet, no tools are registered, and nothing in the stored conversation changes.
+Lookup results are never stored; a lookup that fails returns a plain message, never its error text.
+Tests: `tests/test_coaching_agent.py`.

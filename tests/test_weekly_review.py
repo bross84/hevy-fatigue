@@ -22,8 +22,9 @@ from rackbook import database as logger
 DAY = date(2026, 11, 29)
 
 
-def _document(name, session_ids):
-    return json.dumps(dict(name=name, weeks=[dict(sessions=[
+def _document(name, session_ids, program=None):
+    extra = dict(program_name=program, cycle=1) if program else {}
+    return json.dumps(dict(name=name, **extra, weeks=[dict(sessions=[
         dict(id=sid, name=sid, exercises=[dict(exercise_template_id='row', title='Row',
              sets=[dict(reps=8, type='normal')] * 3)]) for sid in session_ids])]))
 
@@ -51,11 +52,12 @@ class WeeklyReviewTests(TestCase):
                          'set_number, set_type, weight_kg, reps, rpe, is_ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
                          (workout, stamp, 'row', 'Row', number, 'normal', kg, 8, 8))
 
-    def seed(self, plan_id, name, day_specs):
-        """day_specs: [(session_id, 'completed'|'skipped', days_ago, sets_or_None)]."""
+    def seed(self, plan_id, name, day_specs, program=None, extra_days=()):
+        """day_specs: [(session_id, 'completed'|'skipped', days_ago, sets_or_None)]. extra_days are planned
+        sessions with no completion row (still pending)."""
         with logger.get_db() as conn:
             conn.execute('INSERT INTO mesocycles (id, document) VALUES (?, ?)',
-                         (plan_id, _document(name, [sid for sid, *_ in day_specs])))
+                         (plan_id, _document(name, [sid for sid, *_ in day_specs] + list(extra_days), program)))
             for sid, outcome, days_ago, sets in day_specs:
                 day = DAY - timedelta(days=days_ago)
                 workout = f'{plan_id}-{sid}' if outcome == 'completed' else None
@@ -88,6 +90,43 @@ class MicrocycleFieldsTests(WeeklyReviewTests):
         self.assertEqual(3, current['microcycle']['sets_delta'])  # 6 - Week 1's 3, Week 2 skipped over
         week2 = next(m for m in current['microcycles'] if m['name'] == 'Week 2')
         self.assertEqual(1, week2['skipped_sessions'])
+
+    def test_each_planned_day_is_reported_with_its_own_sets_and_skip_note(self):
+        self.seed('p1', 'Week 2', [('d1', 'completed', 6, 4), ('d2', 'skipped', 5, None), ('d3', 'completed', 3, 5)],
+                  extra_days=('d4',))
+        with logger.get_db() as conn:
+            conn.execute("UPDATE mesocycle_completions SET note = 'Travel' WHERE mesocycle_id = 'p1' AND session_id = 'd2'")
+        days = weekly_review.review(self.db, 'p1', today=DAY)['microcycles'][-1]['days']
+        self.assertEqual([(1, 'd1', 'trained', 4, None), (2, 'd2', 'skipped', None, 'Travel'),
+                          (3, 'd3', 'trained', 5, None), (4, 'd4', 'pending', None, None)],
+                         [(d['day'], d['name'], d['state'], d['sets'], d['note']) for d in days])
+
+    def test_a_day_marked_done_elsewhere_has_no_sets(self):
+        self.seed('p1', 'Week 2', [('d1', 'completed', 3, 3)], extra_days=('d2',))
+        with logger.get_db() as conn:
+            conn.execute("INSERT INTO mesocycle_completions (mesocycle_id, session_id, hevy_workout_id, workout_start) "
+                         "VALUES ('p1', 'd2', NULL, ?)", (f'{DAY - timedelta(days=2)}T17:00:00Z',))
+        days = weekly_review.review(self.db, 'p1', today=DAY)['microcycles'][-1]['days']
+        self.assertEqual([('trained', 3), ('marked', None)], [(d['state'], d['sets']) for d in days])
+
+    def test_the_chart_only_covers_the_current_programming_block(self):
+        self.seed('p0', 'OLD1.5', [('d1', 'completed', 30, 3)], program='OLD')
+        self.seed('p1', 'NEW1.1', [('d1', 'completed', 17, 4)], program='NEW')
+        self.seed('p2', 'NEW1.2', [('d1', 'completed', 3, 5)], program='NEW')
+        result = weekly_review.review(self.db, 'p2', today=DAY)
+        self.assertEqual(['NEW1.1', 'NEW1.2'], [m['name'] for m in result['microcycles']])
+
+    def test_plans_without_a_program_name_keep_the_last_six(self):
+        for n in range(8):
+            self.seed(f'p{n}', f'Week {n}', [('d1', 'completed', 40 - n * 4, 3)])
+        result = weekly_review.review(self.db, 'p7', today=DAY)
+        self.assertEqual(6, len(result['microcycles']))
+
+    def test_the_ai_report_never_carries_the_card_only_day_breakdown(self):
+        import coaching
+        self.seed('p1', 'Week 2', [('d1', 'completed', 3, 3)])
+        report = coaching.build_report(self.db, today=DAY)
+        self.assertTrue(all('days' not in m for m in report['microcycle_summary']['microcycles']))
 
     def test_no_earlier_full_week_leaves_the_delta_null(self):
         self.seed('p0', 'Week 1', [('d1', 'completed', 3, 3)])

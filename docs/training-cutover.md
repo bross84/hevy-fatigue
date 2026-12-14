@@ -1254,3 +1254,15 @@ during the handoff can miss the cue. Use Timer beeps for offline workouts.
 No migration required. Check all four choices at Finish and in Session Log → Edit. Confirm an older half-point rating survives a duration edit and that set RPE still accepts half points. Roll back with the prior image.
 
 Workouts smoke check. On a phone, tap a long workout title to open and close details. Verify Edit appears only when expanded and Cancel returns to the open workout.
+
+## Week in review day-by-day chart and visible next week (2026-12-13, pending)
+
+No schema change, no new route, no new dependency. `GET /api/weekly-review/{plan_id}` gains a `days` list per
+chart microcycle and now limits the chart to the plan's own program block; the AI report is unchanged
+(`days` is only requested by the card). The Next week section shows the proposed week from the existing
+read-only `/preview` response. Rollback is the previous image. Deployed-data and phone checks are separate from
+automation: confirm the chart on real KBR data (the KBR1.3 skipped day should be a dashed slot, the old
+BS-BRIDGE week absent) and that a kept week lists its days before Accept.
+Also confirm on a phone that a coach reply on the Dashboard card appears as it is written, that scrolling up
+mid-reply stays put and shows "Jump to latest", and that the AI Coach tab does the same. No schema, route or
+dependency change; rollback is the previous image.
