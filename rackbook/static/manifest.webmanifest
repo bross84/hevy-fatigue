@@ -3,7 +3,7 @@
   "short_name": "Hevy-Fatigue",
   "description": "Log workouts and save them to Hevy.",
   "start_url": "/training/log",
-  "scope": "/training/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#111923",
   "theme_color": "#111923",

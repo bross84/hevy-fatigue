@@ -2321,3 +2321,13 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
   now fills the bar row ("Rest" on the left, the countdown on the right, progress underneath) instead of
   sitting alone at the right edge. With plates the strip and small timer share the row as before, and an
   empty row takes no room. Styles only, in `logger-layout.css`.
+- **Installed app keeps the Menu inside it.** The training manifest's app `scope` is now `/` (it was
+  `/training/`); `start_url` stays `/training/log`. The shared Menu links every training page to dashboard
+  tabs (`/#workouts`, `/#exercise-metrics`, `/#exercises`, `/#log`, `/#ai`, `/#settings`) and to `/` and
+  `/static/docs.html`, which sat outside the old scope, so an iPhone Home Screen app opened each of them
+  in Safari's browser view (X, domain title, bottom toolbar). The service worker is unchanged: it is still
+  registered at `/training/`, network-only, with no `Service-Worker-Allowed` header. iOS reads the manifest
+  when a shortcut is added, so an existing shortcut keeps the old scope until it is deleted and added again.
+  The scope assertions in CI (`integration-checks.yml`), `tests/test_training_integration.py` and
+  `rackbook/tests/test_front_door.py` now expect `/`. Not checked by automation: that an installed iPhone
+  app really stays full-screen from every Menu item (physical device, after re-adding the shortcut).
