@@ -2457,3 +2457,7 @@ so it starts near a fifth full rather than nearly full; the "Looking up…" line
 overhead are the later UI step. Tests: `tests/test_coaching_digest.py`.
 
 The touch reps keypad keeps each performed RPE button at least 44 px wide. Swipe horizontally for later values.
+
+### Workout set alignment
+
+The logger centers set targets under their heading and marks the next working set with a bold accent-colored number and target.

@@ -1268,3 +1268,7 @@ mid-reply stays put and shows "Jump to latest", and that the AI Coach tab does t
 dependency change; rollback is the previous image.
 
 On an iPhone, open Reps and swipe the RPE row through 10. Check that half steps fit inside their buttons and tapping 8.5 selects that value.
+
+### Workout set alignment
+
+On iPhone, switch exercises and check that the sticky strip clears the exercise heading. Complete a set and verify the bold accent moves to the next working set and targets stay centered.
