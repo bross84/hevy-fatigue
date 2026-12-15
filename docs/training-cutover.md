@@ -1273,3 +1273,8 @@ The host now initializes both databases through its lifespan and stops the share
 rest-alert worker on shutdown. No schema or configuration change is required;
 rollback is the previous image. Verify host and `/training` startup before any
 separate production cutover. Module renames remain deferred.
+On an iPhone, open Reps and swipe the RPE row through 10. Check that half steps fit inside their buttons and tapping 8.5 selects that value.
+
+### Workout set alignment
+
+On iPhone, switch exercises and check that the sticky strip clears the exercise heading. Complete a set and verify the bold accent moves to the next working set and targets stay centered.
