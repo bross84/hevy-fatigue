@@ -1295,3 +1295,8 @@ and Warm-up still adds sets on a movement with last session's warm-ups. Rollback
 No schema, route or dependency change. After a release, confirm `/training/static/e1rm-math.js?v=1` is served, a
 movement with a saved TS shows that TS's e1RM and its usual planned weights, and ticking a TS set updates the e1RM
 tile. Rollback is the previous image.
+
+## Clock and rest-time text file (2026-12-15, pending; #146 step 1d)
+
+No schema, route or dependency change. After a release, confirm `/training/static/clock-text.js?v=1` is served, the
+workout clock ticks and a rest counts down and alerts as before. Rollback is the previous image.

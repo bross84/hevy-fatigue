@@ -99,7 +99,7 @@ console.log('Strip card initials checks passed.');
 
 // ── Workout clock (gym-night follow-up) ───────────────────────────────────────
 const ck = vm.createContext({});
-vm.runInContext(html.slice(html.indexOf('  function clockText('), html.indexOf('  function tickClock(')) + ';this.clockText = clockText;', ck);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/clock-text.js'), 'utf8') + ';this.clockText = ClockText.clock;', ck);
 assert.equal(ck.clockText(0), '0:00');
 assert.equal(ck.clockText(47 * 60 + 12), '47:12');
 assert.equal(ck.clockText(3600 + 5 * 60 + 9), '1:05:09', 'After an hour the clock shows hours');

@@ -2503,3 +2503,13 @@ Still in the page: reference age and notices, the e1RM tile, `baseFor`, `autoWei
 (`test_log_collapse`, `test_log_exercise_units`, `test_log_stabilization`, `test_log_weight_source`,
 `test_reference_recency`) now load the file and start their page slice at the new marker.
 No behaviour, look, schema, route or dependency change.
+
+## Clock and rest-time text in its own file (2026-12-15, local; #146 step 1d)
+
+The workout clock text (`clockText`: m:ss, then h:mm:ss after an hour), the rest countdown text (`mmss`), the rest
+label (`restLabel`: "Off" or m:ss) and the rest lengths offered (`REST_OPTIONS`) moved unchanged from
+`rackbook/log.html` to `rackbook/static/clock-text.js` (`?v=1`), one frozen `ClockText` object. The page keeps the
+same names; the timers, `tickClock`, the stats row, the rest loop, saved rest settings and alerts stay in the page.
+`rackbook/tests/test_clock_text.cjs` runs the real file; `test_log_redesign.cjs` loads it for its clock checks and
+`test_log_collapse.cjs` loads it before a page slice that now includes `const clockText = ClockText.clock;`.
+No behaviour, look, schema, route or dependency change.
