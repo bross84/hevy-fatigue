@@ -1300,3 +1300,10 @@ tile. Rollback is the previous image.
 
 No schema, route or dependency change. After a release, confirm `/training/static/clock-text.js?v=1` is served, the
 workout clock ticks and a rest counts down and alerts as before. Rollback is the previous image.
+
+## Save payload file (2026-12-15, pending; #146 step 1e)
+
+No schema, route or dependency change. After a release, confirm `/training/static/save-payload.js?v=1` is served,
+then save a short workout with a TS set and confirm it saves locally first, its sets and RPEs are exact and the TS
+updates. A save already frozen on a phone before the release keeps its stored payload and is not rebuilt.
+Rollback is the previous image.

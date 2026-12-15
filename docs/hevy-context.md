@@ -2513,3 +2513,18 @@ same names; the timers, `tickClock`, the stats row, the rest loop, saved rest se
 `rackbook/tests/test_clock_text.cjs` runs the real file; `test_log_redesign.cjs` loads it for its clock checks and
 `test_log_collapse.cjs` loads it before a page slice that now includes `const clockText = ClockText.clock;`.
 No behaviour, look, schema, route or dependency change.
+
+## Save payload building in its own file (2026-12-15, local; #146 step 1e)
+
+The set checks and save assembly from `buildEntry`, and the soreness patterns and payload, moved unchanged from
+`rackbook/log.html` to `rackbook/static/save-payload.js` (`?v=1`): one frozen `SavePayload` object with
+`SORENESS_PATTERNS`, `soreness(ratings)` and `build(draft, { unit, pct, evidence, now })`. It reads no page, storage
+or save state. `buildEntry` still checks the motivation check-in and highlighted RPE boxes first, in that order, then
+calls `SavePayload.build`; the error messages, field order, ticked-only sets, exact logged RPEs (a cleared actual RPE
+saves as none), TS rules and optional fields are unchanged. Freezing the save, the persisted UUID and frozen payload,
+the local-first commit, recovery and the Hevy backup are untouched (ADR 0003). An old-versus-new comparison of
+`buildEntry` on 38 draft/unit cases (16 saves, every error) and the motivation gate gave identical results.
+`rackbook/tests/test_save_payload.cjs` runs the real file; six older tests (`test_log_exercise_units`,
+`test_log_rpe_entry`, `test_log_save_confirmation`, `test_log_soreness`, `test_mesocycle_ui`,
+`tests/test_draft_transfer`) load it before their page slice. No behaviour, look, schema, route or dependency change.
+This finishes the logger maths in #146; the host calculations and the dashboard script remain.

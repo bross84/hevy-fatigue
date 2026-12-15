@@ -17,6 +17,7 @@ const plain=value=>JSON.parse(JSON.stringify(value));
 const panel=element('div');
 const context = vm.createContext({draft:{exercises:[pause,curl]}, el:element, saveDraft:()=>saves++,
   $:id=>({sessionSoreness:panel})[id], cardEls:new Map()});
+vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../static/save-payload.js'),'utf8'),context);
 vm.runInContext(html.slice(html.indexOf('  // One pre-workout check-in per pattern'), html.indexOf('  const saveDialog =')), context);
 vm.runInContext(html.slice(html.indexOf('  let sorenessPatterns ='), html.indexOf('  function renderWorkout()')), context);
 
@@ -44,11 +45,11 @@ assert.equal(context.draft.soreness.squat.level,null,'Tapping the chosen answer 
 assert.equal(saves,4);
 
 // Saved ratings no longer depend on which exercise titles are in the workout.
-assert.deepEqual(plain(context.sessionSorenessPayload(context.draft.soreness)),
+assert.deepEqual(plain(vm.runInContext('sessionSorenessPayload', context)(context.draft.soreness)),
   {bench_press:{level:1,pain:false}, deadlift:{level:null,pain:true}}, 'Cleared or untouched patterns are left out, never sent as zero');
-assert.equal(context.sessionSorenessPayload({}), null);
-assert.equal(context.sessionSorenessPayload({squat:{level:null,pain:false}}), null);
-assert.equal(context.sessionSorenessPayload({elbow:{level:2,pain:false}}), null, 'Only the three stored patterns are sent');
+assert.equal(vm.runInContext('sessionSorenessPayload', context)({}), null);
+assert.equal(vm.runInContext('sessionSorenessPayload', context)({squat:{level:null,pain:false}}), null);
+assert.equal(vm.runInContext('sessionSorenessPayload', context)({elbow:{level:2,pain:false}}), null, 'Only the three stored patterns are sent');
 
 // A frozen (save-in-progress) workout cannot change its check-in.
 context.draft.frozenSave={};
