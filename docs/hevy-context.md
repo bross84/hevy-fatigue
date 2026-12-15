@@ -2466,3 +2466,26 @@ The touch reps keypad keeps each performed RPE button at least 44 px wide. Swipe
 ### Workout set alignment
 
 The logger centers set targets under their heading and marks the next working set with a bold accent-colored number and target.
+
+## Plate maths in its own file (2026-12-14, local; #146 step 1a)
+
+First piece of the gradual split of the logger script (#146). The plate lists (`PLATES_KG`, `PLATES_LB`) and
+`platePlan` moved unchanged from the inline script in `rackbook/log.html` to `rackbook/static/plate-math.js`
+(`?v=1`), which exposes one frozen `PlateMath` object and touches no page, draft or storage. The logger loads it
+before its own script and keeps its local names (`const { PLATES_KG, PLATES_LB } = PlateMath;`,
+`const platePlan = PlateMath.platePlan;`), so drawing, bar and chain pickers, pinning and canonical kg weights
+are untouched. `rackbook/tests/test_plate_math.cjs` runs the real file (barbell, no bar, chains, under the bar,
+small plates, remainders, rounding noise, no mutation) instead of cutting page text; `test_log_redesign.cjs`
+dropped its copy of those checks and `test_log_stabilization.cjs` loads the file before its page slice.
+No behaviour, look, schema, route or dependency change. Next pieces, one at a time: warm-up plan, e1RM/TM
+maths, clock text, save payload building.
+
+## Warm-up maths in its own file (2026-12-14, local; #146 step 1b)
+
+The warm-up ladder, the plan from last session's warm-ups and the set-building loop moved unchanged from
+`rackbook/log.html` to `rackbook/static/warmup-math.js` (`?v=1`): one frozen `WarmupMath` object with `LADDER`,
+`plan(ex)` and `sets(topKg, stepKg, steps)`, no page, draft or storage access. `addWarmups` stays in the page and
+still owns the messages, ticked warm-ups, `warmupDoneKg`, the draft save and the redraw. No test covered warm-ups
+before; `rackbook/tests/test_warmup_math.cjs` runs the real file (ladder, last-time shares, rounding, doubles,
+too light, pound steps) and the page's `addWarmups` against it (ticked kept, done weights skipped, messages).
+No behaviour, look, schema, route or dependency change.

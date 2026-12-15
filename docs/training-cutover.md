@@ -1278,3 +1278,14 @@ On an iPhone, open Reps and swipe the RPE row through 10. Check that half steps 
 ### Workout set alignment
 
 On iPhone, switch exercises and check that the sticky strip clears the exercise heading. Complete a set and verify the bold accent moves to the next working set and targets stay centered.
+
+## Plate maths file (2026-12-14, pending; #146 step 1a)
+
+No schema, route or dependency change. After a release, confirm `/training/static/plate-math.js?v=1` is served
+and the logger's plate card still shows plates for a set (the network-only worker needs no cache change).
+Rollback is the previous image.
+
+## Warm-up maths file (2026-12-14, pending; #146 step 1b)
+
+No schema, route or dependency change. After a release, confirm `/training/static/warmup-math.js?v=1` is served
+and Warm-up still adds sets on a movement with last session's warm-ups. Rollback is the previous image.

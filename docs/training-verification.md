@@ -2295,3 +2295,14 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   shared copy, 100 kg on a 20 kg bar reads 1×25 + 1×15 per side and typing 142.5 kg updates the plate card to
   2×25 + 1×10 + 1×1.25 per side. Console errors (one 404, 422s) are the same as on the previous code.
 - Not checked: physical phone, deployed data.
+
+## Warm-up maths file release evidence (2026-12-14, local; #146 step 1b)
+
+- Node: new `rackbook/tests/test_warmup_math.cjs` and every `rackbook/tests/*.cjs` and `tests/*.cjs` pass.
+- Python: `-s tests` OK; `-s rackbook/tests -t .` 679 tests, one error (`pywebpush` not installed in this local Python; unrelated, as before).
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and serves
+  `/training/static/warmup-math.js?v=1`, referenced by the logger.
+- Mocked preview (`tools.preview_app`): the logger requests `warmup-math.js?v=1` and `warmupPlan` is the shared
+  copy; Warm-up on a 142.5 kg first set with no previous warm-ups adds 57.5×8, 77.5×5, 100×3, 120×1 ahead of the
+  working sets. Console errors (404, 422) are the same as before.
+- Not checked: physical phone, deployed data, a movement with last session's warm-ups in the real data.

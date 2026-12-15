@@ -4,6 +4,7 @@
   <script src="/training/static/training.js?v=2"></script>
   <script src="/training/static/rest-alerts.js?v=4"></script>
   <script src="/training/static/plate-math.js?v=1"></script>
+  <script src="/training/static/warmup-math.js?v=1"></script>
   <script src="/training/static/rest-beeps.js?v=2" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
@@ -2184,27 +2185,13 @@
 
   // Warm-up sets, only when you ask for them: last session's warm-ups (the same share of the first working weight
   // and the same reps), or a standard ladder when there were none, such as a new movement.
-  const WARMUP_LADDER = [[0.40, 8], [0.55, 5], [0.70, 3], [0.85, 1]];
-  function warmupPlan(ex) {
-    const prev = (ex.ref.state && ex.ref.state.previous) || [];
-    const prevWork = prev.find((p) => p.type !== "warmup" && p.weight_lb > 0);
-    const prevWarm = prev.filter((p) => p.type === "warmup" && p.weight_lb > 0 && p.reps > 0);
-    if (prevWork && prevWarm.length) return prevWarm.map((p) => [p.weight_lb / prevWork.weight_lb, p.reps]);
-    return WARMUP_LADDER;
-  }
+  const warmupPlan = WarmupMath.plan;   // the ladder and the plan live in static/warmup-math.js
   function addWarmups(ex) {
     const unit = unitFor(ex.ref);
     const first = ex.sets.find((s) => s.type !== "warmup" && !isNaN(num(s.kg)));
     if (!first) { say("Give the first working set a weight (or an RPE) first, so the warm-ups have something to build on."); return; }
     const top = num(first.kg), step = unit === "lb" ? ex.ref.stepLb / LB_PER_KG : ex.ref.stepKg;
-    const seen = new Set(), made = [];
-    for (const [ratio, reps] of warmupPlan(ex)) {
-      const kg = Math.round(top * ratio / step) * step;
-      const key = kg.toFixed(3);
-      if (!(kg > 0) || kg >= top || seen.has(key)) continue;   // nothing at or above the working weight, no doubles
-      seen.add(key);
-      made.push({ type: "warmup", kg: String(Math.round(kg * 1e6) / 1e6), reps: String(reps), rpe: "", done: false, manual: true });
-    }
+    const made = WarmupMath.sets(top, step, warmupPlan(ex));   // nothing at or above the working weight, no doubles
     if (!made.length) { say("The first working set is too light to warm up for."); return; }
     // ticked warm-ups leave the list, so remember how heavy you have already warmed up and only build what is left
     const doneKg = Number(ex.warmupDoneKg) || 0;
