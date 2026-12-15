@@ -9,7 +9,8 @@ const c=vm.createContext({el,LB_PER_KG:2.20462262185,num:Number,lbOfKg:n=>n*2.20
   pctFor:rpe=>({5:.7,6:.75,7:.8})[rpe],plannedKg:lb=>Math.round(lb/2.20462262185/2.5)*2.5,
   showWeight(){},saveDraft(){},saveRef:ex=>saved.push(structuredClone(ex.ref)),refreshCard(){},
   trim:String,fmtShortDate:String,setE1Cells:new Map()});
-vm.runInContext(html.slice(html.indexOf('  function setE1rm('),html.indexOf('  function refreshCard(')),c);
+vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../static/e1rm-math.js'),'utf8'),c);
+vm.runInContext(html.slice(html.indexOf('  // e1RM and TM maths live in static/e1rm-math.js'),html.indexOf('  function refreshCard(')),c);
 vm.runInContext(html.slice(html.indexOf('  function renderRefBar('),html.indexOf('  // ── The plate loader')),c);
 const ex={ref:{basis:'e1rm',ls:true,tmPct:.95,state:{found:true,workout_start_time:new Date(Date.now()-86400000).toISOString(),e1rm_lb:300}},sets:[
   {type:'normal',done:true,kg:'100',reps:'5',rpe:'6',arpe:'5'},

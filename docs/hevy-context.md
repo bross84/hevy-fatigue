@@ -2489,3 +2489,17 @@ still owns the messages, ticked warm-ups, `warmupDoneKg`, the draft save and the
 before; `rackbook/tests/test_warmup_math.cjs` runs the real file (ladder, last-time shares, rounding, doubles,
 too light, pound steps) and the page's `addWarmups` against it (ticked kept, done weights skipped, messages).
 No behaviour, look, schema, route or dependency change.
+
+## e1RM and TM maths in its own file (2026-12-14, local; #146 step 1c)
+
+`setE1rm`, `lastSetE1rm`, `bestSetToday`, `anchorE1rm`, `currentE1rm` and `tmValue` moved unchanged from
+`rackbook/log.html` to `rackbook/static/e1rm-math.js` (`?v=1`). The file exposes `E1rmMath.create(deps)` and reads
+nothing of the page: the logger hands in the RPE table lookup (read live, so the table can arrive after start-up),
+`lbOfKg`, `num`, and its two draft checks, `staleTsPending` and `historyReference`. The logger keeps the same names
+(`const { setE1rm, … } = E1rmMath.create({...})`), so TS pinning (a ticked TS set, else the saved TS, never a higher
+set), stale-TS confirmation, the chosen e1RM source, TM from the saved TS only, LS and low exact RPEs are unchanged.
+Still in the page: reference age and notices, the e1RM tile, `baseFor`, `autoWeight` and `applyAuto`.
+`rackbook/tests/test_e1rm_math.cjs` runs the real file against the repository's RPE table. Five older tests
+(`test_log_collapse`, `test_log_exercise_units`, `test_log_stabilization`, `test_log_weight_source`,
+`test_reference_recency`) now load the file and start their page slice at the new marker.
+No behaviour, look, schema, route or dependency change.

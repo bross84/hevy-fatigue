@@ -72,7 +72,8 @@ Object.assign(context, {
   rpeControl: (value, change, name) => ({name, value, change, reportValidity:()=>true}),
   showRpe: (control, value) => { control.value = value; },
 });
-vm.runInContext(html.slice(html.indexOf('  function setE1rm('), html.indexOf('  function refreshCard(')), context);
+vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../static/e1rm-math.js'),'utf8'),context);
+vm.runInContext(html.slice(html.indexOf('  // e1RM and TM maths live in static/e1rm-math.js'), html.indexOf('  function refreshCard(')), context);
 const rxSet = () => ({type:'normal',kg:'100',reps:'5',rpe:'6',done:false,manual:false});
 const adaptive = {title:'Squat',ref:{ls:true,basis:'e1rm'},sets:[rxSet(),rxSet(),{...rxSet(),manual:true}]};
 card = context.renderExercise(adaptive);
@@ -108,5 +109,5 @@ assert.equal(context.baseFor(adaptive,1),330,'Actual RPE cannot enable LS when t
 adaptive.ref.basis='tm';adaptive.ref.tmPct=.95;
 assert.equal(context.baseFor(adaptive,1),330*.95,'LS off also preserves the TM basis');
 adaptive.ref.ls=true;
-assert.equal(context.baseFor(adaptive,1),context.setE1rm(adaptive.sets[0]),'LS on uses previous actual effort again');
+assert.equal(context.baseFor(adaptive,1),vm.runInContext('setE1rm',context)(adaptive.sets[0]),'LS on uses previous actual effort again');
 console.log('Separate Rx/actual controls, easier/harder adjustments, manual/done weights and undo/redraw passed.');

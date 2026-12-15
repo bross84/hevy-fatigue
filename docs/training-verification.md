@@ -2306,3 +2306,16 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   copy; Warm-up on a 142.5 kg first set with no previous warm-ups adds 57.5×8, 77.5×5, 100×3, 120×1 ahead of the
   working sets. Console errors (404, 422) are the same as before.
 - Not checked: physical phone, deployed data, a movement with last session's warm-ups in the real data.
+
+## e1RM and TM maths file release evidence (2026-12-14, local; #146 step 1c)
+
+- Node: new `rackbook/tests/test_e1rm_math.cjs` and every `rackbook/tests/*.cjs` and `tests/*.cjs` pass.
+- Python: see the run recorded with this change.
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and serves
+  `/training/static/e1rm-math.js?v=1`, referenced by the logger.
+- Mocked preview (`tools.preview_app`): the logger requests `e1rm-math.js?v=1`. With no history or TS the e1RM tile
+  shows "–". After the check-in, ticking the TS set 142.5 kg × 1 and entering RPE 8 shows 337 with "TS" under it,
+  matching 142.5 kg in lb / the table's 8|1 percentage. Console: the same 404 and `session-advice` 422 as before,
+  and a 409 from saving the mock check-in, which this change does not touch.
+- Not checked: physical phone, deployed data, a stale pinned TS and a chosen e1RM source in the browser (covered
+  by `test_reference_recency.cjs`, `test_log_weight_source.cjs` and `test_e1rm_math.cjs`).
