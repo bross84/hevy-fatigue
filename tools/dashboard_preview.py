@@ -3,13 +3,13 @@ from datetime import date, timedelta
 import os
 from pathlib import Path
 
-from tools.preview_app import app, main
+from tools.preview_app import app, main, preview_seed
 from database import DailyReadiness, ExerciseMapping, WorkoutLog, WorkoutSession
 
 assert Path(main.SessionLocal.kw['bind'].url.database).resolve() == Path(os.environ['DB_PATH']).resolve()
 
 
-@app.on_event('startup')
+@preview_seed
 def seed_dashboard():
     patterns = [('Squat (Barbell)', 'pct_quad_dom'),
                 ('Romanian Deadlift (Barbell)', 'pct_posterior'),
