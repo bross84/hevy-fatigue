@@ -2310,7 +2310,8 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
 ## e1RM and TM maths file release evidence (2026-12-14, local; #146 step 1c)
 
 - Node: new `rackbook/tests/test_e1rm_math.cjs` and every `rackbook/tests/*.cjs` and `tests/*.cjs` pass.
-- Python: see the run recorded with this change.
+- Python: `-s tests` 546 tests, only the 7 Windows-only `test_host_lifespan.py` failures also on `main` (#300);
+  `-s rackbook/tests -t .` 679 tests, one error (`pywebpush` not installed in this local Python; unrelated).
 - Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and serves
   `/training/static/e1rm-math.js?v=1`, referenced by the logger.
 - Mocked preview (`tools.preview_app`): the logger requests `e1rm-math.js?v=1`. With no history or TS the e1RM tile
