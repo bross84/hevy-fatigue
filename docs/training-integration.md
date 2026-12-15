@@ -43,6 +43,11 @@ monitoring uses SQLAlchemy and `DB_PATH`. Settings and similarly named tables
 remain independent. Source database files, encryption keys and `.env` were never
 copied into this repository.
 
+The host lifespan calls the existing synchronous `startup()` before starting
+rest alerts and sharing the sender with mounted training; it stops alerts on
+shutdown. Mounted training does not run its own lifespan. Disposable preview
+seeds run after host startup in their registration order.
+
 `credentials.py` retains the host encryption format and legacy plaintext
 migration. Both clients/importer use the host credential, with the existing
 file/environment fallback. Imported credential routes write only to the host;
@@ -1192,3 +1197,9 @@ three oscillator starts and no recorded push while visible, then one recorded
 push and no additional tones with simulated hidden state. Only explicit both
 produced both. Tests covered stale, cross-device, repeated and worker-owned
 claims. No real phone, live provider or deployed-data checks were performed.
+
+2026-12-14 - On the mocked Docker preview, Edge at 390 x 844 passed the RPE button width, label fit, scroll to 10 and performed 7 versus target 8 checks. The original browser script also fails later on a null session-review ID.
+
+### Workout set alignment
+
+Mocked Edge checks at 375, 393, 430 and 1024 px confirmed centered targets and borderless active rows. The sticky selector test expects y=0 and also fails with the original CSS. Docker mock startup returned HTTP 200 for /training/log.

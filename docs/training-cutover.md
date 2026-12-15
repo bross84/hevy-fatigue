@@ -1267,6 +1267,18 @@ Also confirm on a phone that a coach reply on the Dashboard card appears as it i
 mid-reply stays put and shows "Jump to latest", and that the AI Coach tab does the same. No schema, route or
 dependency change; rollback is the previous image.
 
+## Host lifecycle (local, #150)
+
+The host now initializes both databases through its lifespan and stops the shared
+rest-alert worker on shutdown. No schema or configuration change is required;
+rollback is the previous image. Verify host and `/training` startup before any
+separate production cutover. Module renames remain deferred.
+On an iPhone, open Reps and swipe the RPE row through 10. Check that half steps fit inside their buttons and tapping 8.5 selects that value.
+
+### Workout set alignment
+
+On iPhone, switch exercises and check that the sticky strip clears the exercise heading. Complete a set and verify the bold accent moves to the next working set and targets stay centered.
+
 ## Plate maths file (2026-12-14, pending; #146 step 1a)
 
 No schema, route or dependency change. After a release, confirm `/training/static/plate-math.js?v=1` is served

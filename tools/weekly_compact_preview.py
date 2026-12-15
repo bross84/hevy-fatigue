@@ -1,12 +1,13 @@
 """Large completed week on preview_app's disposable databases and mocked provider."""
 from tools.coaching_preview import app, main
+from tools.preview_app import preview_seed
 from tools.weekly_review_fixture import seed_completed_week
 from rackbook import mesocycles
 import weekly_coaching
 import coaching
 
 
-@app.on_event('startup')
+@preview_seed
 def seed_large_week():
     # This fixture tests weekly calls, independently of the daily auto-review flow.
     from database import DailyReadiness

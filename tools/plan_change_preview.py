@@ -8,6 +8,7 @@ coach was actually sent (plan id, revision and pending day), so the preview also
 import json
 from fastapi.responses import StreamingResponse
 from tools.coaching_preview import app, main
+from tools.preview_app import preview_seed
 from rackbook.database import get_db
 
 MARKER = 'LIVE PLANNING STATE (read for this message, newer than the frozen report):\n'
@@ -52,7 +53,7 @@ def stream(model, api_key, messages, on_finish=None, endpoint=None):
     return StreamingResponse(events(), media_type='text/event-stream')
 
 
-@app.on_event('startup')
+@preview_seed
 def library():
     with get_db() as db:
         db.executemany('INSERT OR IGNORE INTO hevy_exercise_cache(id,title) VALUES (?,?)',

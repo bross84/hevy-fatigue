@@ -2,7 +2,7 @@
 import json
 from datetime import date, timedelta
 from fastapi.responses import StreamingResponse
-from tools.preview_app import app, main
+from tools.preview_app import app, main, preview_seed
 from database import DailyReadiness, WorkoutSession, WorkoutLog
 
 main._get_ai_api_key = lambda db: 'mock-preview-only'
@@ -36,7 +36,7 @@ main._stream_openrouter=stream
 def mock_ai_calls():return dict(calls=ai_calls)
 
 
-@app.on_event('startup')
+@preview_seed
 def seed_coaching():
     with main.SessionLocal() as db:
         db.add(DailyReadiness(date=date.today(),**{k:1 for k in main.RATING_FIELDS}))
