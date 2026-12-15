@@ -1272,3 +1272,8 @@ dependency change; rollback is the previous image.
 No schema, route or dependency change. After a release, confirm `/training/static/plate-math.js?v=1` is served
 and the logger's plate card still shows plates for a set (the network-only worker needs no cache change).
 Rollback is the previous image.
+
+## Warm-up maths file (2026-12-14, pending; #146 step 1b)
+
+No schema, route or dependency change. After a release, confirm `/training/static/warmup-math.js?v=1` is served
+and Warm-up still adds sets on a movement with last session's warm-ups. Rollback is the previous image.

@@ -2469,3 +2469,13 @@ small plates, remainders, rounding noise, no mutation) instead of cutting page t
 dropped its copy of those checks and `test_log_stabilization.cjs` loads the file before its page slice.
 No behaviour, look, schema, route or dependency change. Next pieces, one at a time: warm-up plan, e1RM/TM
 maths, clock text, save payload building.
+
+## Warm-up maths in its own file (2026-12-14, local; #146 step 1b)
+
+The warm-up ladder, the plan from last session's warm-ups and the set-building loop moved unchanged from
+`rackbook/log.html` to `rackbook/static/warmup-math.js` (`?v=1`): one frozen `WarmupMath` object with `LADDER`,
+`plan(ex)` and `sets(topKg, stepKg, steps)`, no page, draft or storage access. `addWarmups` stays in the page and
+still owns the messages, ticked warm-ups, `warmupDoneKg`, the draft save and the redraw. No test covered warm-ups
+before; `rackbook/tests/test_warmup_math.cjs` runs the real file (ladder, last-time shares, rounding, doubles,
+too light, pound steps) and the page's `addWarmups` against it (ticked kept, done weights skipped, messages).
+No behaviour, look, schema, route or dependency change.
