@@ -23,7 +23,8 @@ const head=lines.shift().split(','),table=new Map(lines.map(line=>{const row=Obj
 const weightCtx=vm.createContext({LB_PER_KG:2.20462262185,unit:'lb',rpeTable:table,showWeight(){}});
 // Load real lookup, conversion and rounding code as well as source selection.
 vm.runInContext(html.slice(html.indexOf('  function pctFor('),html.indexOf('  const primaryText =')),weightCtx);
-vm.runInContext(html.slice(html.indexOf('  function setE1rm('),html.indexOf('  function refreshCard(')),weightCtx);
+vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../static/e1rm-math.js'),'utf8'),weightCtx);
+vm.runInContext(html.slice(html.indexOf('  // e1RM and TM maths live in static/e1rm-math.js'),html.indexOf('  function refreshCard(')),weightCtx);
 const ex={ref:{basis:'e1rm',ls:true,tmPct:.95,stepKg:2.5,stepLb:5,weightUnit:'lb',state:{found:true,workout_start_time:new Date(Date.now()-86400000).toISOString(),e1rm_lb:240}},sets:[{type:'normal',kg:'',reps:'2',rpe:'8',done:false}]};
 assert.equal(weightCtx.baseFor(ex,0),240);
 const pounds=()=>weightCtx.autoWeight(ex,ex.sets.length-1)*2.20462262185;

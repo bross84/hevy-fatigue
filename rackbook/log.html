@@ -5,6 +5,7 @@
   <script src="/training/static/rest-alerts.js?v=4"></script>
   <script src="/training/static/plate-math.js?v=1"></script>
   <script src="/training/static/warmup-math.js?v=1"></script>
+  <script src="/training/static/e1rm-math.js?v=1"></script>
   <script src="/training/static/rest-beeps.js?v=2" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
@@ -987,14 +988,11 @@
     return { basis: r.basis, autoWeights: r.auto_weights !== false, ls: r.ls, tmPct: r.tm_pct, stepKg: r.step_kg || 2.5, stepLb: r.step_lb || 5, barKg: r.bar_kg ?? 20, chainKg: r.chain_kg ?? 0, restSec: r.rest_sec ?? null, weightUnit: r.weight_unit ?? null, plateLoader: r.plate_loader ?? null, state: null, ts: null };
   }
 
-  // One set's e1RM in lb: its weight / the table percentage for its reps and RPE (the logged RPE once ticked,
-  // the planned one before). Null without a weight, reps and an RPE the table knows.
-  function setE1rm(s) {
-    const lb = lbOfKg(num(s.kg)), reps = parseInt(s.reps, 10), rpe = parseFloat(s.done ? (s.arpe ?? s.rpe) : s.rpe);
-    if (!(lb > 0) || !(reps > 0) || isNaN(rpe)) return null;
-    const pct = pctFor(rpe, reps);
-    return pct ? lb / pct : null;
-  }
+  // e1RM and TM maths live in static/e1rm-math.js; the page hands in its lookups and the two draft checks.
+  const { setE1rm, lastSetE1rm, bestSetToday, anchorE1rm, currentE1rm, tmValue } = E1rmMath.create({
+    pct: (rpe, reps) => pctFor(rpe, reps), lbOfKg, num,
+    staleTsPending: (ex) => staleTsPending(ex), historyReference: (ex) => historyReference(ex),
+  });
 
   // Reference eligibility is rechecked on use, including restored drafts.
   const REFERENCE_MAX_AGE_DAYS = 90;
@@ -1047,56 +1045,6 @@
     return box;
   }
 
-  // The e1RM of the nearest earlier set that is ticked done and has weight, reps and an RPE.
-  function lastSetE1rm(ex, index) {
-    for (let j = index - 1; j >= 0; j--) {
-      const p = ex.sets[j];
-      if (!p.done || p.type === "warmup") continue;
-      const e1 = setE1rm(p);
-      if (e1) return e1;
-    }
-    return null;
-  }
-
-  // The highest e1RM among the sets ticked done so far (weight / table percentage for the logged RPE), or null.
-  function bestSetToday(ex) {
-    let best = null, working = 0;
-    ex.sets.forEach((s) => {
-      if (s.type !== "warmup") working += 1;
-      if (!s.done || s.type === "warmup") return;
-      const e1 = setE1rm(s);
-      if (!e1) return;
-      if (!best || e1 >= best.e1) best = { e1, set: working, lb: lbOfKg(num(s.kg)), reps: parseInt(s.reps, 10), rpe: parseFloat(s.arpe ?? s.rpe) };
-    });
-    return best;
-  }
-
-  // The TS is the movement's e1RM and no other set outranks it, however high its own e1RM comes out: a set marked TS
-  // and ticked done in this workout, else the latest saved TS. Only a movement with no TS mixes in its best set.
-  function anchorE1rm(ex) {
-    for (const s of ex.sets) {
-      if (!s.ts || !s.done || s.type === "warmup") continue;
-      const e1 = setE1rm(s);
-      if (e1) return e1;
-    }
-    if (ex.weightSettings?.e1rm_source) return null;
-    const ts = ex.ref.ts;
-    return ts && ts.found && !staleTsPending(ex) ? ts.e1rm_lb : null;
-  }
-
-  // The movement's current e1RM: its TS if it has one, else its best set today, until a set is done the one from the last session.
-  function currentE1rm(ex) {
-    const anchor = anchorE1rm(ex);
-    if (anchor) return { value: anchor, best: null };
-    if (!ex.weightSettings?.e1rm_source) {
-      if (staleTsPending(ex)) return null;
-      const best = bestSetToday(ex);
-      if (best) return { value: best.e1, best };
-    }
-    const st = historyReference(ex);
-    return st && st.found ? { value: st.e1rm_lb, best: null } : null;
-  }
-
   // Keep the e1RM tile current as sets change, without rebuilding the card.
   const setE1Cells = new Map();   // set -> the e1RM cell of its row
   function refreshE1rm(ex) {
@@ -1116,14 +1064,6 @@
     const cur = currentE1rm(ex);
     tv.textContent = cur ? String(Math.round(cur.value)) : (ex.ref.state ? "–" : "…");
     paintNumbers(ex, card);
-  }
-
-  // The movement's TM: the latest saved TS's e1RM x the TM %. Until a TS has been saved it falls back to the
-  // best set of the last session, so a movement keeps its weights while you have no TS yet.
-  function tmValue(ex) {
-    const ts = ex.ref.ts, st = historyReference(ex);
-    if (!ex.weightSettings?.e1rm_source && ts?.found) return staleTsPending(ex) ? null : ts.e1rm_lb * ex.ref.tmPct;
-    return st && st.found ? st.e1rm_lb * ex.ref.tmPct : null;
   }
 
   // The set in this workout marked as the TS, with its working-set number, or null.

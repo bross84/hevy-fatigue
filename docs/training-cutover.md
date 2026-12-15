@@ -1289,3 +1289,9 @@ Rollback is the previous image.
 
 No schema, route or dependency change. After a release, confirm `/training/static/warmup-math.js?v=1` is served
 and Warm-up still adds sets on a movement with last session's warm-ups. Rollback is the previous image.
+
+## e1RM and TM maths file (2026-12-14, pending; #146 step 1c)
+
+No schema, route or dependency change. After a release, confirm `/training/static/e1rm-math.js?v=1` is served, a
+movement with a saved TS shows that TS's e1RM and its usual planned weights, and ticking a TS set updates the e1RM
+tile. Rollback is the previous image.

@@ -4,7 +4,8 @@ const now=Date.parse('2026-11-24T12:00:00Z'),day=86400000;
 class Clock extends Date {static now(){return now;}}
 const c=vm.createContext({draft:{client_workout_id:"workout-one"},Date:Clock,LB_PER_KG:2.20462262185,num:Number,lbOfKg:n=>n*2.20462262185,
   pctFor:()=>.9,plannedKg:lb=>lb/2.20462262185,showWeight(){}});
-vm.runInContext(html.slice(html.indexOf('  function setE1rm('),html.indexOf('  function refreshCard(')),c);
+vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../static/e1rm-math.js'),'utf8'),c);
+vm.runInContext(html.slice(html.indexOf('  // e1RM and TM maths live in static/e1rm-math.js'),html.indexOf('  function refreshCard(')),c);
 const stamp=days=>new Date(now-days*day).toISOString();
 const make=()=>({template_id:'bench',ref:{basis:'e1rm',ls:true,tmPct:.95,state:{found:true,e1rm_lb:240,workout_start_time:stamp(91)}},
   sets:[{type:'normal',kg:'110',reps:'2',rpe:'8',done:false,manual:false}]});
