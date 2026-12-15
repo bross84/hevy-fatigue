@@ -198,6 +198,41 @@ class DailyCoachingTests(TestCase):
         # Daily snippets must not crowd previous programming discussions out of full reviews.
         self.assertEqual(coaching.build_report(self.db,today=DAY)['prior_review_excerpts'],[])
 
+    def test_with_lookups_on_the_first_note_can_look_up_up_to_the_day_before_and_records_only_its_answer(self):
+        self.submit()
+        with patch.dict(os.environ,COACH_TOOLS_ENABLED='1'):
+            view=self.prepare()
+        self.assertEqual('digest',view['evidence']['mode'])
+        asks=('data: '+json.dumps(dict(choices=[dict(delta=dict(content='Checking recent pulls. '))]))+'\n\n'
+              'data: '+json.dumps(dict(choices=[dict(delta=dict(tool_calls=[dict(index=0,id='c1',function=dict(
+                  name='recent_sessions',arguments=json.dumps(dict(limit=20,days=60))))]))]))+'\n\ndata: [DONE]\n\n')
+        answer=json.dumps(dict(action='continue',reason='Pull work has been steady.'))
+        remote=MagicMock()
+        first,second=remote.send.side_effect=[MagicMock(status_code=200),MagicMock(status_code=200)]
+        first.iter_text.return_value=iter([asks])
+        second.iter_text.return_value=iter(['data: '+json.dumps(dict(choices=[dict(delta=dict(content=answer))]))+'\n\ndata: [DONE]\n\n'])
+        turn=str(uuid4())
+        with patch.object(main,'_get_ai_api_key',return_value='mock-only'),patch.object(main.httpx,'Client',return_value=remote):
+            result=self.client.post('/api/ai/conversations/'+view['id']+'/messages',json=dict(
+                id=turn,message='What should I do at my next training session?',model='test/model',expected_sequence=0))
+        self.assertEqual(200,result.status_code,result.text)
+        body=remote.build_request.call_args_list[0].kwargs['json']
+        self.assertEqual(4,len(body['tools']))
+        system=body['messages'][0]['content']
+        self.assertIn('return exactly one JSON object',system)
+        self.assertIn('If lookups are offered',system)
+        self.assertNotIn('LIVE PLANNING STATE',system)
+        looked=json.loads(remote.build_request.call_args_list[1].kwargs['json']['messages'][-1]['content'])
+        self.assertEqual(str(DAY-timedelta(days=1)),looked['window']['end'])
+        self.assertNotIn('workout-0',[s['id'] for s in looked['sessions']],'no same-day training')
+        self.assertIn('workout-2',[s['id'] for s in looked['sessions']])
+        with self.sessions() as db:
+            self.assertEqual(answer,db.get(CoachingTurn,turn).response,'only the answer is recorded')
+        saved=self.client.get('/api/ai/daily-reviews/'+str(DAY)).json()
+        self.assertEqual('complete',saved['turns'][0]['status'])
+        self.assertEqual(dict(action='continue',label='Continue as planned',reason='Pull work has been steady.'),
+                         saved['daily_recommendation'])
+
     def test_retry_stale_pending_reuses_checkin_and_fences_late_response(self):
         self.submit()
         view = self.prepare()

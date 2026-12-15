@@ -126,12 +126,19 @@ def _session_view(session):
                 exercises=_by_exercise(session))
 
 
-def build_tools(open_session, *, today=None):
+def build_tools(open_session, *, today=None, cutoff=None):
     """The lookups. `open_session()` returns a context manager yielding an imported-history database session; each
     lookup opens its own, because a reply streams long after the request that started it has finished.
-    `today` is for tests."""
+    `cutoff` is the last day the lookups may see (the daily note's training cutoff): sessions after it are left
+    out and a day finished or skipped after it reads as pending. `today` is for tests."""
     def now():
-        return today or local_day.local_today()
+        return cutoff or today or local_day.local_today()
+
+    def completions(plan_id):
+        rows = _completions(plan_id)
+        if cutoff is None:
+            return rows
+        return [r for r in rows if (local_day.local_day_text(r['workout_start']) or '') <= str(cutoff)]
 
     def merged(start, end, exercise_id=None):
         local = coaching.local_evidence(start, end)
@@ -145,7 +152,7 @@ def build_tools(open_session, *, today=None):
         for row in plans:
             document = _document(row)
             sessions = _sessions_of(document)
-            done = {c['session_id']: c for c in _completions(row['id'])}
+            done = {c['session_id']: c for c in completions(row['id'])}
             states = [_day_state(s.get('id'), done) for s in sessions]
             listed.append(dict(plan_id=row['id'], name=document.get('name'), program_name=document.get('program_name'),
                                cycle=document.get('cycle'), week=document.get('week'), active=bool(row['active']),
@@ -168,7 +175,7 @@ def build_tools(open_session, *, today=None):
         if row is None:
             return _error('No plan with that id. Call current_block to list plan ids.')
         document = _document(row)
-        done = {c['session_id']: c for c in _completions(plan_id)}
+        done = {c['session_id']: c for c in completions(plan_id)}
         linked = {c['hevy_workout_id']: c['session_id'] for c in done.values() if c['hevy_workout_id']}
         stamps = [c['workout_start'] for c in done.values()]
         if stamps:
@@ -204,7 +211,7 @@ def build_tools(open_session, *, today=None):
         if row is None:
             return _error('No plan with that id. Call current_block to list plan ids.')
         document = _document(row)
-        done = {c['session_id']: c for c in _completions(plan_id)}
+        done = {c['session_id']: c for c in completions(plan_id)}
         sessions = []
         for number, session in enumerate(_sessions_of(document), 1):
             sessions.append(dict(day=number, id=session.get('id'), name=session.get('name'),

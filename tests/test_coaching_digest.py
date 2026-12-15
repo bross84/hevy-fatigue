@@ -310,22 +310,65 @@ class DigestBuildTests(TestCase):
         self.assertEqual(200, response.status_code, response.text)
         self.assertEqual('digest', response.json()['evidence']['mode'])
 
-    def test_the_daily_check_in_keeps_the_current_block_whole_when_lookups_are_on(self):
-        import daily_coaching
+    def daily_check_in(self):
         today = coaching.local_day.local_today()
         self.long_history(today)
         self.db.add(DailyReadiness(date=today, **{k: 1 for k in coaching.RATINGS}))
         self.db.commit()
-        plain = daily_coaching.prepare(self.db, today, [])['evidence']
-        self.assertNotIn('current_block', plain)
+        history = [dict(date=str(today - timedelta(days=i)), smoothed_score=8.0, combined_score=8.0, data_sufficient=True,
+                        workout_dates=40, insufficient_data_reasons=[], recommendation='hold') for i in range(20, -1, -1)]
+        return today, history
+
+    def test_the_daily_check_in_is_built_like_the_weekly_call_when_lookups_are_on(self):
+        import daily_coaching
+        today, history = self.daily_check_in()
+        plain = daily_coaching.prepare(self.db, today, history)['evidence']
+        self.assertNotIn('mode', plain)
+        self.assertIn('exercises', plain)
         self.db.query(base.CoachingConversation).delete()
         self.db.commit()
-        evidence = daily_coaching.prepare(self.db, today, [], digest=True)['evidence']
-        self.assertEqual(['p'], [p['plan_id'] for p in evidence['current_block']])
-        self.assertEqual('pending', evidence['current_block'][0]['days'][0]['state'])
-        self.assertLessEqual(len(coaching.encode(evidence)), 36000)
-        self.assertTrue(any(n.startswith('current_block outlines') for n in evidence['limitations']))
-        self.assertNotEqual('digest', evidence.get('mode'), 'the daily keeps its own evidence; lookups arrive from the second message')
+        view = daily_coaching.prepare(self.db, today, history, digest=True)
+        evidence = view['evidence']
+        self.assertEqual('digest', evidence['mode'])
+        self.assertEqual(coaching.DAILY_RECOMMENDATION_VERSION, evidence['version'])
+        self.assertTrue(coaching.needs_daily_recommendation(view), 'the first answer is still the daily note')
+        self.assertNotIn('exercises', evidence)
+        self.assertTrue(evidence['movement_trends'], 'every recent movement has a line')
+        self.assertEqual(['p'], [p['plan_id'] for p in evidence['plans']])
+        self.assertEqual('pending', evidence['plans'][0]['days'][0]['state'])
+        self.assertTrue(all(s['date'] < str(today) for s in evidence['recent_sessions']), 'training ends the day before')
+        context = evidence['daily_context']
+        self.assertEqual((str(today), True), (context['training_cutoff'], context['training_cutoff_exclusive']))
+        self.assertEqual(1, context['observation']['tiredness'])
+        self.assertEqual(str(today), context['scores']['date'])
+        self.assertIn('workout_dates', context['scores'], 'the current day keeps its whole row')
+        self.assertNotIn('recommendation', context['scores'])
+        self.assertEqual(14, len(context['recent_daily_scores']))
+        self.assertEqual(set(daily_coaching.SCORE_HISTORY_FIELDS), set(context['recent_daily_scores'][0]))
+        self.assertIn('SAW2016', {r['id'] for r in evidence['references']})
+        self.assertIn(daily_coaching.MISSING_LIMITATION, evidence['limitations'])
+        self.assertIn(digest.DIGEST_LIMITATION, evidence['limitations'])
+        self.assertLessEqual(len(coaching.encode(evidence)), daily_coaching.DAILY_DIGEST_CHARS)
+
+    def test_the_daily_digest_cuts_older_history_before_it_gives_up(self):
+        import daily_coaching
+        today, history = self.daily_check_in()
+        whole = daily_coaching.prepare(self.db, today, history, digest=True)['evidence']
+        self.db.query(base.CoachingConversation).delete()
+        self.db.commit()
+        tight = len(coaching.encode(whole)) - 200
+        with patch.object(daily_coaching, 'DAILY_DIGEST_CHARS', tight):
+            cut = daily_coaching.prepare(self.db, today, history, digest=True)['evidence']
+        self.assertLessEqual(len(coaching.encode(cut)), tight)
+        self.assertTrue(any('omitted for daily context budget' in n for n in cut['limitations']))
+        self.assertEqual(whole['plans'], cut['plans'])
+        self.assertEqual(whole['movement_trends'], cut['movement_trends'])
+        self.assertEqual(whole['daily_context']['observation'], cut['daily_context']['observation'])
+        self.db.query(base.CoachingConversation).delete()
+        self.db.commit()
+        with patch.object(daily_coaching, 'DAILY_DIGEST_CHARS', 1000), self.assertRaisesRegex(ValueError, 'too large'):
+            daily_coaching.prepare(self.db, today, history, digest=True)
+        self.assertEqual(0, self.db.query(base.CoachingConversation).count(), 'nothing is saved when it cannot fit')
 
     def test_the_joint_call_digest_keeps_its_joint_context(self):
         import joint_baseline, joint_coaching

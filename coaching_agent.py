@@ -172,13 +172,16 @@ def _execute(tool, arguments, room):
     return _clip(text, max(0, min(tool.max_chars, room)))
 
 
-def run(open_round, messages, tools, *, first=None, max_calls=MAX_TOOL_CALLS, max_result_chars=MAX_TOOL_RESULT_CHARS):
+def run(open_round, messages, tools, *, first=None, max_calls=MAX_TOOL_CALLS, max_result_chars=MAX_TOOL_RESULT_CHARS,
+        answer_only=False):
     """Yield server-sent events for a reply that may use lookups.
 
     `open_round(messages, tool_schemas)` returns the provider's text chunks for one request;
     `tool_schemas` is None once the limits are used up, so the model must answer. `messages` is not changed.
     `first` is the first request's chunks when the caller already sent it (so an HTTP refusal could be handled
     before streaming began); later rounds are opened with `open_round`.
+    `answer_only` relays only the final round's text, in one piece once that round ends: words written before a
+    lookup are dropped, so a reply with a fixed format (the daily note's JSON) is recorded as just the answer.
     """
     by_name = {tool.name: tool for tool in tools}
     available = schemas(tools)
@@ -193,12 +196,17 @@ def run(open_round, messages, tools, *, first=None, max_calls=MAX_TOOL_CALLS, ma
                 chunks, first = first, None
             else:
                 chunks = open_round(conversation, None if exhausted or not available else available)
-            round_ = yield from _stream_round(chunks, break_before_text)
+            if answer_only:
+                round_ = _drain(_read_round(chunks))
+            else:
+                round_ = yield from _stream_round(chunks, break_before_text)
             if not round_.complete:
                 return  # the provider stopped early; the relay records it as interrupted
             last_finish = round_.finish
             requested = round_.ordered_calls()
             if not requested or exhausted or not available:
+                if answer_only and round_.text:
+                    yield _sse({'choices': [{'delta': {'content': round_.text}}]})
                 break
             conversation.append({'role': 'assistant', 'content': round_.text or None, 'tool_calls': [
                 {'id': c['id'], 'type': 'function', 'function': {'name': c['name'], 'arguments': c['arguments'] or '{}'}}
@@ -222,6 +230,15 @@ def run(open_round, messages, tools, *, first=None, max_calls=MAX_TOOL_CALLS, ma
     if last_finish in ('length', 'content_filter'):
         yield _sse({'choices': [{'delta': {}, 'finish_reason': last_finish}]})
     yield 'data: [DONE]\n\n'
+
+
+def _drain(reader):
+    """Read a whole round without relaying its text; return the round."""
+    while True:
+        try:
+            next(reader)
+        except StopIteration as stop:
+            return stop.value
 
 
 def _stream_round(chunks, break_before_text):

@@ -94,6 +94,29 @@ class ToolLoopTests(unittest.TestCase):
         self.assertEqual(sent[-2]['tool_calls'][0]['function']['arguments'], '{"plan": "KBR1.5"}')
         self.assertEqual(sent[-1], {'role': 'tool', 'tool_call_id': 'call_a', 'content': json.dumps({'echo': {'plan': 'KBR1.5'}})})
 
+    def test_answer_only_records_just_the_final_answer_after_a_lookup(self):
+        first = [text('Let me check the plan first. '),
+                 call_piece(index=0, id='call_a', name='plan_document', arguments='{"plan": "KBR1.5"}'), DONE]
+        second = [text('{"action": "continue", '), text('"reason": "Steady."}'), DONE]
+        provider = FakeProvider(first, second)
+        items = events(agent.run(provider, [{'role': 'user', 'content': 'today?'}], tools(), answer_only=True))
+        self.assertEqual(reply_of(items), '{"action": "continue", "reason": "Steady."}')
+        self.assertIn({'status': 'Looking up plan KBR1.5'}, items)
+        self.assertEqual(provider.requests[1]['messages'][-2]['content'], 'Let me check the plan first. ',
+                         'the model still sees what it wrote before the lookup')
+        recorded = []
+        list(coaching_stream.relay(agent.run(FakeProvider(first, second), [], tools(), answer_only=True),
+                                   lambda content, status, *_: recorded.append((content, status))))
+        self.assertEqual([('{"action": "continue", "reason": "Steady."}', 'complete')], recorded)
+
+    def test_answer_only_without_a_lookup_still_answers_and_an_early_stop_is_interrupted(self):
+        items = events(agent.run(FakeProvider([text('{"a": 1}'), DONE]), [], tools(), answer_only=True))
+        self.assertEqual(reply_of(items), '{"a": 1}')
+        recorded = []
+        list(coaching_stream.relay(agent.run(FakeProvider([text('{"a"')]), [], tools(), answer_only=True),
+                                   lambda content, status, *_: recorded.append((content, status))))
+        self.assertEqual('interrupted', recorded[0][1])
+
     def test_events_split_mid_line_and_comments_are_handled(self):
         whole = text('Whole') + ': keep-alive\n\n' + text(' reply') + DONE
         pieces = [whole[i:i + 7] for i in range(0, len(whole), 7)]

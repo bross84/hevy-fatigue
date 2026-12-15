@@ -714,7 +714,8 @@ def _coach_tools_enabled() -> bool:
     return os.environ.get("COACH_TOOLS_ENABLED", "0") == "1"
 
 
-def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish=None, endpoint: dict | None = None, tools=None) -> StreamingResponse:
+def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish=None, endpoint: dict | None = None, tools=None,
+                       answer_only: bool = False) -> StreamingResponse:
     # The name is historical: any provider in ai_provider.PROVIDERS is reached the same way.
     # With `tools` (coaching_agent.Tool list) the reply may look things up first; a provider that refuses
     # tools gets the same request once more without them, so the reply still arrives.
@@ -752,7 +753,7 @@ def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish
                 return open_round(round_messages, tool_schemas).iter_text()
             except coaching_provider.ProviderRequestError as exc:
                 raise coaching_agent.ProviderError(str(exc)) from exc
-        chunks = coaching_agent.run(later_round, messages, tools, first=first.iter_text())
+        chunks = coaching_agent.run(later_round, messages, tools, first=first.iter_text(), answer_only=answer_only)
     else:
         chunks = first.iter_text()
     return StreamingResponse(
@@ -2597,6 +2598,24 @@ def coaching_hide(conversation_id: UUID, db: Session = Depends(get_db)):
         raise HTTPException(409, str(exc)) from exc
 
 
+def _coach_lookups(view):
+    """(tools or None, answer_only) for the next reply in this conversation.
+
+    Lookups are offered when switched on; a digest conversation always gets them, since its digest leaves the
+    detail to the lookups. The first daily note gets them only when its evidence is the digest: its lookups end
+    the day before the check-in (the same training cutoff as its evidence), and only its final answer is
+    recorded, so the note keeps its strict format. An older daily note built from the full report gets none."""
+    digest = coaching_digest.is_digest(view['evidence'])
+    if coaching.needs_daily_recommendation(view):
+        if not digest:
+            return None, False
+        cutoff = date_type.fromisoformat(view['evidence']['daily_context']['training_cutoff']) - timedelta(days=1)
+        return coach_tools.build_tools(SessionLocal, cutoff=cutoff), True
+    if _coach_tools_enabled() or digest:
+        return coach_tools.build_tools(SessionLocal), False
+    return None, False
+
+
 @app.post('/api/ai/conversations/{conversation_id}/messages')
 def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = Depends(get_db)):
     api_key = _get_ai_api_key(db)
@@ -2608,10 +2627,7 @@ def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = De
     if not model: raise HTTPException(422,'Choose a model in Settings first.')
     try:
         view = coaching.conversation(db,str(conversation_id))
-        # Lookups are offered only when switched on, and never on a daily-recommendation turn (its reply has a strict format).
-        # A digest conversation always gets them: its digest leaves the detail to the lookups.
-        tools = (coach_tools.build_tools(SessionLocal) if (_coach_tools_enabled() or coaching_digest.is_digest(view['evidence']))
-                 and not coaching.needs_daily_recommendation(view) else None)
+        tools, answer_only = _coach_lookups(view)
         messages = coaching.messages(view,message,live=coaching.live_planning(str(conversation_id)),lookups=bool(tools))
         coaching.begin_turn(
             db, str(conversation_id), str(data.id), message, model, data.expected_sequence,
@@ -2625,7 +2641,8 @@ def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = De
     def finish(content, status, reason=None):
         coaching.finish_turn(SessionLocal,str(data.id),view,content,status,reason)
     try:
-        return _stream_openrouter(model,api_key,messages,on_finish=finish,endpoint=endpoint,**(dict(tools=tools) if tools else {}))
+        return _stream_openrouter(model,api_key,messages,on_finish=finish,endpoint=endpoint,
+                                  **(dict(tools=tools,answer_only=answer_only) if tools else {}))
     except Exception as exc:
         # An HTTP error before streaming (bad key, unknown model, no credit) carries the provider's own message.
         finish('', 'failed', coaching_stream.clip(getattr(exc,'detail',None) or 'The request to the AI provider failed.'))
