@@ -2271,3 +2271,17 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   editor's Reps field before its transfer section (that section was removed with the panel).
 - Not checked: physical phone, deployed data, the TS error text through the real Finish flow (the check-in
   gate fires first in the mocked preview).
+
+
+## Plate maths file release evidence (2026-12-14, local; #146 step 1a)
+
+- Node: new `rackbook/tests/test_plate_math.cjs` and every `rackbook/tests/*.cjs` and `tests/*.cjs` pass.
+- `python -X utf8 -m unittest discover -s tests`: 543 tests OK. `-s rackbook/tests -t .`: 679 tests, one error
+  (`test_real_signing_and_encryption_before_http`: `pywebpush` is not installed in this local Python; unrelated,
+  same as before).
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder and started cleanly; it serves
+  `/training/static/plate-math.js?v=1` and the logger references it.
+- Mocked preview (`tools.preview_app`, disposable data): the logger requests `plate-math.js?v=1`, `platePlan` is the
+  shared copy, 100 kg on a 20 kg bar reads 1×25 + 1×15 per side and typing 142.5 kg updates the plate card to
+  2×25 + 1×10 + 1×1.25 per side. Console errors (one 404, 422s) are the same as on the previous code.
+- Not checked: physical phone, deployed data.
