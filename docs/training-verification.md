@@ -2320,3 +2320,15 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   and a 409 from saving the mock check-in, which this change does not touch.
 - Not checked: physical phone, deployed data, a stale pinned TS and a chosen e1RM source in the browser (covered
   by `test_reference_recency.cjs`, `test_log_weight_source.cjs` and `test_e1rm_math.cjs`).
+
+## Clock and rest-time text file release evidence (2026-12-15, local; #146 step 1d)
+
+- Node: new `rackbook/tests/test_clock_text.cjs` and all 67 `.cjs` files pass.
+- Python: `-s tests` 546 tests, only the 7 Windows-only `test_host_lifespan.py` failures also on `main` (#300);
+  `-s rackbook/tests -t .` 679 tests, one error (`pywebpush` not installed in this local Python; unrelated).
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and serves
+  `/training/static/clock-text.js?v=1`, referenced by the logger.
+- Mocked preview (`tools.preview_app`): the logger requests `clock-text.js?v=1`; the clock, its screen-reader label
+  and the Duration stat tick in h:mm:ss; "Next rest 3:00" and "Default rest 3:00 ▾" show; Start 3:00 counts down
+  (2:57 after three seconds). Console: the same 404, `session-advice` 422 and mock check-in 409 as before.
+- Not checked: physical phone, deployed data, rest alerts and beeps on a device.

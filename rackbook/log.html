@@ -6,6 +6,7 @@
   <script src="/training/static/plate-math.js?v=1"></script>
   <script src="/training/static/warmup-math.js?v=1"></script>
   <script src="/training/static/e1rm-math.js?v=1"></script>
+  <script src="/training/static/clock-text.js?v=1"></script>
   <script src="/training/static/rest-beeps.js?v=2" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
@@ -2578,10 +2579,7 @@
   }
 
   // Total workout time beside the title: m:ss, then h:mm:ss after an hour. The start time is kept for screen readers.
-  function clockText(secs) {
-    const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, sec = String(secs % 60).padStart(2, "0");
-    return h ? h + ":" + String(m).padStart(2, "0") + ":" + sec : m + ":" + sec;
-  }
+  const clockText = ClockText.clock;   // clock and rest-time text live in static/clock-text.js
   function tickClock() {
     if (!draft) return;
     const start = new Date(draft.startedAt);
@@ -3068,7 +3066,7 @@
   });
   $("saveDiscard").addEventListener("click", () => { saveDialog.close(); $("discard").click(); });
 
-  const REST_OPTIONS = [0, 60, 90, 120, 150, 180, 240, 300];
+  const { REST_OPTIONS } = ClockText;
   let restSheet = null;   // the open −15 / +15 sheet, kept in step with the countdown
   let restSecs = 180, restEnd = null, restTotal = 0, restDone = false, restTimer = null, wake = null;
   let restExId = null, restKept = false;   // the exercise this rest is for, and whether "Keep" was tapped during it
@@ -3078,8 +3076,7 @@
     const end = Number(localStorage.getItem("training.restEnd"));
     if (end > Date.now()) { restEnd = end; restTotal = Number(localStorage.getItem("training.restTotal")) || Math.ceil((end - Date.now()) / 1000); restExId = localStorage.getItem("training.restEx"); }
   } catch (e) {}
-  const mmss = (secs) => Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
-  const restLabel = (secs) => (secs ? mmss(secs) : "Off");
+  const { mmss, restLabel } = ClockText;
   const restFor = (ex) => (ex.ref.restSec == null ? restSecs : ex.ref.restSec);   // this movement's own rest time, else the default
   // The exercise on screen: its rest is the one shown as "Next rest" and the one Start uses.
   const restNextEx = () => (typeof LoggerLayout !== "undefined" && LoggerLayout.current ? LoggerLayout.current() : null) || draft?.exercises?.[0] || null;
