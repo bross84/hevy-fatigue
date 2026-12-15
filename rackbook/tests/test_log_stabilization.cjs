@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../log.html'),'utf8');
 const ctx=vm.createContext({LB_PER_KG:2.20462262185,lbOfKg:kg=>kg*2.20462262185,unitFor:ref=>ref.weightUnit||'kg',unit:'kg',num:Number,trim:String,el(){}});
-vm.runInContext(html.slice(html.indexOf('  const PLATES_KG ='),html.indexOf('  function fillLoader(')),ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../static/plate-math.js'),'utf8'),ctx);
+vm.runInContext(html.slice(html.indexOf('  const { PLATES_KG, PLATES_LB } = PlateMath;'),html.indexOf('  function fillLoader(')),ctx);
 vm.runInContext(html.slice(html.indexOf('  function plateLine('),html.indexOf('  function paintPlates(')),ctx);
 for(const weightUnit of ['kg','lb']) {
   const ex={ref:{weightUnit,barKg:20,chainKg:0},sets:[{kg:'100',type:'normal'}]};
@@ -14,7 +15,7 @@ for(const weightUnit of ['kg','lb']) {
   assert.deepEqual(JSON.parse(JSON.stringify(noBar.plan.counts)),[[10,1],[2.5,1]]);assert.match(noBar.plates,/per side$/);
   ex.ref.barKg=30;ex.ref.chainKg=10;ex.sets[0].kg='100';
   assert.deepEqual(JSON.parse(JSON.stringify(ctx.plateLine(ex,0).plan.counts)),[[25,1],[5,1]]);
-  assert.ok(ctx.platePlan(100.1,ex).short>0,'A genuinely unloadable kg target reports a remainder');
+  assert.ok(vm.runInContext('platePlan',ctx)(100.1,ex).short>0,'A genuinely unloadable kg target reports a remainder');
 }
 // Use the repository's actual table, not a replacement percentage, to trace the reported doubles.
 const lines=fs.readFileSync(path.join(__dirname,'../data/rpe_chart_user.csv'),'utf8').trim().split(/\r?\n/);

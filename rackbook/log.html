@@ -3,6 +3,7 @@
 <head>
   <script src="/training/static/training.js?v=2"></script>
   <script src="/training/static/rest-alerts.js?v=4"></script>
+  <script src="/training/static/plate-math.js?v=1"></script>
   <script src="/training/static/rest-beeps.js?v=2" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
@@ -1912,28 +1913,13 @@
   // ── The plate loader ──────────────────────────────────────────────────────────
   // Which plates go on each end of the bar for a set, drawn like the Barbell Loader. It follows the next set you have
   // not ticked, or the one you pick. The bar and chains are remembered for each movement (kg only; in lb mode it is a 45 lb bar).
-  const PLATES_KG = [25, 20, 15, 10, 5, 2.5, 1.25, 0.5, 0.25];   // 0.5 and 0.25 for small jumps such as weighted pull-ups
-  const PLATES_LB = [45, 35, 25, 10, 5, 2.5];
+  const { PLATES_KG, PLATES_LB } = PlateMath;   // plate lists and the plan live in static/plate-math.js
   const BAR_LB = 45;
   // "No bar" is a bar that weighs nothing (weighted pull-ups, Henny Strap movements): the plates are still shown per side.
   const BARS = [[0, "No bar (plates only)"], [20, "20 kg Barbell"], [30, "30 kg SSB"], [20, "20 kg Buffalo Bar"], [15, "15 kg Neutral Grip Bar"], [10, "10 kg Arch Nem. Bar"]];
   const PLATE_CLASSES = ["p25", "p20", "p15", "p10", "p5", "p2", "p1", "p05", "p025"];
   const plateClass = (p, weightUnit = unit) => PLATE_CLASSES[(weightUnit === "lb" ? PLATES_LB : PLATES_KG).indexOf(p)] || "p1";   // colours by size, biggest first
-  function platePlan(kg, ex) {
-    const total = kg;
-    const noBar = ex.ref.barKg === 0;
-    const bar = noBar ? 0 : ex.ref.barKg;
-    const sides = 2;
-    const chains = ex.ref.chainKg;
-    let rem = (total - bar - chains) / sides;
-    if (rem < -1e-6) return { below: true, counts: [], short: 0, noBar };
-    const counts = [];
-    for (const p of PLATES_KG) {
-      const n = Math.floor(rem / p + 1e-9);
-      if (n > 0) { counts.push([p, n]); rem -= n * p; }
-    }
-    return { below: false, counts, short: rem > 1e-6 ? rem * sides : 0, noBar };
-  }
+  const platePlan = PlateMath.platePlan;
   function setName(ex, index) {
     let warm = 0, work = 0;
     for (let i = 0; i <= index; i++) { if (ex.sets[i].type === "warmup") warm += 1; else work += 1; }
