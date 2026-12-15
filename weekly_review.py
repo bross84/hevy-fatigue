@@ -74,6 +74,27 @@ def _sets_delta(summary, target):
     return None
 
 
+def _block_of(saved_plans, plan_id):
+    """(program name, cycle) a plan belongs to, or None when the plan does not name a program."""
+    document = next((p['document'] for p in saved_plans if p['id'] == plan_id), None) or {}
+    program = (document.get('program_name') or '').strip()
+    return (program, document.get('cycle') or 1) if program else None
+
+
+def _chart_microcycles(summary, saved_plans, plan_id):
+    """The microcycles the chart shows: the target's own programming block (same program and cycle), up to six.
+
+    An earlier program's weeks are a different block and do not belong in this one's comparison. A plan
+    that names no program has no block to filter by, so it keeps the plain last-six behavior."""
+    entries = [entry for entry in summary if entry['source'] == 'plan']
+    block = _block_of(saved_plans, plan_id)
+    if block is not None:
+        entries = [entry for entry in entries if _block_of(saved_plans, entry.get('plan_id')) == block]
+    return [dict(name=entry['microcycle'], working_sets=entry['working_sets'],
+                 skipped_sessions=entry['skipped_sessions'], current=entry.get('plan_id') == plan_id,
+                 days=entry.get('days', [])) for entry in entries[-6:]]
+
+
 def _top_progressing(exercises):
     best = None
     for exercise in exercises:
@@ -103,15 +124,13 @@ def _gaps(progress_summary, pattern_stress_index):
 def review(db, plan_id, *, today=None):
     """The computed Week in review for one finished microcycle. Raises ValueError for an unknown plan id."""
     today = today or local_day.local_today()
-    report = coaching.build_report(db, today=today, context_limit=CONTEXT_LIMIT)
+    report = coaching.build_report(db, today=today, context_limit=CONTEXT_LIMIT, microcycle_days=True)
     summary = report['microcycle_summary']['microcycles']
     target = _find_microcycle(summary, plan_id)
     if target is None:
         raise ValueError(f'No microcycle {plan_id} in the review window.')
     no_flags = joint_baseline.current_status(db, host_database, today).get('call') is None
-    microcycles = [dict(name=entry['microcycle'], working_sets=entry['working_sets'],
-                        skipped_sessions=entry['skipped_sessions'], current=entry.get('plan_id') == plan_id)
-                   for entry in summary if entry['source'] == 'plan'][-6:]
+    microcycles = _chart_microcycles(summary, report['saved_plans'], plan_id)
     progressing = _top_progressing(report['exercises'])
     return dict(
         microcycle=dict(

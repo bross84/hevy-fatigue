@@ -1206,7 +1206,7 @@ RPEs, timer behaviour, the check-in rule, save, recovery and microcycle completi
   different dark colours.
 - **Wording.** "Finish and save to Hevy" is now **Finish workout**; the saved screen says "Workout
   saved." and the dashboard line says "The dashboard will update shortly" / "is up to date" / "didn't
-  update; sync it from Settings" instead of "Monitoring refresh pending". Empty lists say "No recent
+  update; sync it from Settings" (since shortened, see "Saved screen redesigned") instead of "Monitoring refresh pending". Empty lists say "No recent
   workouts yet." The Microcycle Builder page is titled **Plans**, matching the menu. The server's save
   status texts and the recovery panel's "Saved to Hevy" (a real partial state) are unchanged.
 - Asset versions bumped (logger-layout v7, save-recovery v3, training.js v2) so phones fetch the new files.
@@ -2302,5 +2302,158 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
 - **TS error wording.** An unticked TS set now says "<exercise>: your TS set isn't ticked yet. Tick it if
   you did it, or tap its TS label to make it a normal set."
 - The muscle map for the stats area is tracked in #282.
+- **Saved screen redesigned.** After Finish, Log shows a check, "Workout saved." and "Safe on your
+  server", then one status card with a **Hevy backup** row and a **Dashboard** row, then the actions:
+  **See it in Workouts** (the highlighted one, still a link to `/#workouts`) and **Log another workout**.
+  Each row shows its own next step only when needed: Check Hevy and Send again on a backup that needs a
+  check or was rejected; Open Settings to sync after a failed dashboard update; Check dashboard update
+  until the dashboard is current. The dashboard row's text is now short ("Up to date", "Updating
+  shortly", "Didn't update", "Couldn't check just now"). Backup wording, the ADR 0003 behavior and the
+  save order are unchanged. The rows are added into `#doneStatus` by `save-recovery.js`.
+- **Finish sheet layout.** The Finish confirmation scrolls inside a body with a pinned footer: **Save
+  workout** (highlighted) above **Keep training**, each full width and 44px, so Save is reachable without
+  scrolling. The two count lines sit in one summary card, and "unticked working sets will be excluded"
+  only shows when something is excluded. Session RPE sits under a divider with roomier pill spacing,
+  **See more** is a quiet text button, and **Discard workout** ends the scrolling body with even space.
+  Keep training still takes focus when the sheet opens. Markup lives in `log.html`, styles in
+  `logger-layout.css`.
+- **Bottom bar without plates.** For exercises with no plate loader (dumbbells, machines) the rest timer
+  now fills the bar row ("Rest" on the left, the countdown on the right, progress underneath) instead of
+  sitting alone at the right edge. With plates the strip and small timer share the row as before, and an
+  empty row takes no room. Styles only, in `logger-layout.css`.
+- **Installed app keeps the Menu inside it.** The training manifest's app `scope` is now `/` (it was
+  `/training/`); `start_url` stays `/training/log`. The shared Menu links every training page to dashboard
+  tabs (`/#workouts`, `/#exercise-metrics`, `/#exercises`, `/#log`, `/#ai`, `/#settings`) and to `/` and
+  `/static/docs.html`, which sat outside the old scope, so an iPhone Home Screen app opened each of them
+  in Safari's browser view (X, domain title, bottom toolbar). The service worker is unchanged: it is still
+  registered at `/training/`, network-only, with no `Service-Worker-Allowed` header. iOS reads the manifest
+  when a shortcut is added, so an existing shortcut keeps the old scope until it is deleted and added again.
+  The scope assertions in CI (`integration-checks.yml`), `tests/test_training_integration.py` and
+  `rackbook/tests/test_front_door.py` now expect `/`. Not checked by automation: that an installed iPhone
+  app really stays full-screen from every Menu item (physical device, after re-adding the shortcut).
+- **Week in review chart stays inside the card on phones.** On a phone the card's two sections stack in one
+  grid column. That column was `1fr`, which cannot shrink below its content, and the microcycle names under
+  the bars never wrap (they only get a "…" once squeezed), so a long block name such as "BS-Base Strength 2"
+  made the bar chart wider than the card and pushed the newest bar off the right edge. The phone rule is now
+  `minmax(0,1fr)`, so the chart fits and the long name is cut with "…". CSS only, in `static/index.html`;
+  `tests/test_weekly_review_ui.cjs` pins the rule.
+- **Plate loader is a per-exercise choice.** Whether an exercise shows the Plates button and the plate strip
+  used to depend only on its name (dumbbell, kettlebell, cable, machine, band, assisted and bodyweight names had
+  none; Smith names always did). A cable rig loaded with a Smith bar is plate-loaded whatever its name says,
+  so each exercise's ⋯ menu now has **Plate loader** with three choices: **Follow the name** (the default and
+  the old rule), **Loaded with plates** and **No plates**. The choice is remembered for that exercise in every
+  workout, next to its bar, rounding step and rest: a nullable `plate_loader` column on `exercise_refs`
+  (`NULL` follows the name, `'on'` / `'off'` is the choice), added by the usual `ALTER TABLE` pass in
+  `init_db`, carried by `PUT /exercise-refs/{id}` and `refs_store`, and read into `ex.ref.plateLoader` in
+  `log.html`. Existing exercises keep following the name until a choice is made. Display only: no set, weight,
+  backup, trial or monitoring behavior changes. The bar weight for such an exercise (your Smith bar, say) is
+  set in the Plates sheet with the existing bar picker's Custom option. Tests: `test_exercise_refs.py`
+  (round trip, rejects other values, migration keeps every existing setting) and `test_log_redesign.cjs`
+  (the choice beats the name; blank follows it).
+
+## Week in review: day-by-day chart, visible next week, chat fixes (2026-12-13, local)
+
+- **Sets per day.** The chart now draws one bar per planned day inside each microcycle, with the total under the
+  microcycle name. A skipped day is a dashed empty slot in its own place (hover shows the athlete's skip note), so
+  one skipped day no longer makes the whole week look skipped. Days done elsewhere read "done"; unfinished days
+  read "open". `coaching_microcycles.attach(..., with_days=True)` adds a `days` list to each summary entry
+  (`day`, `name`, `state` trained/skipped/marked/pending, `sets`, `note`); only `weekly_review.review` asks for it
+  (`build_report(..., microcycle_days=True)`), so the AI report and its prompts are unchanged.
+- **Current block only.** The chart covers up to six microcycles of the target's own block, meaning plans with the
+  same `program_name` and `cycle`. A plan with no program name keeps the old last-six behavior. A weekly "skip"
+  logged to close out an old program therefore no longer appears next to the new one.
+- **Proposed week is always visible.** The Next week section now lists the proposed week day by day (movement and
+  sets, the coach's rationale above it), marks changed, swapped-in and added movements, and says "Plan kept as is"
+  when nothing changed. Before this, the chat reply showed only "(Plan proposal shown below.)" and the card listed
+  differences only, so a kept week showed no proposal at all. It reads `preview.sessions` and `preview.rationale`
+  from the existing read-only `/preview` route; nothing new is written.
+- **Chat fixes.** Try again re-sends the fixed call prompt as a new turn; it is no longer drawn as a "you" bubble
+  (`AICoach.callMessage` exposes the prompt text). An attempt a later turn replaced reads "An earlier attempt was
+  interrupted." and only the latest turn keeps the full status warning. A bold label directly under a bullet (for
+  example "**Next week:**") now gets its own paragraph, and bullet lists in coach replies are indented.
+- **Full conversation.** The card now shows the AI Coach tab's conversation-space meter (the server's own
+  `context_usage`), warns when nearly full, and when full disables the reply box and says what still works (accept
+  next week, repeat this week). Before this a full conversation simply stopped sending with no explanation.
+- **Meter says room, not percent.** `coaching.context_usage` now also returns `room` (characters left) and
+  `messages_left`, an estimate: the room divided by the average size of this conversation's own exchanges (3,000
+  characters when it has none; bounded 1,500 to 15,000), capped by the turns left before `MAX_TURNS`, and 0 when
+  full. Both meters (AI Coach tab and Dashboard card) read "Room for about N more messages" (exact to 10, then
+  nearest 5, "Almost no room left" at 0) and fall back to the old percentage when the server sends no estimate.
+  The bar, thresholds, cap and what is sent to the coach are unchanged. Tests: `tests/test_coaching.py`,
+  `tests/test_context_meter_ui.cjs`, `tests/test_weekly_review_next_week.cjs`.
+- **Live reply and scrolling.** The card now shows the athlete's message and the coach's reply in the chat as it
+  arrives (same formatting as the finished reply, with a small caret), instead of only a status line until the whole
+  answer landed; the saved conversation still redraws the card afterwards. Both the card and the AI Coach tab use
+  one shared helper, `AICoach.followReply` (`rackbook/static/ai-coach.js`): while a reply streams the view follows
+  it only while its end is on screen; scrolling up to reread leaves the view alone and shows "Jump to latest"; the
+  AI Coach tab also puts the reader back where they were when the saved thread is redrawn. A send that fails with
+  nothing received removes its two live bubbles. The Georgia font on the card's coach replies is gone (the app font
+  is used, as in the AI Coach tab). Checked in the mocked preview with a slow fake stream. Tests:
+  `tests/test_weekly_review_next_week.cjs` (cases 7b, 7c).
+- **Not done.** Other provider errors (out of credits, bad key) still show only the generic failure (#287). A fresh
+  report is about 394,000 characters of the 460,000-character conversation cap (the `exercises` section is about
+  236,000 of it) before the coach's instructions or any chat, so a conversation starts around 90% used and fills
+  after a few exchanges. Whether to shrink the report for weekly calls is undecided.
+- Tests: `tests/test_weekly_review.py`, `tests/test_weekly_review_ui.cjs`, `tests/test_weekly_review_next_week.cjs`.
+
+## Coach lookup loop (2026-12-14, local, not wired)
+
+`coaching_agent.py` is the tool-calling loop for the plan in `docs/plans/coach-tools.md`: it reads a provider's
+streamed reply, runs read-only lookups the model asks for (at most 8 per reply, 80,000 characters of results
+together, 30,000 each unless a tool says less), sends the results back and repeats until the model answers. It
+yields the same server-sent events `coaching_stream.relay` already records, plus a `{"status": ...}` line per
+lookup. No route calls it yet, no tools are registered, and nothing in the stored conversation changes.
+Lookup results are never stored; a lookup that fails returns a plain message, never its error text.
+Tests: `tests/test_coaching_agent.py`.
+
+## Coach lookups, first four (2026-12-14, local, not wired)
+
+`coach_tools.py` builds the first read-only lookups for `coaching_agent.py`: `current_block` (plans with program,
+cycle, week, days trained/skipped/pending, and the next unfinished day), `microcycle` (one plan day by day: planned
+movements against what was logged with weight, reps and RPE, and a skipped day's note), `plan_document` (the full
+saved prescription with each day's state) and `recent_sessions` (latest sessions with exact sets, optionally one
+movement; limit 1 to 20, days 1 to 183). They read the logger's `mesocycles` and `mesocycle_completions` read-only
+and reuse `coaching.local_evidence` and `coaching._merged_sessions`, the same readers as the frozen report, so
+numbers match it. Bad arguments and unknown plan ids come back as a plain `error` the coach can read. The
+athlete's own words (a skip note, a plan note) appear only in fields named `athlete_note`, to be treated as data.
+No settings, credentials, Hevy client or network are touched. No route calls these yet and nothing in the stored
+conversation changes. Tests: `tests/test_coach_tools.py`.
+
+## Coach lookups wired into the chat, off by default (2026-12-14, local)
+
+`COACH_TOOLS_ENABLED=1` (default 0; set in the dev `docker-compose.yml` as `${COACH_TOOLS_ENABLED:-0}`, not in
+the production compose) makes `POST /api/ai/conversations/{id}/messages` offer the four `coach_tools` lookups
+through `coaching_agent.run`. The report and everything stored are unchanged: the full report is still sent, the
+lookups are added on top, and only the final reply is saved. The provider request now lives in
+`coaching_provider.open_round`. If the provider answers 400, 404 or 422 to a request carrying tools, the same
+request is sent once more without them, so a model with no tool support still replies; any other refusal (bad key,
+no credit) is not retried and shows its own message. A refusal on a later round is recorded as a failed reply
+with the provider's message. Daily-recommendation turns never get lookups (their reply has a strict format). The
+coach is told the lookups exist by `coaching.LOOKUPS_NOTE`. Each lookup opens its own database session because
+a reply streams after the request that started it has finished. No schema change. The chat does not yet show
+"Looking up…" lines (the events are sent and ignored). Not yet checked against a real model.
+Tests: `tests/test_coaching_provider.py`, `tests/test_coaching.py`, `tests/test_coach_tools.py`.
+
+## Coach digest: conversations that start short (2026-12-14, local, same switch)
+
+With `COACH_TOOLS_ENABLED=1`, a conversation created from then on starts from a short digest instead of the
+trimmed six-month report. Without the switch nothing changes, and a conversation already saved is never rebuilt
+(the weekly call has one fixed conversation per finished microcycle, so an existing one keeps the evidence it
+was frozen with). `coaching_digest.condense` takes the full report after every summary is calculated and keeps:
+`plans` (each non-archived plan's days with trained/skipped/marked/pending state, planned sets, and a skip note
+as `athlete_note`), the last six sessions as written-out sets (`120x3@8`, warm-ups and conditioning counted, not
+listed), `movement_trends` (one line per movement trained in the last 28 days: progress, load trend, stress), the
+stress, progress, microcycle and workload summaries (latest windows), 14 days of check-ins, the latest records,
+40 known movements and two short earlier conversations. It drops per-movement raw sets, full plan documents,
+older sessions, `preserved_sessions`, `recommendation_feedback` and `plan_completions`; the coach gets those through
+the lookups. The evidence carries `mode: "digest"`; `coaching.DIGEST_NOTE` tells the coach what is and is not in it.
+`build_report(..., digest=True)` serves the AI Coach tab and joint calls; `weekly_coaching.prepare(..., digest=True)`
+adds `week_context.days` (the finished week, planned beside logged, swaps visible) in place of the compact
+documents; `daily_coaching.prepare(..., digest=True)` keeps its own evidence and adds `current_block`, the plans
+outline, which the size trimming never cuts (#288: trimming had emptied the saved plans, so the coach invented the
+next week). A digest conversation is always offered the lookups, even if the switch is later turned off. The
+space meter measures the same request as before (instructions, digest, the live exercise library and every turn),
+so it starts near a fifth full rather than nearly full; the "Looking up…" lines and a meter that ignores the fixed
+overhead are the later UI step. Tests: `tests/test_coaching_digest.py`.
 
 The touch reps keypad keeps each performed RPE button at least 44 px wide. Swipe horizontally for later values.

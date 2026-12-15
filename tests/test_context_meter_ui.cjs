@@ -36,6 +36,23 @@ assert.equal(note.hidden,false);assert.equal(note.className,'ai-context-note nea
 assert.equal(note.textContent,'Nearly full. Start a new review soon for long questions.');
 assert.equal(els['ai-context-percent'].textContent,'86% used');
 
+// With the server's estimate the words say how much chat fits, not how much is reserved. Above ten it
+// rounds to the nearest five so it never claims precision it does not have.
+for (const [left,text] of [[40,'Room for about 40 more messages'],[23,'Room for about 25 more messages'],[10,'Room for about 10 more messages'],
+  [8,'Room for about 8 more messages'],[1,'Room for about 1 more message'],[0,'Almost no room left']]) {
+  show({used:92000,limit:460000,percent:20,status:'ok',room:368000,messages_left:left});
+  assert.equal(els['ai-context-percent'].textContent,text);
+  assert.equal(els['ai-context-fill'].style.width,'20%','the bar still shows the reserved share');
+}
+// Full still reads Full whatever the estimate says.
+show({used:458500,limit:460000,percent:100,status:'full',room:1500,messages_left:0});
+assert.equal(els['ai-context-percent'].textContent,'Full');
+// A malformed estimate falls back to the percentage, never "NaN" or "undefined".
+for (const bad of [null,'8',-1,NaN,Infinity]) {
+  show({used:92000,limit:460000,percent:20,status:'ok',messages_left:bad});
+  assert.equal(els['ai-context-percent'].textContent,'20% used');
+}
+
 // Full can arrive below 100% (no room left for a question): it always reads full.
 show({used:458500,limit:460000,percent:100,status:'full'});
 show({used:458100,limit:460000,percent:99,status:'full'});

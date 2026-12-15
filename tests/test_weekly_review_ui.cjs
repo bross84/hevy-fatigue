@@ -45,8 +45,14 @@ const review = {
   microcycle: {plan_id: 'finished', name: 'KBR1.2', first_date: '2026-11-18', last_date: '2026-11-22',
     planned_sessions: 3, completed_sessions: 2, skipped_sessions: 1, pending_sessions: 0, working_sets: 61, sets_delta: 12},
   microcycles: [
-    {name: 'KBR1.1', working_sets: 49, skipped_sessions: 0, current: false},
-    {name: 'KBR1.2', working_sets: 61, skipped_sessions: 1, current: true},
+    {name: 'KBR1.1', working_sets: 49, skipped_sessions: 0, current: false, days: [
+      {day: 1, name: 'KBR1.1.1', state: 'trained', sets: 16, note: null},
+      {day: 2, name: 'KBR1.1.2', state: 'trained', sets: 17, note: null},
+      {day: 3, name: 'KBR1.1.3', state: 'trained', sets: 16, note: null}]},
+    {name: 'KBR1.2', working_sets: 61, skipped_sessions: 1, current: true, days: [
+      {day: 1, name: 'KBR1.2.1', state: 'trained', sets: 30, note: null},
+      {day: 2, name: 'KBR1.2.2', state: 'skipped', sets: null, note: 'Travel'},
+      {day: 3, name: 'KBR1.2.3', state: 'trained', sets: 31, note: null}]},
   ],
   checkins: {days_with_checkins: 5, tiredness: {min: 0, max: 1, word: 'Low'}, joints: {min: 0, max: 1, word: 'Low', no_flags: true}},
   stress: {
@@ -73,10 +79,15 @@ const review = {
   assert.ok(text.includes('Overhead Press'));
   assert.ok(text.includes('+12 vs last full week'));
 
-  // 2. Striped skipped bar: a microcycle with a skipped session gets the skipped class and the footnote.
-  const skippedBars = classesOf(box, 'wr-micro-skipped');
-  assert.equal(skippedBars.length, 1);
-  assert.ok(text.includes('Striped = a session was skipped'));
+  // 2. One bar per day: a skipped day is an empty slot in its own place (with the athlete's note), the
+  // other days keep their bars, and the whole week is never striped or described as skipped.
+  assert.equal(classesOf(box, 'wr-micro-bar').length, 5, 'three trained days in KBR1.1 plus two in KBR1.2');
+  const skippedSlots = classesOf(box, 'wr-micro-gap-skipped');
+  assert.equal(skippedSlots.length, 1);
+  assert.match(skippedSlots[0].attrs['aria-label'], /KBR1\.2 day 2 skipped: Travel/);
+  assert.equal(classesOf(box, 'wr-micro-skipped').length, 0);
+  assert.ok(!text.includes('Striped'));
+  assert.ok(text.includes('61 sets'), 'the microcycle total stays under its name');
   const sessionSegs = flatten(box).filter(n => (n.className || '').startsWith('wr-seg '));
   assert.equal(sessionSegs.filter(n => n.className.includes('wr-seg-trained')).length, 2);
   assert.equal(sessionSegs.filter(n => n.className.includes('wr-seg-skipped')).length, 1);
@@ -115,5 +126,13 @@ const review = {
   assert.ok(calls.length > 0);
   assert.ok(calls.every(c => c.method === 'GET'), JSON.stringify(calls));
 
-  console.log('Weekly review UI: sample payload, striped skipped bar, provisional stress row, dose relabel, readiness note, hidden with no microcycle, no AI call on load passed.');
+  // 9. Phone layout: the one-column grid must be able to shrink below its content. A bare "1fr" means
+  // minmax(auto, 1fr), so the nowrap microcycle labels (which only ellipsize once the column is narrower
+  // than they are) set a minimum width, and a long block name pushed the bar chart past the card edge.
+  const html = fs.readFileSync(path.join(__dirname, '../static/index.html'), 'utf8');
+  const phone = html.match(/@media \(max-width: 700px\) \{[^}]*\.wr-grid \{([^}]*)\}/);
+  assert.ok(phone, 'phone rule for .wr-grid not found');
+  assert.match(phone[1], /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+
+  console.log('Weekly review UI: sample payload, one bar per day with a skipped day as its own slot, provisional stress row, dose relabel, readiness note, hidden with no microcycle, no AI call on load, shrinkable phone grid passed.');
 })().catch(e => { console.error(e); process.exitCode = 1; });

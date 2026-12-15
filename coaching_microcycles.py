@@ -84,29 +84,34 @@ def _plans(plans, skipped_by_plan):
         if not isinstance(document.get('weeks'), list):
             continue  # an unreadable plan is unknown, not an empty one
         skipped = skipped_by_plan.get(plan['id'], set())
-        planned, sessions = defaultdict(int), []
+        planned, sessions, names = defaultdict(int), [], {}
         for week in document.get('weeks', []):
             for session in week.get('sessions', []):
                 sessions.append(session.get('id'))
+                names[session.get('id')] = str(session.get('name') or '')[:NAME_CHARS]
                 if session.get('id') in skipped:
                     continue
                 for movement in session.get('exercises', []):
                     key = str(movement.get('exercise_template_id', '')).casefold()
                     planned[key] += sum(1 for x in movement.get('sets', []) if x.get('type') != 'warmup')
         name = document.get('name')
-        found[plan['id']] = dict(name=str(name)[:NAME_CHARS] if name else None, sessions=sessions, planned=dict(planned))
+        found[plan['id']] = dict(name=str(name)[:NAME_CHARS] if name else None, sessions=sessions, planned=dict(planned),
+                                 session_names=names)
     return found
 
 
 def collect(ordered, completions, plans, today):
     """Chronological microcycle groups up to `today`: key, label, source, dates, sessions and their sets. Pure."""
     link, skipped_by_plan, done_by_plan = {}, defaultdict(set), defaultdict(set)
+    day_of_workout, day_notes = {}, {}
     for row in completions:
         done_by_plan[row['mesocycle_id']].add(row['session_id'])
         if row['outcome'] == 'skipped':
             skipped_by_plan[row['mesocycle_id']].add(row['session_id'])
+            day_notes[(row['mesocycle_id'], row['session_id'])] = row.get('note')
         if row.get('hevy_workout_id'):
             link[row['hevy_workout_id']] = row['mesocycle_id']
+            day_of_workout[row['hevy_workout_id']] = row['session_id']
     saved = _plans(plans, skipped_by_plan)
     groups = {}
     for session in ordered:
@@ -127,6 +132,8 @@ def collect(ordered, completions, plans, today):
             f"microcycle from {group['first']}" if group['source'] == 'plan' else f"week of {_week_start(group['first'])}")
         group['skipped'] = skipped_by_plan.get(group['plan_id'], set())
         group['done'] = done_by_plan.get(group['plan_id'], set())
+        group['day_of_workout'] = day_of_workout
+        group['skip_notes'] = {sid: note for (pid, sid), note in day_notes.items() if pid == group['plan_id']}
     return ordered_groups
 
 
@@ -160,7 +167,36 @@ def _streak(rows):
     return count
 
 
-def _microcycle_summary(groups):
+def _days(group):
+    """One entry per planned day, in plan order: trained (with its working sets), skipped (with the
+    athlete's note), marked done elsewhere (no sets) or still pending. Empty without a readable plan."""
+    plan = group['plan']
+    if not plan:
+        return []
+    sets_by_day = defaultdict(int)
+    trained = set()
+    for session in group['sessions']:
+        day_id = group['day_of_workout'].get(session['id'])
+        if day_id is not None:
+            trained.add(day_id)
+            sets_by_day[day_id] += len(_working(session))
+    days = []
+    for index, session_id in enumerate(plan['sessions'], 1):
+        if session_id in group['skipped']:
+            state = 'skipped'
+        elif session_id in trained:
+            state = 'trained'
+        elif session_id in group['done']:
+            state = 'marked'
+        else:
+            state = 'pending'
+        days.append(dict(day=index, name=plan['session_names'].get(session_id) or f'Day {index}', state=state,
+                         sets=sets_by_day[session_id] if state == 'trained' else None,
+                         note=(group['skip_notes'].get(session_id) or None) if state == 'skipped' else None))
+    return days
+
+
+def _microcycle_summary(groups, with_days=False):
     out = []
     for group in groups[-MAX_SUMMARY:]:
         plan, sets = group['plan'], [s for session in group['sessions'] for s in _working(session)]
@@ -174,15 +210,20 @@ def _microcycle_summary(groups):
             pending_sessions=None if planned_sessions is None else max(0, planned_sessions - len(group['done'])),
             sessions_logged=len(group['sessions']), working_sets=len(sets),
             unknown_role_sets=sum(s['role'] == 'unknown' for s in sets)))
+        if with_days:
+            out[-1]['days'] = _days(group)
     return out
 
 
-def attach(exercises, ordered, completions, plans, today):
-    """Add exercise['microcycles'] to each report exercise and return the report-level summary."""
+def attach(exercises, ordered, completions, plans, today, with_days=False):
+    """Add exercise['microcycles'] to each report exercise and return the report-level summary.
+
+    with_days adds a per-day breakdown to each summary entry for the Week in review card only; the AI
+    report never asks for it, so what the coach reads is unchanged."""
     groups = collect(ordered, completions, plans, today)
     for exercise in exercises.values():
         exercise_id = exercise['exercise_id']
         rows = [row for row in (_row(group, exercise_id) for group in groups) if row is not None][-MAX_MICROCYCLES:]
         exercise['microcycles'] = dict(rows=rows, same_load_streak=_streak(rows),
                                        load_trend=load_trend(ordered, str(exercise_id), today))
-    return dict(model_version=VERSION, description=DESCRIPTION, microcycles=_microcycle_summary(groups))
+    return dict(model_version=VERSION, description=DESCRIPTION, microcycles=_microcycle_summary(groups, with_days))

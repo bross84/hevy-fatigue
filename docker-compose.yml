@@ -10,6 +10,7 @@ services:
       - RACKBOOK_DB_PATH=/training-data/rackbook.db
       - HEVY_FATIGUE_DB_PATH=/data/hevy_fatigue.db
       - HEVY_WRITES_ENABLED=${HEVY_WRITES_ENABLED:-0}
+      - COACH_TOOLS_ENABLED=${COACH_TOOLS_ENABLED:-0}
       - TZ=America/New_York
     ports:
       - mode: ingress

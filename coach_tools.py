@@ -1,0 +1,265 @@
+"""The coach's read-only lookups (version 1): the block, one microcycle, a plan, recent sessions.
+
+Each is a `coaching_agent.Tool` the in-app coach can call mid-reply. They read the same stores the frozen
+training report reads (the logger's plans, completions and exact sets, plus imported Hevy history) through
+the same functions, so a number here matches what the app shows. They never write, never call Hevy and
+never touch settings or credentials. Nothing here is wired to a route yet.
+
+Words the athlete wrote (a skipped day's note, a plan note) are returned only in fields named
+`athlete_note`, so the coach can tell them apart from the app's own data and treat them as data, never as
+instructions.
+"""
+from contextlib import closing
+from datetime import date, timedelta
+import json
+import sqlite3
+
+import coaching
+import coaching_agent
+from rackbook import local_day
+from rackbook.config import database_path
+
+PLAN_LIMIT = 12            # plans listed by current_block, active and newest first
+SESSION_LIMIT = 20         # most sessions recent_sessions will return
+DAYS_LIMIT = 183           # about six months, the same window as the training report
+NOTE_CHARS = 300
+FIELD_CHARS = 120
+
+
+def _read(sql, args=()):
+    """Rows from the logger database, read only and parameterized."""
+    with closing(sqlite3.connect(database_path().as_uri() + '?mode=ro', uri=True, timeout=2)) as conn:
+        conn.row_factory = sqlite3.Row
+        local_day.register(conn)
+        return [dict(row) for row in conn.execute(sql, args)]
+
+
+def _document(row):
+    try:
+        document = json.loads(row['document'])
+    except (TypeError, ValueError):
+        return {}
+    return document if isinstance(document, dict) else {}
+
+
+def _scalars(source, skip=()):
+    """The plain values of a dict (numbers, flags, short text); lists, dicts and long text are left out."""
+    out = {}
+    for key, value in (source or {}).items():
+        if key in skip or isinstance(value, (dict, list)):
+            continue
+        out[key] = value[:FIELD_CHARS] if isinstance(value, str) else value
+    return out
+
+
+def _note(value):
+    text = ' '.join(str(value).split()) if value else ''
+    return text[:NOTE_CHARS] or None
+
+
+def _error(message):
+    return {'error': message}
+
+
+def _int_between(value, low, high, name):
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        return None, _error(f'{name} must be a whole number from {low} to {high}.')
+    return value, None
+
+
+def _plan_row(plan_id):
+    rows = _read('SELECT id,active,archived,revision,document FROM mesocycles WHERE id=?', (plan_id,))
+    return rows[0] if rows else None
+
+
+def _completions(plan_id):
+    return _read('SELECT session_id,hevy_workout_id,workout_start,outcome,note FROM mesocycle_completions '
+                 'WHERE mesocycle_id=? ORDER BY workout_start', (plan_id,))
+
+
+def _sessions_of(document):
+    return [s for week in document.get('weeks', []) if isinstance(week, dict)
+            for s in week.get('sessions', []) if isinstance(s, dict)]
+
+
+def _day_state(session_id, completions):
+    row = completions.get(session_id)
+    if row is None:
+        return 'pending'
+    if row['outcome'] == 'skipped':
+        return 'skipped'
+    return 'trained' if row['hevy_workout_id'] else 'marked'
+
+
+def _planned_exercise(exercise):
+    out = _scalars(exercise, skip=('note', 'notes'))
+    out['sets'] = [_scalars(s) for s in exercise.get('sets', []) if isinstance(s, dict)]
+    note = _note(exercise.get('note') or exercise.get('notes'))
+    if note:
+        out['athlete_note'] = note
+    return out
+
+
+def _logged_sets(sets):
+    out = []
+    for s in sets:
+        item = dict(weight_kg=None if s['weight_kg'] is None else round(s['weight_kg'], 2), reps=s['reps'],
+                    rpe=s['actual_rpe'], role=s['role'])
+        if s.get('target_rpe') is not None:
+            item['target_rpe'] = s['target_rpe']
+        if s.get('conditioning'):
+            item['conditioning'] = True
+        out.append(item)
+    return out
+
+
+def _by_exercise(session):
+    groups = {}
+    for s in session['sets']:
+        group = groups.setdefault(s['exercise_id'], dict(exercise_id=s['exercise_id'], title=s['title'], sets=[]))
+        group['sets'].append(s)
+    return [dict(exercise_id=g['exercise_id'], title=g['title'], sets=_logged_sets(g['sets'])) for g in groups.values()]
+
+
+def _session_view(session):
+    return dict(id=session['id'], date=session['date'], title=session['title'], source=session['source'],
+                exercises=_by_exercise(session))
+
+
+def build_tools(open_session, *, today=None):
+    """The lookups. `open_session()` returns a context manager yielding an imported-history database session; each
+    lookup opens its own, because a reply streams long after the request that started it has finished.
+    `today` is for tests."""
+    def now():
+        return today or local_day.local_today()
+
+    def merged(start, end, exercise_id=None):
+        local = coaching.local_evidence(start, end)
+        with open_session() as db:
+            return coaching._merged_sessions(db, start, end, local, exercise_id=exercise_id)
+
+    def current_block():
+        plans = _read('SELECT id,active,archived,revision,document FROM mesocycles WHERE archived=0 '
+                      'ORDER BY active DESC,updated_at DESC,id LIMIT ?', (PLAN_LIMIT,))
+        listed, next_day = [], None
+        for row in plans:
+            document = _document(row)
+            sessions = _sessions_of(document)
+            done = {c['session_id']: c for c in _completions(row['id'])}
+            states = [_day_state(s.get('id'), done) for s in sessions]
+            listed.append(dict(plan_id=row['id'], name=document.get('name'), program_name=document.get('program_name'),
+                               cycle=document.get('cycle'), week=document.get('week'), active=bool(row['active']),
+                               revision=row['revision'], days=len(sessions), trained=states.count('trained'),
+                               marked_done_elsewhere=states.count('marked'), skipped=states.count('skipped'),
+                               pending=states.count('pending'),
+                               last_activity=max((c['workout_start'] for c in done.values()), default=None)))
+            if row['active'] and next_day is None:
+                for number, session in enumerate(sessions, 1):
+                    if _day_state(session.get('id'), done) == 'pending':
+                        next_day = dict(plan_id=row['id'], plan=document.get('name'), day=number, name=session.get('name'),
+                                        exercises=[e.get('title') for e in session.get('exercises', []) if isinstance(e, dict)])
+                        break
+        return dict(today=str(now()), plans=listed, next_day=next_day,
+                    notes='Plans are the weekly microcycles, active first then most recently updated. Use the plan_id with '
+                          'microcycle or plan_document. next_day is the next unfinished day of the active plan, or null.')
+
+    def microcycle(plan_id):
+        row = _plan_row(plan_id) if isinstance(plan_id, str) and plan_id else None
+        if row is None:
+            return _error('No plan with that id. Call current_block to list plan ids.')
+        document = _document(row)
+        done = {c['session_id']: c for c in _completions(plan_id)}
+        linked = {c['hevy_workout_id']: c['session_id'] for c in done.values() if c['hevy_workout_id']}
+        stamps = [c['workout_start'] for c in done.values()]
+        if stamps:
+            first, last = local_day.local_day_text(min(stamps)), local_day.local_day_text(max(stamps))
+            start, end = date.fromisoformat(first) - timedelta(days=1), min(now(), date.fromisoformat(last) + timedelta(days=1))
+            by_day = {}
+            for session in merged(start, end):
+                if session['id'] in linked:
+                    by_day.setdefault(linked[session['id']], []).append(session)
+        else:
+            by_day = {}
+        days = []
+        for number, session in enumerate(_sessions_of(document), 1):
+            sid = session.get('id')
+            state = _day_state(sid, done)
+            day = dict(day=number, name=session.get('name') or f'Day {number}', state=state,
+                       planned=[_planned_exercise(e) for e in session.get('exercises', []) if isinstance(e, dict)])
+            if state in ('trained', 'marked'):
+                day['date'] = local_day.local_day_text(done[sid]['workout_start'])
+            if state == 'trained':
+                day['done'] = [view for s in by_day.get(sid, []) for view in _by_exercise(s)]
+            if state == 'skipped':
+                day['athlete_note'] = _note(done[sid]['note'])
+            days.append(day)
+        return dict(plan_id=plan_id, name=document.get('name'), program_name=document.get('program_name'),
+                    cycle=document.get('cycle'), week=document.get('week'), active=bool(row['active']),
+                    archived=bool(row['archived']), days=days,
+                    notes='planned is the prescription; done is what was logged (weight_kg, reps, rpe, role). A skipped '
+                          'day was not trained. marked means the day was ticked done with no sets here.')
+
+    def plan_document(plan_id):
+        row = _plan_row(plan_id) if isinstance(plan_id, str) and plan_id else None
+        if row is None:
+            return _error('No plan with that id. Call current_block to list plan ids.')
+        document = _document(row)
+        done = {c['session_id']: c for c in _completions(plan_id)}
+        sessions = []
+        for number, session in enumerate(_sessions_of(document), 1):
+            sessions.append(dict(day=number, id=session.get('id'), name=session.get('name'),
+                                 state=_day_state(session.get('id'), done),
+                                 exercises=[_planned_exercise(e) for e in session.get('exercises', []) if isinstance(e, dict)]))
+        return dict(plan_id=plan_id, revision=row['revision'], active=bool(row['active']), archived=bool(row['archived']),
+                    name=document.get('name'), program_name=document.get('program_name'), cycle=document.get('cycle'),
+                    week=document.get('week'), sessions=sessions,
+                    notes='The saved plan as it stands now: each exercise with its planned sets (reps, rpe and any '
+                          'weight the plan fixes). A change is made only when the athlete accepts a proposal.')
+
+    def recent_sessions(limit=5, days=60, exercise_id=None):
+        limit, problem = _int_between(limit, 1, SESSION_LIMIT, 'limit')
+        if problem:
+            return problem
+        days, problem = _int_between(days, 1, DAYS_LIMIT, 'days')
+        if problem:
+            return problem
+        if exercise_id is not None and (not isinstance(exercise_id, str) or not exercise_id.strip()):
+            return _error('exercise_id must be a movement id such as one listed in the training report.')
+        end = now()
+        sessions = merged(end - timedelta(days=days), end, exercise_id.strip() if exercise_id else None)
+        chosen = sessions[-limit:]
+        return dict(window=dict(start=str(end - timedelta(days=days)), end=str(end)), returned=len(chosen),
+                    available=len(sessions), exercise_id=exercise_id, sessions=[_session_view(s) for s in chosen],
+                    notes='Newest last. weight_kg, reps and rpe are as logged; role is warmup, working, top_set or unknown '
+                          '(unknown for imported sets). available is how many sessions matched before the limit.')
+
+    def object_schema(properties, required=()):
+        return {'type': 'object', 'properties': properties, 'required': list(required), 'additionalProperties': False}
+
+    plan_id_property = {'plan_id': {'type': 'string', 'description': 'A plan_id from current_block.'}}
+    return [
+        coaching_agent.Tool(
+            'current_block',
+            "The athlete's current training block: each plan (one microcycle, usually a week) with its program, cycle, "
+            'week, how many days are trained, skipped or pending, and the next unfinished day. Start here to find plan ids.',
+            object_schema({}), current_block, label='Checking the current block…'),
+        coaching_agent.Tool(
+            'microcycle',
+            'One microcycle day by day: what was planned, what was actually logged (weights, reps, RPE), and which days '
+            "were skipped, with the athlete's own note if they wrote one.",
+            object_schema(plan_id_property, ['plan_id']), microcycle,
+            label=lambda a: 'Looking at the week ' + str(a.get('plan_id', ''))[:40] + '…'),
+        coaching_agent.Tool(
+            'plan_document',
+            "A plan's full prescription as saved: every day, movement and planned set. Use it to carry a week forward "
+            'exactly or to see what a change would touch.',
+            object_schema(plan_id_property, ['plan_id']), plan_document, label='Reading the saved plan…'),
+        coaching_agent.Tool(
+            'recent_sessions',
+            'The latest logged sessions with exact sets, weights and RPEs, newest last. Optionally one movement only.',
+            object_schema({
+                'limit': {'type': 'integer', 'description': f'Sessions to return, 1 to {SESSION_LIMIT}. Default 5.'},
+                'days': {'type': 'integer', 'description': f'How far back to look, 1 to {DAYS_LIMIT}. Default 60.'},
+                'exercise_id': {'type': 'string', 'description': 'Only sessions that include this movement id.'},
+            }), recent_sessions, label='Looking at recent sessions…'),
+    ]

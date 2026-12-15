@@ -416,6 +416,8 @@ def init_db() -> None:
             "ALTER TABLE exercise_refs ADD COLUMN chain_kg REAL NOT NULL DEFAULT 0",
             "ALTER TABLE exercise_refs ADD COLUMN rest_sec INTEGER",
             "ALTER TABLE exercise_refs ADD COLUMN weight_unit TEXT CHECK(weight_unit IN ('kg', 'lb'))",
+            # NULL follows the exercise name; 'on' / 'off' is the athlete's own choice for the plate loader.
+            "ALTER TABLE exercise_refs ADD COLUMN plate_loader TEXT",
         ):
             try:
                 if "ADD COLUMN weight_unit" in ddl and "weight_unit" not in {

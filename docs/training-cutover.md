@@ -133,7 +133,8 @@ control the Cloudflare host. Do not delete site storage or unregister workers
 during this review. At cutover open the Cloudflare training URL directly on both
 devices and replace an old Rackbook shortcut if used; its old `/log` URL and root
 manifest do not identify the new `/training/log` app. Verify the new training
-manifest/worker scope is `/training/` on the Cloudflare origin.
+manifest starts `/training/log` with app scope `/` and the worker scope is `/training/` on the Cloudflare
+origin.
 
 For the current review, do not save workouts, discard drafts, reload an open
 old editor or remove home-screen apps. In each already-open old page, this
@@ -299,8 +300,10 @@ message.
 9. Confirm on each device that no unfinished workout was left on the old origin
    (drafts can no longer be imported; see above).
    Uninstall/re-add an old home-screen shortcut if it points to the old origin.
-   The combined training manifest starts `/training/log`; its worker scope is
-   `/training/` and cannot own the root dashboard.
+   The combined training manifest starts `/training/log` with app scope `/`, so Menu links to the
+   dashboard stay inside the installed app. Its worker scope is still `/training/` and cannot own the
+   root dashboard. A shortcut added before the scope change keeps the old scope: delete it and add it
+   again from a training page.
 10. Perform the phone checklist below with mocked/disposable data first. Only
     after save-recovery regressions pass and all operator checks succeed, set
     `HEVY_WRITES_ENABLED=1` for the controlled cutover. Confirm the shared host
@@ -1251,5 +1254,17 @@ during the handoff can miss the cue. Use Timer beeps for offline workouts.
 No migration required. Check all four choices at Finish and in Session Log → Edit. Confirm an older half-point rating survives a duration edit and that set RPE still accepts half points. Roll back with the prior image.
 
 Workouts smoke check. On a phone, tap a long workout title to open and close details. Verify Edit appears only when expanded and Cancel returns to the open workout.
+
+## Week in review day-by-day chart and visible next week (2026-12-13, pending)
+
+No schema change, no new route, no new dependency. `GET /api/weekly-review/{plan_id}` gains a `days` list per
+chart microcycle and now limits the chart to the plan's own program block; the AI report is unchanged
+(`days` is only requested by the card). The Next week section shows the proposed week from the existing
+read-only `/preview` response. Rollback is the previous image. Deployed-data and phone checks are separate from
+automation: confirm the chart on real KBR data (the KBR1.3 skipped day should be a dashed slot, the old
+BS-BRIDGE week absent) and that a kept week lists its days before Accept.
+Also confirm on a phone that a coach reply on the Dashboard card appears as it is written, that scrolling up
+mid-reply stays put and shows "Jump to latest", and that the AI Coach tab does the same. No schema, route or
+dependency change; rollback is the previous image.
 
 On an iPhone, open Reps and swipe the RPE row through 10. Check that half steps fit inside their buttons and tapping 8.5 selects that value.

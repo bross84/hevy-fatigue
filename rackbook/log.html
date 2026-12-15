@@ -210,6 +210,29 @@
     .msg { border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: 15px; }
     .msg.error { background: var(--danger-bg); color: var(--danger); }
     .msg.ok { background: var(--ok-bg); color: var(--ok); }
+    /* Done screen: a check and title, one status card (Hevy backup, dashboard), then the next actions. */
+    #done > * { max-width: 560px; margin-left: auto; margin-right: auto; }
+    .done-hero { text-align: center; margin: 8px auto 20px; }
+    .done-check { display: block; width: 56px; height: 56px; padding: 14px; box-sizing: border-box; margin: 0 auto 12px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); }
+    #done .done-hero .msg.ok { background: none; color: var(--text); padding: 0; margin: 0; font-size: 22px; font-weight: 500; }
+    .done-sub { margin: 4px 0 0; font-size: 14px; color: var(--muted); }
+    .done-status:empty { display: none; }
+    .done-status { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 16px; overflow: hidden; }
+    .done-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px; margin: 0; }
+    .done-row + .done-row { border-top: 1px solid var(--line); }
+    .done-row::before { content: attr(data-label); flex: 0 0 auto; font-size: 15px; }
+    .done-row p { margin: 0; }
+    .done-row .row-status { flex: 1 1 58%; min-width: 0; text-align: right; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+    .done-row[data-backup-state="backed_up"] .row-status, .done-row[data-state="complete"] .row-status { color: var(--ok); }
+    .done-row[data-backup-state="needs_check"] .row-status, .done-row[data-backup-state="rejected"] .row-status, .done-row[data-state="failed"] .row-status { color: var(--warn); }
+    .done-row .hint { flex: 1 0 100%; margin: 0; }
+    .done-row .hint:empty { display: none; }
+    .done-row button, .done-row a { flex: 1 1 40%; min-width: 120px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; text-align: center; }
+    .done-row a { flex-basis: 100%; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--text); }
+    .done-row [hidden] { display: none !important; }
+    .done-actions { display: grid; gap: 8px; margin-bottom: 16px; }
+    .linkbtn { display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); text-decoration: none; font: inherit; }
+    .linkbtn.primary { background: var(--accent); color: #fff; border-color: transparent; font-weight: 500; }
     .bar-msg .msg { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 6px 6px 6px 12px; transition: opacity .3s; }
     .bar-msg .msg.leaving { opacity: 0; }
     .bar-msg .msg-text { flex: 1; min-width: 0; }
@@ -437,10 +460,17 @@
   </section>
 
   <section id="done" hidden>
-    <div class="msg ok">Workout saved.</div>
+    <div class="done-hero">
+      <svg class="done-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="msg ok">Workout saved.</div>
+      <p class="done-sub">Safe on your server</p>
+    </div>
     <div id="trialResults"></div>
-    <button id="again" class="wide" type="button" style="margin-bottom:8px">Log another workout</button>
-    <p style="text-align:center"><a href="/#workouts">See it in Workouts</a></p>
+    <div id="doneStatus" class="done-status"></div>
+    <div class="done-actions">
+      <a class="linkbtn primary" href="/#workouts">See it in Workouts</a>
+      <button id="again" class="wide" type="button">Log another workout</button>
+    </div>
   </section>
 </main>
 
@@ -948,11 +978,11 @@
     if (input && document.activeElement !== input) input.value = primaryText(s, ex);
     if (cell) cell.textContent = refText(s, ex);
   }
-  function defaultRef() { return { basis: "e1rm", autoWeights: true, ls: true, tmPct: 0.95, stepKg: 2.5, stepLb: 5, barKg: 20, chainKg: 0, restSec: null, weightUnit: null, state: null, ts: null }; }
+  function defaultRef() { return { basis: "e1rm", autoWeights: true, ls: true, tmPct: 0.95, stepKg: 2.5, stepLb: 5, barKg: 20, chainKg: 0, restSec: null, weightUnit: null, plateLoader: null, state: null, ts: null }; }
   function refFromServer(id) {
     const r = refs[id];
     if (!r) return defaultRef();
-    return { basis: r.basis, autoWeights: r.auto_weights !== false, ls: r.ls, tmPct: r.tm_pct, stepKg: r.step_kg || 2.5, stepLb: r.step_lb || 5, barKg: r.bar_kg ?? 20, chainKg: r.chain_kg ?? 0, restSec: r.rest_sec ?? null, weightUnit: r.weight_unit ?? null, state: null, ts: null };
+    return { basis: r.basis, autoWeights: r.auto_weights !== false, ls: r.ls, tmPct: r.tm_pct, stepKg: r.step_kg || 2.5, stepLb: r.step_lb || 5, barKg: r.bar_kg ?? 20, chainKg: r.chain_kg ?? 0, restSec: r.rest_sec ?? null, weightUnit: r.weight_unit ?? null, plateLoader: r.plate_loader ?? null, state: null, ts: null };
   }
 
   // One set's e1RM in lb: its weight / the table percentage for its reps and RPE (the logged RPE once ticked,
@@ -1205,7 +1235,7 @@
     refSaveStates.set(id, 'pending');
     clearTimeout(refTimers[id]);
     refTimers[id] = setTimeout(async () => {
-      const body = { basis: ex.ref.basis, auto_weights: ex.ref.autoWeights !== false, ls: ex.ref.ls, tm_pct: ex.ref.tmPct, step_kg: ex.ref.stepKg, step_lb: ex.ref.stepLb, bar_kg: ex.ref.barKg, chain_kg: ex.ref.chainKg, rest_sec: ex.ref.restSec, weight_unit: ex.ref.weightUnit ?? null };
+      const body = { basis: ex.ref.basis, auto_weights: ex.ref.autoWeights !== false, ls: ex.ref.ls, tm_pct: ex.ref.tmPct, step_kg: ex.ref.stepKg, step_lb: ex.ref.stepLb, bar_kg: ex.ref.barKg, chain_kg: ex.ref.chainKg, rest_sec: ex.ref.restSec, weight_unit: ex.ref.weightUnit ?? null, plate_loader: ex.ref.plateLoader ?? null };
       const pending = (refSaveQueues.get(id) || Promise.resolve()).catch(()=>{}).then(async () => {
         // A planned override belongs to this workout, even when another preference is saved.
         const defaults = refFromServer(id);
@@ -2035,6 +2065,17 @@
     const v = parseFloat(String(prompt(label, current) || "").replace(",", "."));
     return v >= 0 && v <= max ? v : null;
   }
+  // Saved with this movement's other settings, so it follows it into every workout. Display only: no set,
+  // weight or backup changes.
+  function pickPlateLoader(ex) {
+    const current = ex.ref.plateLoader || "name";
+    const items = PLATE_LOADER_CHOICES.map((c) => ({ ...c, on: c.v === current }));
+    openSheet("Plate loader for " + ex.title, "Remembered for this movement. Choose the bar weight in Plates.", items, 1, (v) => {
+      if (draft && draft.frozenSave) return;
+      ex.ref.plateLoader = v === "name" ? null : v;
+      saveRef(ex); saveDraft(); refreshCard(ex); paintPlates();
+    });
+  }
   function pickBar(ex) {
     const items = BARS.map(([kg, name], k) => ({ v: "b" + k, label: name, on: kg === ex.ref.barKg }));
     items.push({ v: "custom", label: "Custom…", on: false });
@@ -2224,11 +2265,21 @@
     head.append(text, close);
     return head;
   }
-  // Dumbbell, cable and machine movements have no plates to load, so they get no plate strip or Plates button.
+  // Dumbbell, cable and machine movements have no plates to load, so by default they get no plate strip or Plates
+  // button. The athlete can override that per movement (Plate loader in the exercise's ⋯ menu): a cable rig
+  // loaded with a Smith bar, say, is plate-loaded whatever its name says.
   const NO_PLATES = /\b(dumbbells?|kettlebells?|cable|machine|bands?|assisted|bodyweight)\b/i;
   // A smith machine is loaded with plates like a barbell, so it keeps them.
   const SMITH = /\bsmith\b/i;
-  const usesPlates = (ex) => ex.ref?.barKg === 0 || SMITH.test(ex.title || "") || !NO_PLATES.test(ex.title || "");
+  const usesPlatesByName = (ex) => ex.ref?.barKg === 0 || SMITH.test(ex.title || "") || !NO_PLATES.test(ex.title || "");
+  const usesPlates = (ex) => ex.ref?.plateLoader === "on" ? true : ex.ref?.plateLoader === "off" ? false : usesPlatesByName(ex);
+  const PLATE_LOADER_CHOICES = [
+    { v: "name", label: "Follow the name", desc: "Plates unless it's a dumbbell, cable or machine lift" },
+    { v: "on", label: "Loaded with plates", desc: "Show the plate loader and strip" },
+    { v: "off", label: "No plates", desc: "Never show the plate loader" },
+  ];
+  const plateLoaderText = (ex) => ex.ref?.plateLoader === "on" ? "On" : ex.ref?.plateLoader === "off" ? "Off"
+    : usesPlatesByName(ex) ? "Follows the name (plates)" : "Follows the name (none)";
   // What the plan asked for on a set: the planned weight (the automatic suggestion while there is one), the planned
   // reps and the RPE target. Shown beside the boxes, so changing a box never hides the target.
   function targetText(ex, s) {
@@ -2288,11 +2339,13 @@
     const moreMenu = () => openSheet(ex.title, "", [
       { v: "unit", label: "Weight unit", desc: unit + (ex.ref.weightUnit == null ? " (follows the page)" : "") },
       { v: "round", label: "Round weights to", desc: trim(stepOf(ex.ref)) + " " + unit },
+      { v: "plates", label: "Plate loader", desc: plateLoaderText(ex) },
       { v: "last", label: "Remove last set" },
       { v: "all", label: "Remove exercise", cls: "danger" },
     ], 1, (v) => {
       if (v === "unit") { unitChip.click(); return; }
       if (v === "round") { chip.click(); return; }
+      if (v === "plates") { pickPlateLoader(ex); return; }
       if (v === "last") {
         const last = ex.sets[ex.sets.length - 1];
         if (!last) return;
@@ -2889,15 +2942,16 @@
   const saveDialog = document.createElement("dialog");
   saveDialog.id = "saveConfirmation";
   saveDialog.setAttribute("aria-labelledby", "saveConfirmationTitle");
-  saveDialog.style.cssText = "box-sizing:border-box;width:calc(100% - 32px);max-width:480px;max-height:80dvh;overflow:auto;border:1px solid var(--line);border-radius:16px;padding:20px;color:inherit;background:var(--bg, Canvas)";
-  saveDialog.innerHTML = '<h2 id="saveConfirmationTitle">Finish workout</h2><p id="saveWorkoutName" class="muted"></p>' +
+  saveDialog.style.cssText = "box-sizing:border-box;width:calc(100% - 32px);max-width:480px;max-height:80dvh;overflow:hidden;border:1px solid var(--line);border-radius:16px;padding:0;color:inherit;background:var(--bg, Canvas)";
+  saveDialog.innerHTML = '<div class="finish-body"><h2 id="saveConfirmationTitle">Finish workout</h2><p id="saveWorkoutName" class="muted"></p>' +
     '<div id="saveStats" class="finish-stats"></div><div id="saveSummary" class="finish-rows"></div>' +
     '<button id="saveMore" type="button" class="finish-more" aria-expanded="false">See more ▾</button><div id="saveMoreBox" class="finish-compare" hidden></div>' +
-    '<p id="saveSetCount"></p><p id="saveExcludedCount"></p><ul id="saveExcludedSets"></ul>' +
+    '<div class="finish-counts"><p id="saveSetCount"></p><p id="saveExcludedCount"></p><ul id="saveExcludedSets"></ul></div>' +
+    '<hr class="finish-divider">' +
     '<fieldset id="saveSessionRpe" class="session-rpe"><legend>Session RPE <span class="muted">· optional</span></legend>' +
     '<p class="muted">How hard was the whole session?</p><div class="session-rpe-picks" role="group" aria-label="Session RPE"></div></fieldset>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:12px"><button id="keepTraining" type="button" autofocus>Keep training</button><button id="confirmSave" type="button" class="primary">Save workout</button></div>' +
-    '<button id="saveDiscard" type="button" class="finish-discard">Discard workout</button>';
+    '<button id="saveDiscard" type="button" class="finish-discard">Discard workout</button></div>' +
+    '<div class="finish-foot"><button id="confirmSave" type="button" class="primary">Save workout</button><button id="keepTraining" type="button" autofocus>Keep training</button></div>';
   document.body.append(saveDialog);
   let pendingSaveEntry = null;
   $("keepTraining").addEventListener("click", () => saveDialog.close());
@@ -2942,6 +2996,7 @@
     $("saveWorkoutName").textContent = entry.title;
     $("saveSetCount").textContent = entry.exercises.reduce((n, ex) => n + ex.sets.length, 0) + " completed sets will be saved.";
     $("saveExcludedCount").textContent = excluded.length + " unticked working sets will be excluded.";
+    $("saveExcludedCount").hidden = excluded.length === 0;
     $("saveExcludedSets").replaceChildren(...excluded.map(text => { const li = document.createElement("li"); li.textContent = text; return li; }));
     pendingSaveEntry = entry;
     for (const id of new Set(entry.exercises.map(ex => ex.exercise_template_id))) queueStress(id);
@@ -2973,8 +3028,8 @@
       show("done");
       $("done").querySelector(".msg").textContent = saved.plan_warning || "Workout saved.";
       showTrialResults(saved.trial_results, entry.exercises);
-      WorkoutSave.monitoring(saved);
       WorkoutSave.backup(saved);
+      WorkoutSave.monitoring(saved);
     } catch (err) {
       if (draft !== workoutBeingSaved) return;
       say(err.message + " Your frozen workout is retained. Check save status before continuing.", { sticky: true });
@@ -2990,8 +3045,8 @@
     if (!draft || draft.client_workout_id !== saved.client_workout_id) return;
     clearDraft(); show('done');
     $('done').querySelector('.msg').textContent='Workout saved.';
-    WorkoutSave.monitoring(saved);
     WorkoutSave.backup(saved);
+    WorkoutSave.monitoring(saved);
   }
 
   // ── Rest timer ──────────────────────────────────────────────────────
@@ -3524,7 +3579,7 @@
     if (draft && Array.isArray(draft.exercises)) {
       for (const ex of draft.exercises) {
         const old = ex.ref || {};
-        ex.ref = { basis: old.basis || "e1rm", autoWeights: old.autoWeights === undefined ? refs[ex.template_id]?.auto_weights !== false : old.autoWeights, ls: old.ls === undefined ? true : old.ls, tmPct: old.tmPct || 0.95, stepKg: old.stepKg || 2.5, stepLb: old.stepLb || 5, barKg: old.barKg ?? 20, chainKg: old.chainKg ?? 0, restSec: old.restSec ?? null, weightUnit: old.weightUnit === undefined ? (refs[ex.template_id]?.weight_unit ?? null) : old.weightUnit, state: old.state || null, ts: old.ts || null };
+        ex.ref = { basis: old.basis || "e1rm", autoWeights: old.autoWeights === undefined ? refs[ex.template_id]?.auto_weights !== false : old.autoWeights, ls: old.ls === undefined ? true : old.ls, tmPct: old.tmPct || 0.95, stepKg: old.stepKg || 2.5, stepLb: old.stepLb || 5, barKg: old.barKg ?? 20, chainKg: old.chainKg ?? 0, restSec: old.restSec ?? null, weightUnit: old.weightUnit === undefined ? (refs[ex.template_id]?.weight_unit ?? null) : old.weightUnit, plateLoader: old.plateLoader === undefined ? (refs[ex.template_id]?.plate_loader ?? null) : old.plateLoader, state: old.state || null, ts: old.ts || null };
         for (const s of ex.sets) {
           if (s.manual === undefined) s.manual = false;
           if (s.kg === undefined) { const l = parseFloat(s.lb); s.kg = l > 0 ? String(Math.round(l / LB_PER_KG * 2) / 2) : ""; delete s.lb; }

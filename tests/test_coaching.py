@@ -186,6 +186,54 @@ class CoachingTests(TestCase):
     def send(self, identity, seq=0, turn=None, message='Review my training'):
         return self.client.post('/api/ai/conversations/'+identity+'/messages',json=dict(id=turn or str(uuid4()),message=message,model='test/model',expected_sequence=seq))
 
+    def sent_system(self, remote, index=0):
+        return remote.build_request.call_args_list[index].kwargs['json']['messages'][0]['content']
+
+    def test_lookups_are_off_by_default(self):
+        identity,_=self.create()
+        provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep."}}]}\n\ndata: [DONE]\n\n'])
+        with patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
+            self.assertEqual(self.send(identity).status_code,200)
+        self.assertNotIn('tools',remote.build_request.call_args.kwargs['json'])
+        self.assertNotIn('LOOKUPS:',self.sent_system(remote))
+
+    def test_switched_on_the_coach_is_offered_the_four_lookups_and_told_about_them(self):
+        identity,_=self.create()
+        provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep."}}]}\n\ndata: [DONE]\n\n'])
+        with patch.dict(os.environ,COACH_TOOLS_ENABLED='1'),patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
+            self.assertEqual(self.send(identity).status_code,200)
+        body=remote.build_request.call_args.kwargs['json']
+        self.assertEqual(['current_block','microcycle','plan_document','recent_sessions'],sorted(t['function']['name'] for t in body['tools']))
+        self.assertIn('LOOKUPS:',body['messages'][0]['content'])
+        self.assertEqual('complete',self.client.get('/api/ai/conversations/'+identity).json()['turns'][0]['status'])
+
+    def test_a_daily_recommendation_turn_never_gets_lookups(self):
+        identity,_=self.create()
+        provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep."}}]}\n\ndata: [DONE]\n\n'])
+        with patch.dict(os.environ,COACH_TOOLS_ENABLED='1'),patch.object(coaching,'needs_daily_recommendation',return_value=True),\
+                patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
+            self.send(identity)
+        self.assertNotIn('tools',remote.build_request.call_args.kwargs['json'])
+
+    def test_a_lookup_runs_against_the_logger_data_and_the_answer_is_saved(self):
+        identity,_=self.create()
+        with logger.get_db() as conn:
+            conn.execute("INSERT INTO mesocycles (id, document, active) VALUES ('p5', ?, 1)",
+                         (json.dumps(dict(name='KBR1.5',program_name='KBR',cycle=1,week=5,weeks=[dict(sessions=[dict(id='a',name='Push',exercises=[])])])),))
+        client=MagicMock()
+        asks='data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"current_block","arguments":"{}"}}]}}]}\n\ndata: [DONE]\n\n'
+        first,second=client.send.side_effect=[MagicMock(status_code=200),MagicMock(status_code=200)]
+        first.iter_text.return_value=iter([asks])
+        second.iter_text.return_value=iter(['data: {"choices":[{"delta":{"content":"Repeat KBR1.5."}}]}\n\ndata: [DONE]\n\n'])
+        with patch.dict(os.environ,COACH_TOOLS_ENABLED='1'),patch.object(main,'_get_ai_api_key',return_value='mock-only'),\
+                patch.object(main.httpx,'Client',return_value=client):
+            self.assertEqual(self.send(identity).status_code,200)
+        tool_message=client.build_request.call_args_list[1].kwargs['json']['messages'][-1]
+        self.assertEqual('tool',tool_message['role'])
+        self.assertEqual(['KBR1.5'],[p['name'] for p in json.loads(tool_message['content'])['plans']])
+        saved=self.client.get('/api/ai/conversations/'+identity).json()['turns'][0]
+        self.assertEqual(('complete','Repeat KBR1.5.'),(saved['status'],saved['response']))
+
     def test_stream_and_followup_persist_with_frozen_evidence_and_selected_model(self):
         identity,view=self.create()
         provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep the current plan."}}]}\n\ndata: [DONE]\n\n'])
@@ -680,7 +728,9 @@ class CoachingTests(TestCase):
         usage=coaching.context_usage(view,live=live)
         sent=sum(len(m['content']) for m in coaching.messages(view,'',live=live))
         limit=coaching.MAX_CONTEXT_CHARS+coaching.MAX_REPLY_CHARS
-        self.assertEqual(usage,dict(used=sent,limit=limit,percent=round(sent*100/limit),status='ok'))
+        typical=min(15_000,max(1_500,len('Earlier')+len('Reply '*50)))
+        self.assertEqual(usage,dict(used=sent,limit=limit,percent=round(sent*100/limit),status='ok',room=limit-sent,
+                                    messages_left=min(coaching.MAX_TURNS-1,(limit-sent)//typical)))
         base=coaching.context_usage(dict(evidence={'padding':''},turns=[]))['used']
         def at(used):
             return coaching.context_usage(dict(evidence={'padding':'x'*(used-base)},turns=[]))
@@ -693,6 +743,29 @@ class CoachingTests(TestCase):
         # Already over the cap still reads full at 100%, never more.
         over=at(limit+500)
         self.assertEqual((over['status'],over['percent'],over['used']),('full',100,limit+500))
+
+    def test_messages_left_is_room_over_typical_exchange_capped_by_turns_and_zero_when_full(self):
+        limit=coaching.MAX_CONTEXT_CHARS+coaching.MAX_REPLY_CHARS
+        base=coaching.context_usage(dict(evidence={'padding':''},turns=[]))['used']
+        def at(used,turns=()):
+            return coaching.context_usage(dict(evidence={'padding':'x'*(used-base)},turns=list(turns)))
+        # No exchanges yet: the default size, and the turn cap does not bind while there is a lot of room.
+        fresh=at(base+100_000)
+        self.assertEqual(fresh['room'],limit-fresh['used'])
+        self.assertEqual(fresh['messages_left'],min(coaching.MAX_TURNS,fresh['room']//coaching.TYPICAL_EXCHANGE_CHARS))
+        # Less room than ten default exchanges: the room binds.
+        tight=at(limit-10*coaching.TYPICAL_EXCHANGE_CHARS-500)
+        self.assertEqual((tight['status'],tight['messages_left']),('nearly_full',10))
+        # The conversation's own exchanges set the size: 6,000-character exchanges halve the count.
+        long_turn=dict(message='q',response='r'*5999,status='complete')
+        both=at(limit-10*coaching.TYPICAL_EXCHANGE_CHARS-500,[long_turn])
+        self.assertLess(both['messages_left'],tight['messages_left'])
+        # Plenty of room but the turn limit is nearly reached: the turn limit wins.
+        turns=[dict(message='q',response='r',status='complete')]*(coaching.MAX_TURNS-3)
+        self.assertEqual(at(base+1000,turns)['messages_left'],3)
+        # Full reads zero, never negative.
+        self.assertEqual(at(limit+500)['messages_left'],0)
+        self.assertEqual(at(limit-coaching.CONTEXT_FULL_ROOM+1)['messages_left'],0)
 
     def test_conversation_routes_carry_context_usage(self):
         identity,created=self.create()
