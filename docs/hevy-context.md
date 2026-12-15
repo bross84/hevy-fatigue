@@ -2456,16 +2456,8 @@ space meter measures the same request as before (instructions, digest, the live 
 so it starts near a fifth full rather than nearly full; the "Looking up…" lines and a meter that ignores the fixed
 overhead are the later UI step. Tests: `tests/test_coaching_digest.py`.
 
+The touch reps keypad keeps each performed RPE button at least 44 px wide. Swipe horizontally for later values.
 
-## Plate maths in its own file (2026-12-14, local; #146 step 1a)
+### Workout set alignment
 
-First piece of the gradual split of the logger script (#146). The plate lists (`PLATES_KG`, `PLATES_LB`) and
-`platePlan` moved unchanged from the inline script in `rackbook/log.html` to `rackbook/static/plate-math.js`
-(`?v=1`), which exposes one frozen `PlateMath` object and touches no page, draft or storage. The logger loads it
-before its own script and keeps its local names (`const { PLATES_KG, PLATES_LB } = PlateMath;`,
-`const platePlan = PlateMath.platePlan;`), so drawing, bar and chain pickers, pinning and canonical kg weights
-are untouched. `rackbook/tests/test_plate_math.cjs` runs the real file (barbell, no bar, chains, under the bar,
-small plates, remainders, rounding noise, no mutation) instead of cutting page text; `test_log_redesign.cjs`
-dropped its copy of those checks and `test_log_stabilization.cjs` loads the file before its page slice.
-No behaviour, look, schema, route or dependency change. Next pieces, one at a time: warm-up plan, e1RM/TM
-maths, clock text, save payload building.
+The logger centers set targets under their heading and marks the next working set with a bold accent-colored number and target.

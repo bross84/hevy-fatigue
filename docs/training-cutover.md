@@ -1267,8 +1267,8 @@ Also confirm on a phone that a coach reply on the Dashboard card appears as it i
 mid-reply stays put and shows "Jump to latest", and that the AI Coach tab does the same. No schema, route or
 dependency change; rollback is the previous image.
 
-## Plate maths file (2026-12-14, pending; #146 step 1a)
+On an iPhone, open Reps and swipe the RPE row through 10. Check that half steps fit inside their buttons and tapping 8.5 selects that value.
 
-No schema, route or dependency change. After a release, confirm `/training/static/plate-math.js?v=1` is served
-and the logger's plate card still shows plates for a set (the network-only worker needs no cache change).
-Rollback is the previous image.
+### Workout set alignment
+
+On iPhone, switch exercises and check that the sticky strip clears the exercise heading. Complete a set and verify the bold accent moves to the next working set and targets stay centered.
