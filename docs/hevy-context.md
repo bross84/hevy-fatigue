@@ -2302,3 +2302,5 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
 - **TS error wording.** An unticked TS set now says "<exercise>: your TS set isn't ticked yet. Tick it if
   you did it, or tap its TS label to make it a normal set."
 - The muscle map for the stats area is tracked in #282.
+
+The touch reps keypad keeps each performed RPE button at least 44 px wide. Swipe horizontally for later values.

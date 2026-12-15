@@ -366,7 +366,7 @@ body.panel-open { overflow:hidden; }
 .padrpe { display:flex; gap:6px; height:44px; margin:0 0 6px; overflow-x:auto; scrollbar-width:none; }
 .padrpe::-webkit-scrollbar { display:none; }
 .padrpe.off { visibility:hidden; }
-.padrpe .rpe-pick { min-width:0; min-height:44px; padding:0 10px; border-radius:20px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--accent); background:transparent; border:2px solid var(--line); }
+.padrpe .rpe-pick { flex:none; min-width:44px; white-space:nowrap; min-height:44px; padding:0 10px; border-radius:20px; font-weight:700; font-variant-numeric:tabular-nums; color:var(--accent); background:transparent; border:2px solid var(--line); }
 .padrpe .rpe-pick.mid { color:var(--warn); }
 .padrpe .rpe-pick.hard { color:var(--hard,#b4530a); }
 .padrpe .rpe-pick.on { background:var(--accent); border-color:var(--accent); color:var(--card); }

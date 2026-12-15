@@ -1189,3 +1189,5 @@ three oscillator starts and no recorded push while visible, then one recorded
 push and no additional tones with simulated hidden state. Only explicit both
 produced both. Tests covered stale, cross-device, repeated and worker-owned
 claims. No real phone, live provider or deployed-data checks were performed.
+
+2026-12-14 - On the mocked Docker preview, Edge at 390 x 844 passed the RPE button width, label fit, scroll to 10 and performed 7 versus target 8 checks. The original browser script also fails later on a null session-review ID.

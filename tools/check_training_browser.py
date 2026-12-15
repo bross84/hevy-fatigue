@@ -158,6 +158,12 @@ with sync_playwright() as p:
     first_row.get_by_role('button',name='Reps and RPE performed. RPE not set',exact=True).tap()
     expect(page.locator('#numberpad')).to_be_visible()
     expect(page.locator('.sheet')).to_have_count(0)
+    picks = page.locator('#padRpe [data-rpe]')
+    expect(picks).to_have_count(13)
+    assert picks.evaluate_all('''buttons => buttons.every(b =>
+        b.offsetWidth >= 44 && b.scrollWidth <= b.clientWidth)'''), 'RPE labels must fit their tap targets'
+    picks.last.scroll_into_view_if_needed()
+    expect(picks.last).to_be_in_viewport()
     page.locator('#padRpe [data-rpe="7"]').tap()
     # Choosing an RPE for a logged set replans the later sets and redraws the card, which closes the pad.
     if page.locator('#numberpad').is_visible(): page.locator('[data-pad-key="done"]').tap()
