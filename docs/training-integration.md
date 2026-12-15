@@ -43,6 +43,11 @@ monitoring uses SQLAlchemy and `DB_PATH`. Settings and similarly named tables
 remain independent. Source database files, encryption keys and `.env` were never
 copied into this repository.
 
+The host lifespan calls the existing synchronous `startup()` before starting
+rest alerts and sharing the sender with mounted training; it stops alerts on
+shutdown. Mounted training does not run its own lifespan. Disposable preview
+seeds run after host startup in their registration order.
+
 `credentials.py` retains the host encryption format and legacy plaintext
 migration. Both clients/importer use the host credential, with the existing
 file/environment fallback. Imported credential routes write only to the host;

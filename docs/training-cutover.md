@@ -1266,3 +1266,10 @@ BS-BRIDGE week absent) and that a kept week lists its days before Accept.
 Also confirm on a phone that a coach reply on the Dashboard card appears as it is written, that scrolling up
 mid-reply stays put and shows "Jump to latest", and that the AI Coach tab does the same. No schema, route or
 dependency change; rollback is the previous image.
+
+## Host lifecycle (local, #150)
+
+The host now initializes both databases through its lifespan and stops the shared
+rest-alert worker on shutdown. No schema or configuration change is required;
+rollback is the previous image. Verify host and `/training` startup before any
+separate production cutover. Module renames remain deferred.
