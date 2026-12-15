@@ -11,7 +11,7 @@ from rackbook.local_day import local_today
 app = preview_app.app
 
 
-@app.on_event('startup')
+@preview_app.preview_seed
 def seed_joint_rise():
     today = local_today()
     ratings = [1] * 30 + [2, 1, 2, 1, 2, 2]

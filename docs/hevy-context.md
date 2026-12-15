@@ -1808,10 +1808,15 @@ values are unchanged. `theme.css` is v=3 and `app-menu.js` v=4.
   result. The one-process rule is recorded in `docs/training-cutover.md` and beside the Dockerfile CMD.
 - **#150:** `GLOSSARY.md` explains the host app vs training app (same-named `main.py`, `database.py`,
   `hevy_client.py`) and the three meanings of "fatigue"; Microcycle/Plan follow the owner's terms.
-  Renames and the lifespan switch are deferred (#150 stays open).
+  Renames remain deferred (#150 stays open); the later host lifespan change is described below.
 - **#142:** old plan logs and backlogs moved to `docs/archive/`; open work lives in GitHub issues (ideas
   still wanted are #188 to #194). The parked hypertrophy design is `rackbook/docs/hypertrophy-design.md`.
   `rackbook/docs/rackbook-context.md` no longer describes the retired standalone container on 8126.
+
+The host now uses a lifespan to call the existing `startup()` before starting and sharing
+rest alerts, then stops alerts on shutdown. Mounted Rackbook still initializes explicitly
+through `startup()`; its standalone lifespan is separate. Disposable preview fixtures
+run after host startup in registration order.
 
 ## Movement Trend on Exercises and quiet auto-sync (2026-11-27, local; #197, #195)
 

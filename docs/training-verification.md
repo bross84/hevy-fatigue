@@ -1,5 +1,15 @@
 # Phase 1 verification — 2026-10-31
 
+## Host lifecycle migration — local, #150
+
+The host and training Python suites passed (546 and 679 tests), as did the three
+required host JavaScript checks and all 47 training JavaScript checks. Focused
+tests cover lifecycle order, shared sender, shutdown on failure and all six
+preview fixture combinations. An isolated Docker image built and served both
+host and training pages. A disposable mocked plan-change preview loaded its
+planned workout and coaching history in a browser. Physical devices and deployed
+data were not checked; no deployment was performed.
+
 ## Deployed configuration reconciliation
 
 PR #70 merged as `eb76a998bfff57273e20508a3e6fc42f5b2ec8ee`; its GitHub image build

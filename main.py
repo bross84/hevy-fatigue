@@ -8,6 +8,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from pydantic import BaseModel, Field
 from typing import Annotated, Optional
 from datetime import date as date_type, timedelta, datetime
+from contextlib import asynccontextmanager
 from uuid import UUID
 import httpx
 import logging
@@ -49,7 +50,19 @@ from credentials import (
 from rpe_table import get_set_central_stress, get_set_peripheral_stress, seed_rpe_table
 from importer import import_hevy_data, reclassify_existing_sessions
 
-app = FastAPI(title="Hevy Fatigue Monitor")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    from rackbook import rest_alerts
+    startup()
+    rest_alerts.start(app)
+    try:
+        training_app.state.active_rest_sender = app.state.active_rest_sender
+        yield
+    finally:
+        await rest_alerts.stop(app)
+
+
+app = FastAPI(title="Hevy Fatigue Monitor", lifespan=lifespan)
 
 # CORS — restrict to your Cloudflare tunnel domain in production.
 # Set ALLOWED_ORIGIN in your .env file, e.g.:
@@ -527,20 +540,6 @@ def calculate_stress_scores(
 
 # --- Startup ---
 ARMS_MIGRATION_SETTING = "migration_arms_group_v1"
-
-
-@app.on_event("startup")
-async def start_host():
-    from rackbook import rest_alerts
-    startup()
-    rest_alerts.start(app)
-    training_app.state.active_rest_sender = app.state.active_rest_sender
-
-
-@app.on_event("shutdown")
-async def stop_host():
-    from rackbook import rest_alerts
-    await rest_alerts.stop(app)
 
 
 def startup():

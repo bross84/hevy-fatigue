@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import atexit
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 _data = tempfile.TemporaryDirectory(prefix='hevy-combined-preview-')
@@ -43,13 +44,32 @@ app=main.app
 app.state.rest_alert_sender = RecordingSender()
 atexit.register(lambda: main.SessionLocal.kw['bind'].dispose())
 
+_host_lifespan = app.router.lifespan_context
+_preview_seeds = []
+
+
+def preview_seed(fn):
+    _preview_seeds.append(fn)
+    return fn
+
+
+@asynccontextmanager
+async def preview_lifespan(app):
+    async with _host_lifespan(app):
+        for seed in _preview_seeds:
+            seed()
+        yield
+
+
+app.router.lifespan_context = preview_lifespan
+
 
 @app.get("/_preview/rest-alert-count")
 def recorded_rest_alert_count():
     return {"recorded": len(app.state.rest_alert_sender.calls)}
 
 
-@app.on_event('startup')
+@preview_seed
 def seed():
     import training_integration
     with main.SessionLocal() as db:
