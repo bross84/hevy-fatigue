@@ -2433,3 +2433,25 @@ coach is told the lookups exist by `coaching.LOOKUPS_NOTE`. Each lookup opens it
 a reply streams after the request that started it has finished. No schema change. The chat does not yet show
 "Looking up…" lines (the events are sent and ignored). Not yet checked against a real model.
 Tests: `tests/test_coaching_provider.py`, `tests/test_coaching.py`, `tests/test_coach_tools.py`.
+
+## Coach digest: conversations that start short (2026-12-14, local, same switch)
+
+With `COACH_TOOLS_ENABLED=1`, a conversation created from then on starts from a short digest instead of the
+trimmed six-month report. Without the switch nothing changes, and a conversation already saved is never rebuilt
+(the weekly call has one fixed conversation per finished microcycle, so an existing one keeps the evidence it
+was frozen with). `coaching_digest.condense` takes the full report after every summary is calculated and keeps:
+`plans` (each non-archived plan's days with trained/skipped/marked/pending state, planned sets, and a skip note
+as `athlete_note`), the last six sessions as written-out sets (`120x3@8`, warm-ups and conditioning counted, not
+listed), `movement_trends` (one line per movement trained in the last 28 days: progress, load trend, stress), the
+stress, progress, microcycle and workload summaries (latest windows), 14 days of check-ins, the latest records,
+40 known movements and two short earlier conversations. It drops per-movement raw sets, full plan documents,
+older sessions, `preserved_sessions`, `recommendation_feedback` and `plan_completions`; the coach gets those through
+the lookups. The evidence carries `mode: "digest"`; `coaching.DIGEST_NOTE` tells the coach what is and is not in it.
+`build_report(..., digest=True)` serves the AI Coach tab and joint calls; `weekly_coaching.prepare(..., digest=True)`
+adds `week_context.days` (the finished week, planned beside logged, swaps visible) in place of the compact
+documents; `daily_coaching.prepare(..., digest=True)` keeps its own evidence and adds `current_block`, the plans
+outline, which the size trimming never cuts (#288: trimming had emptied the saved plans, so the coach invented the
+next week). A digest conversation is always offered the lookups, even if the switch is later turned off. The
+space meter measures the same request as before (instructions, digest, the live exercise library and every turn),
+so it starts near a fifth full rather than nearly full; the "Looking up…" lines and a meter that ignores the fixed
+overhead are the later UI step. Tests: `tests/test_coaching_digest.py`.

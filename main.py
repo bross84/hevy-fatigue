@@ -20,6 +20,7 @@ import ai_provider
 import coaching
 import coach_tools
 import coaching_agent
+import coaching_digest
 import coaching_equipment
 import coaching_provider
 import coaching_stream
@@ -2492,7 +2493,7 @@ def coaching_daily_review(data: daily_coaching.DailyReviewInput, db: Session = D
     try:
         existing=daily_coaching.current(db,data.date)
         if existing: return existing
-        return daily_coaching.prepare(db,data.date,historical_ranges(_recommendation_history(db,data.date)))
+        return daily_coaching.prepare(db,data.date,historical_ranges(_recommendation_history(db,data.date)),digest=_coach_tools_enabled())
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
 
@@ -2515,7 +2516,7 @@ def coaching_week_review(data: weekly_coaching.WeekReviewInput,db: Session = Dep
             monitoring['joint_call']=joint_baseline.call_context(db,host_database,local_today())
             # How recent sessions felt against the athlete's usual session RPE (#199).
             monitoring['session_rpe']=srpe_modifier.recent_summary(db,host_database,local_today())
-        return weekly_coaching.prepare(db,data,monitoring)
+        return weekly_coaching.prepare(db,data,monitoring,digest=_coach_tools_enabled())
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
 
@@ -2554,7 +2555,7 @@ def coaching_joint_call(db: Session = Depends(get_db)):
     try:
         snapshot = _build_diagnostics_snapshot(db)
         monitoring = {k:snapshot[k] for k in ('date','score_source','recommendation_v2','combined_score','training_load','joint_advisory')}
-        view = joint_coaching.prepare(db, monitoring, local_today())
+        view = joint_coaching.prepare(db, monitoring, local_today(), digest=_coach_tools_enabled())
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     return dict(view, first_message=joint_coaching.first_message(view))
@@ -2567,7 +2568,7 @@ def coaching_create(data: CoachingCreate, db: Session = Depends(get_db)):
         try:
             snapshot = _build_diagnostics_snapshot(db)
             monitoring = {k:snapshot[k] for k in ('date','score_source','recommendation_v2','combined_score','training_load','joint_advisory')}
-            evidence = coaching.build_report(db,monitoring_context=monitoring)
+            evidence = coaching.build_report(db,monitoring_context=monitoring,digest=_coach_tools_enabled())
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         return _with_context_usage(coaching.save_conversation(db,identity,evidence))
@@ -2609,7 +2610,8 @@ def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = De
     try:
         view = coaching.conversation(db,str(conversation_id))
         # Lookups are offered only when switched on, and never on a daily-recommendation turn (its reply has a strict format).
-        tools = (coach_tools.build_tools(SessionLocal) if _coach_tools_enabled()
+        # A digest conversation always gets them: its digest leaves the detail to the lookups.
+        tools = (coach_tools.build_tools(SessionLocal) if (_coach_tools_enabled() or coaching_digest.is_digest(view['evidence']))
                  and not coaching.needs_daily_recommendation(view) else None)
         messages = coaching.messages(view,message,live=coaching.live_planning(str(conversation_id)),lookups=bool(tools))
         coaching.begin_turn(

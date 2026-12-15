@@ -1,6 +1,6 @@
 # Coach tools: let the in-app coach look things up instead of reading a trimmed dump
 
-Status: plan only (2026-12-13). Nothing here is built. Related: issues #287 (provider errors), #288 (daily check-in
+Status: steps 1 to 4 built locally (2026-12-14), off by default behind `COACH_TOOLS_ENABLED`; steps 5 to 7 still to do. Related: issues #287 (provider errors), #288 (daily check-in
 coach invented a new week), #249 (chat feel), ADR 0001/0002 (proposals are drafts; plan changes need a tap).
 
 ## The problem in plain terms
@@ -82,7 +82,8 @@ Later, optional: `check_proposal` (dry run that validates a proposed week agains
    `coaching_stream.relay` so interruption, failure reasons and one-time finishing behave exactly as today.
    Tests drive it with fake chunks: no tools, one tool, two rounds, a tool error, hitting the limits, a stream that
    dies mid-tool.
-4. **Digest evidence.** `build_report` gains a digest mode. New conversations on a tools-capable model start from
+4. **Digest evidence (done 2026-12-14, local, behind `COACH_TOOLS_ENABLED`).** `coaching_digest.py` condenses the report; `build_report(digest=True)`, the weekly call, the daily check-in (adds a protected `current_block`) and joint calls use it when the switch is on, and the evidence records `mode: "digest"`. Existing conversations and switch-off behaviour are unchanged; a digest conversation is always offered the lookups. `coaching.DIGEST_NOTE` is the short instruction that says what the digest holds (the rest of step 5 is still to do). Tests: `tests/test_coaching_digest.py`. Still to do: measure the real digest on the dev copy and a real Sonnet 5.5 weekly call. Original wording follows.
+   `build_report` gains a digest mode. New conversations on a tools-capable model start from
    the digest; existing conversations and non-tool models keep the full report (the evidence records which
    mode it is in). The weekly call and the daily check-in both get the current block and last week up front,
    which is the direct fix for #288.
