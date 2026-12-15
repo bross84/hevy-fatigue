@@ -39,6 +39,7 @@ for(const mutate of [d=>delete d.exercises[0].id,d=>d.startedAt='10/30/2026',
 }
 const log=fs.readFileSync(path.join(__dirname,'../rackbook/log.html'),'utf8');
 Object.assign(context,{draft:JSON.parse(dest.getItem('training.logDraft')),unit:'lb',sorenessPatterns:null,document:{querySelector:()=>null}});
+vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../rackbook/static/save-payload.js'),'utf8'),context);
 vm.runInContext(log.slice(log.indexOf('  function buildEntry()'),log.indexOf('  const saveDialog =')),context);
 assert.equal(context.buildEntry().exercises[0].sets[0].weight_kg,100.123);
 assert.throws(()=>context.transfer.importData({...file,version:2},'workout-draft',dest,()=>true));

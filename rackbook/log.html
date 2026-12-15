@@ -7,6 +7,7 @@
   <script src="/training/static/warmup-math.js?v=1"></script>
   <script src="/training/static/e1rm-math.js?v=1"></script>
   <script src="/training/static/clock-text.js?v=1"></script>
+  <script src="/training/static/save-payload.js?v=1"></script>
   <script src="/training/static/rest-beeps.js?v=2" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
@@ -2806,49 +2807,14 @@
     if(typeof SessionMotivation!=='undefined'&&!SessionMotivation.ready(draft))throw Error('Confirm your motivation check-in before saving.');
     const invalidRpe = document.querySelector('.rpeinput[aria-invalid="true"]');
     if (invalidRpe) { invalidRpe.reportValidity(); throw new Error("Correct the highlighted RPE before saving (4–10 in steps of 0.5)."); }
-    const exercises = [];
-    for (const ex of draft.exercises) {
-      const sets = [];
-      for (const [i, s] of ex.sets.entries()) {
-        const where = ex.title + " (row " + (i + 1) + ")";
-        if (!s.done) {
-          if (s.ts) throw new Error(ex.title + ": your TS set isn't ticked yet. Tick it if you did it, or tap its TS label to make it a normal set.");
-          continue;
-        }
-        const reps = s.reps.trim() === "" ? NaN : Number(s.reps);
-        if (!Number.isInteger(reps) || reps < 0) throw new Error(where + ": enter the reps you did.");
-        const kgRaw = s.kg.trim().replace(",", ".");
-        const kg = kgRaw === "" ? null : Number(kgRaw);
-        if (kg !== null && (isNaN(kg) || kg < 0)) throw new Error(where + ": the weight isn't a number.");
-        const logged = s.arpe ?? s.rpe;
-        if (s.ts && !(kg > 0 && reps > 0 && logged)) throw new Error(where + ": the TS set needs a weight, reps and an RPE.");
-        sets.push({ type: s.type, weight_kg: kg, reps, rpe: !logged ? null : Number(logged), target_rpe: s.rpe ? Number(s.rpe) : null, ...(s.ts ? { ts: true } : {}),
-          ...(s.review ? {review:SessionCapture.evidence(s, logged ? pctFor(Number(logged), reps) : null)} : {}) });
-      }
-      if (sets.length) exercises.push({ exercise_template_id: ex.template_id, title: ex.title, notes: ex.notes, ...(ex.ref?.weightUnit ? {weight_unit:ex.ref.weightUnit} : {}), sets });
-    }
-    if (!exercises.length) throw new Error("Tap ✓ on each set you did before saving.");
-    // Pattern soreness is a day-level check-in, kept whichever exercises were trained.
-    return { soreness: sessionSorenessPayload(draft.soreness), title: draft.title.trim() || "Workout", weight_unit: unit, start_time: draft.startedAt, end_time: new Date().toISOString(), exercises,
-      ...(draft.prescription ? { prescription:draft.prescription } : {}),
-      ...(draft.advisory_links?.length ? {advisory_links:draft.advisory_links} : {}),
-      ...(draft.motivation != null ? {motivation:draft.motivation} : {}),
-      ...(draft.sessionRpe != null ? {session_rpe:draft.sessionRpe} : {}),
-      checkin_required:true,
-      ...(draft.planned_session ? { planned_session: draft.planned_session } : {}) };
+    // Checking ticked sets and assembling the save live in static/save-payload.js.
+    return SavePayload.build(draft, { unit, pct: (rpe, reps) => pctFor(rpe, reps),
+      evidence: (s, pct) => SessionCapture.evidence(s, pct), now: () => new Date() });
   }
 
   // One pre-workout check-in per pattern for the day. Keys are the stored slots; labels are what the athlete sees.
-  const SORENESS_PATTERNS = [["squat", "Squat"], ["bench_press", "Press"], ["deadlift", "Hinge"]];
-  // Answered patterns only; an untouched or cleared pattern is unknown, never zero soreness.
-  function sessionSorenessPayload(ratings) {
-    const out = {};
-    for (const [key] of SORENESS_PATTERNS) {
-      const r = ratings?.[key];
-      if (r && (Number.isInteger(r.level) || r.pain === true)) out[key] = { level: Number.isInteger(r.level) ? r.level : null, pain: r.pain === true };
-    }
-    return Object.keys(out).length ? out : null;
-  }
+  // Answered patterns only; an untouched or cleared pattern is unknown, never zero soreness (static/save-payload.js).
+  const { SORENESS_PATTERNS } = SavePayload, sessionSorenessPayload = SavePayload.soreness;
 
   const saveDialog = document.createElement("dialog");
   saveDialog.id = "saveConfirmation";

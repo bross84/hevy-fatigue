@@ -25,6 +25,7 @@ assert.equal(menu.items.map(x=>x.v).join(','),'page,kg,lb');menu.callback('page'
 assert.ok(saves>=3);
 // The upload carries each pinned choice separately from the page default.
 Object.assign(c,{sorenessPatterns:null,document:{querySelector:()=>null},draft:{title:'Mixed',startedAt:'2026-10-25T10:00:00Z',exercises:[{...curl,ref:{weightUnit:'lb'},sets:[{type:'normal',kg:String(25/factor),reps:'10',rpe:'7',done:true}]},{...squat,ref:{weightUnit:'kg'},sets:[{type:'normal',kg:'100',reps:'5',rpe:'8',done:true}]}]}});
+vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../static/save-payload.js'),'utf8'),c);
 vm.runInContext(html.slice(html.indexOf('  function buildEntry()'),html.indexOf('  const saveDialog =')),c);
 const entry=c.buildEntry();assert.equal(entry.weight_unit,'lb');assert.equal(entry.exercises[0].weight_unit,'lb');assert.equal(entry.exercises[1].weight_unit,'kg');assert.equal(entry.exercises[1].sets[0].weight_kg,100);
 console.log('Per-exercise units, conversion, rounding, unchanged logged weights, menu and mixed upload passed.');

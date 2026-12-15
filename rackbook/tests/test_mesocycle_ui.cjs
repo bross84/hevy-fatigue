@@ -73,6 +73,7 @@ logContext.rpeTable=new Map();
 vm.runInContext(fs.readFileSync(require('node:path').join(__dirname,'../static/session-review.js'),'utf8'),logContext);
 vm.runInContext(log.slice(log.indexOf('  async function loadPlannedWorkout('),log.indexOf('  async function loadPlannedQuery(')),logContext);
 vm.runInContext(log.slice(log.indexOf('  function swappedMovement('),log.indexOf('  function swapExercise(')),logContext);
+vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../static/save-payload.js'),'utf8'),logContext);
 vm.runInContext(log.slice(log.indexOf('  function buildEntry()'),log.indexOf('  const saveDialog =')),logContext);
 (async()=>{
  let activationUrl='',activationFailure=false;

@@ -2332,3 +2332,18 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   and the Duration stat tick in h:mm:ss; "Next rest 3:00" and "Default rest 3:00 ▾" show; Start 3:00 counts down
   (2:57 after three seconds). Console: the same 404, `session-advice` 422 and mock check-in 409 as before.
 - Not checked: physical phone, deployed data, rest alerts and beeps on a device.
+
+## Save payload file release evidence (2026-12-15, local; #146 step 1e)
+
+- Node: new `rackbook/tests/test_save_payload.cjs` and all 68 `.cjs` files pass. A one-off comparison of the old and
+  new `buildEntry` on 38 draft/unit cases (16 saves and every error message) plus the motivation gate was identical.
+- Python: `-s tests` 546 tests, only the 7 Windows-only `test_host_lifespan.py` failures also on `main` (#300);
+  `-s rackbook/tests -t .` 679 tests, one error (`pywebpush` not installed in this local Python; unrelated).
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and serves
+  `/training/static/save-payload.js?v=1`, referenced by the logger.
+- Mocked preview (`tools.preview_app`, fresh session): loading the mock plan, the motivation gate then the
+  unticked-TS rule stop the save; after the check-in, TS 100 kg × 1 @8 and 80 × 5 @5.5 ticked, session RPE Normal,
+  Save workout returns `complete` under the draft's UUID with the Hevy backup `queued` (mocked); the stored sets are
+  100 × 1 @8 and 80 × 5 @5.5 and Squat's TS is 220.5 lb × 1 @8 (e1RM 236.3). No console errors in this session.
+- Not checked: physical phone, deployed data, save recovery after an interrupted save in the browser (covered by
+  `tests/test_save_recovery_ui.cjs`).
