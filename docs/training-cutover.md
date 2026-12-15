@@ -686,6 +686,13 @@ RPErx/act, manual weights and the automatic-adjustment toggle remain unchanged.
 Physical PWA/live-provider/deployed-data checks are operator acceptance, separate
 from mocked browser/regression verification. No automatic programming changes.
 
+With `COACH_TOOLS_ENABLED=1` (#304), the daily interpretation is built from the
+short digest and the first note may use lookups that end the day before the
+check-in. A check-in that showed "Daily context is too large" gets a note on
+Retry. The card still shows one action and one sentence. There is no schema
+change. Turning the switch off returns new daily notes to the old path, and saved
+ones keep the evidence they were frozen with.
+
 If a daily interpretation remains pending for five minutes, reload its dashboard
 card or saved AI Coach conversation and use Retry. The saved check-in and
 evidence are reused. The Coach conversation can retry a check-in from an earlier

@@ -109,6 +109,27 @@ class CurrentBlockTests(CoachToolsTests):
         self.assertIsNone(self.call('current_block')['next_day'])
 
 
+class CutoffTests(CoachToolsTests):
+    """The daily note's lookups end the day before the check-in, like its frozen evidence."""
+    def test_a_day_trained_or_skipped_after_the_cutoff_reads_as_pending_and_its_session_is_left_out(self):
+        self.week()
+        self.complete('p5', 'd', 0, workout='w-today', sets=[('row', 'Barbell Row', 70, 8, 8)])
+        cut = {t.name: t for t in coach_tools.build_tools(lambda: nullcontext(self.db), cutoff=DAY - timedelta(days=4))}
+        block = cut['current_block'].handler()
+        self.assertEqual(str(DAY - timedelta(days=4)), block['today'])
+        p5 = block['plans'][0]
+        self.assertEqual((1, 0, 1, 2), (p5['trained'], p5['marked_done_elsewhere'], p5['skipped'], p5['pending']),
+                         'day c (3 days ago) and day d (today) are after the cutoff')
+        self.assertEqual('Day c', block['next_day']['name'])
+        self.assertEqual(['trained', 'skipped', 'pending', 'pending'],
+                         [d['state'] for d in cut['microcycle'].handler(plan_id='p5')['days']])
+        self.assertEqual(['pending', 'pending'], [d['state'] for d in cut['plan_document'].handler(plan_id='p5')['sessions'][2:]])
+        recent = cut['recent_sessions'].handler(limit=20, days=60)
+        self.assertEqual(['w-old', 'w-a'], [s['id'] for s in recent['sessions']])
+        self.assertEqual(str(DAY - timedelta(days=4)), recent['window']['end'])
+        self.assertIn('w-today', [s['id'] for s in self.call('recent_sessions', limit=20)['sessions']], 'no cutoff, no change')
+
+
 class MicrocycleTests(CoachToolsTests):
     def test_each_day_shows_plan_and_what_was_logged(self):
         self.week()

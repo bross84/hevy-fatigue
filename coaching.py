@@ -71,6 +71,10 @@ the movements the check-in or recent stress bears on (for example, high posterio
 or other heavy hip-hinge work) and why the call follows. Judge from the movements and the check-in, not from
 a lift-type label. Never state weights.
 When its status is "not_planned" or "unavailable", do not guess what the next session contains.
+If lookups are offered, you may use them before answering, for example recent_sessions for a movement in the
+next session; they end the day before the check-in, like the report. Whatever other instructions say about
+telling the athlete what you could not check, the final answer is still only this JSON object: say it in the
+reason, or use "insufficient_evidence".
 This response format replaces the longer review format for the first answer.
 """
 
@@ -981,8 +985,9 @@ DIGEST_NOTE = (
     'sections described above are not in it. What it has: plans (each plan\'s days with their state and planned sets), '
     'recent_sessions (the last few sessions as exact sets, written weight x reps @RPE), movement_trends (one line per '
     'movement trained in the last 28 days with its progress, load trend and stress), the stress, progress and '
-    'microcycle summaries, check-ins, and in a weekly call week_context.days (the finished week day by day, planned '
-    'beside logged). It does not have every movement\'s raw sets, full plan documents, older sessions or '
+    'microcycle summaries, check-ins, in a weekly call week_context.days (the finished week day by day, planned '
+    'beside logged), and in a daily check-in daily_context (today\'s ratings and scores, the prior days\' scores and '
+    'the next planned session). It does not have every movement\'s raw sets, full plan documents, older sessions or '
     'recommendation feedback. For anything it lacks, look it up before answering. Never fill a gap from memory or '
     'say you cannot see something without looking it up first. If no lookup tools are available in this reply, say '
     'what you could not check.')

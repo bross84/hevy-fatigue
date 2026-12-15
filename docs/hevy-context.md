@@ -2171,7 +2171,8 @@ points with a reduced budget.
 
 Budget raised (2026-12-08): `MAX_CONTEXT_CHARS` is 400,000 (was 160,000), so the whole-conversation cap
 in `coaching.messages` (evidence + instructions + live planning + every turn) is 460,000 (was 220,000).
-Reply (60k) and message (12k) caps and the daily review's own 36,000 limit are unchanged. The active AI
+Reply (60k) and message (12k) caps and the daily review's own 36,000 limit are unchanged (with lookups on, the
+daily note now uses the digest and its own 90,000 limit; see the daily check-in section, #304). The active AI
 model must accept roughly 128k tokens. Saved conversations are rechecked against the new cap at send
 time, so one that hit "Conversation context is full" under the old cap can continue.
 
@@ -2433,7 +2434,8 @@ lookups are added on top, and only the final reply is saved. The provider reques
 `coaching_provider.open_round`. If the provider answers 400, 404 or 422 to a request carrying tools, the same
 request is sent once more without them, so a model with no tool support still replies; any other refusal (bad key,
 no credit) is not retried and shows its own message. A refusal on a later round is recorded as a failed reply
-with the provider's message. Daily-recommendation turns never get lookups (their reply has a strict format). The
+with the provider's message. Daily-recommendation turns got no lookups at first (their reply has a strict format);
+since #304 a daily note built from the digest gets them, cut off at the day before the check-in. The
 coach is told the lookups exist by `coaching.LOOKUPS_NOTE`. Each lookup opens its own database session because
 a reply streams after the request that started it has finished. No schema change. The chat does not yet show
 "Looking up…" lines (the events are sent and ignored). Not yet checked against a real model.
@@ -2454,12 +2456,34 @@ older sessions, `preserved_sessions`, `recommendation_feedback` and `plan_comple
 the lookups. The evidence carries `mode: "digest"`; `coaching.DIGEST_NOTE` tells the coach what is and is not in it.
 `build_report(..., digest=True)` serves the AI Coach tab and joint calls; `weekly_coaching.prepare(..., digest=True)`
 adds `week_context.days` (the finished week, planned beside logged, swaps visible) in place of the compact
-documents; `daily_coaching.prepare(..., digest=True)` keeps its own evidence and adds `current_block`, the plans
-outline, which the size trimming never cuts (#288: trimming had emptied the saved plans, so the coach invented the
-next week). A digest conversation is always offered the lookups, even if the switch is later turned off. The
+documents; `daily_coaching.prepare(..., digest=True)` is described in the next section. A digest conversation is always offered the lookups, even if the switch is later turned off. The
 space meter measures the same request as before (instructions, digest, the live exercise library and every turn),
 so it starts near a fifth full rather than nearly full; the "Looking up…" lines and a meter that ignores the fixed
 overhead are the later UI step. Tests: `tests/test_coaching_digest.py`.
+
+## Daily check-in built like the weekly call (2026-12-15, local, same switch, #304)
+
+The daily interpretation used to keep its own trimmed report under a 36,000-character limit. On real data
+(34 movements, 159k characters before trimming) the trimming removed every exercise, session and plan, and the
+2026-12-15 check-in still did not fit: "Daily context is too large". With `COACH_TOOLS_ENABLED=1`,
+`daily_coaching.prepare(..., digest=True)` now builds `build_report(today=day-1, digest=True)` (the weekly call's
+digest, same exclusive same-day cutoff) and adds `daily_context`. That covers today's ratings, the current day's
+full score row, the next planned session and joint levels. `recent_daily_scores` keeps only
+`SCORE_HISTORY_FIELDS` for the 14 prior days, and the old path gets the same slimming. The evidence
+records `mode: "digest"` and the version is still `daily-recommendation-v2`, so review identities and the
+first-answer JSON format are unchanged. Its own budget is `DAILY_DIGEST_CHARS` (90,000). Over budget, the oldest
+prior excerpts, check-in records, sessions (down to one) and daily check-ins and scores (down to seven) are cut,
+each with a note. Ratings, plans and movement lines are never cut. On the dev copy (2026-12-14) it is 60,876
+characters with nothing cut: 34 movement lines, three plans and six sessions.
+
+The first daily note now gets the four lookups when its evidence is a digest (`main._coach_lookups`). They are
+built with `coach_tools.build_tools(..., cutoff=day-1)`. Sessions after the cutoff are left out, and a plan day
+trained or skipped after it reads as pending, so the lookups keep the same-day cutoff. `coaching_agent.run(...,
+answer_only=True)` relays and records only the final round's text, so words written before a lookup cannot
+break the JSON. The daily instructions say lookups may be used but the final answer is still the JSON object.
+An older daily conversation built from the full report still gets no lookups on its first note. Follow-up turns
+are unchanged. Tests: `tests/test_coaching_digest.py`, `tests/test_daily_coaching.py`,
+`tests/test_coach_tools.py`, `tests/test_coaching_agent.py`.
 
 The touch reps keypad keeps each performed RPE button at least 44 px wide. Swipe horizontally for later values.
 
