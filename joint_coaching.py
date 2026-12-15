@@ -20,13 +20,13 @@ def label(context):
     return f"Joint coaching call · {names} joint"
 
 
-def prepare(db, monitoring, today):
+def prepare(db, monitoring, today, digest=False):
     context = joint_baseline.call_context(db, database, today)
     if context is None:
         raise ValueError('No joint coaching call is due.')
     if db.get(database.CoachingConversation, context['call_id']):
         return coaching.conversation(db, context['call_id'])
-    evidence = coaching.build_report(db, today=today, monitoring_context=monitoring)
+    evidence = coaching.build_report(db, today=today, monitoring_context=monitoring, digest=digest)
     evidence['joint_context'] = dict(label=label(context), **context)
     evidence['limitations'] = evidence.get('limitations', []) + [
         'Joint ratings are upper/lower regions only, not a specific joint. The movement report compares check-ins after '

@@ -1,6 +1,6 @@
 # Coach tools: let the in-app coach look things up instead of reading a trimmed dump
 
-Status: plan only (2026-12-13). Nothing here is built. Related: issues #287 (provider errors), #288 (daily check-in
+Status: steps 1 to 4 built locally (2026-12-14), off by default behind `COACH_TOOLS_ENABLED`; steps 5 to 7 still to do. Related: issues #287 (provider errors), #288 (daily check-in
 coach invented a new week), #249 (chat feel), ADR 0001/0002 (proposals are drafts; plan changes need a tap).
 
 ## The problem in plain terms
@@ -74,13 +74,16 @@ Later, optional: `check_proposal` (dry run that validates a proposed week agains
    **Spike, no app code.** A script with a fake provider proves the tool-call streaming loop against the exact
    chunk shapes OpenAI-compatible providers send, including arguments split across chunks and a reply that
    calls two tools. Confirm with one real, cheap request that Sonnet 5.5 on the saved provider returns tool calls.
-2. **`coach_tools.py`.** The registry (name, description, argument schema, handler, size cap) and the first four
+2. **`coach_tools.py` (done 2026-12-14, local).** `build_tools(db)` returns four read-only `coaching_agent.Tool`s: `current_block`, `microcycle`, `plan_document`, `recent_sessions`, tested on temporary SQLite in `tests/test_coach_tools.py` (content, argument checks, unknown plan ids, read-only connection, only plan tables read, run once through the real loop). Not wired to any route. The other tools in the table (exercise history, check-ins, joint status, stress and load, weekly review, prior conversations) are still to do. Original wording follows.
+   **`coach_tools.py`.** The registry (name, description, argument schema, handler, size cap) and the first four
    tools, each tested on temporary SQLite for correct content, bounds, truncation and "no secrets in output".
-3. **`coaching_agent.py`.** The loop and the stream parser, kept out of `main.py`, feeding the existing
+3. **Wiring (done 2026-12-14, local, off by default).** `_stream_openrouter` in `main.py` takes optional `tools`; `coaching_send` offers the four lookups only when `COACH_TOOLS_ENABLED=1` and never on a daily-recommendation turn. The provider request moved to `coaching_provider.py`; a provider that answers 400, 404 or 422 to a request with tools gets the same request once without them. Later rounds that the provider refuses are recorded as a failed reply with the provider's message. A short `LOOKUPS_NOTE` (the small first version of step 5) tells the coach the lookups exist and that `athlete_note` is data. Tests: `tests/test_coaching_provider.py`, `tests/test_coaching.py`, `tests/test_coaching_agent.py`. Still to do: the real Sonnet 5.5 check on the dev container with the switch on. Original wording follows.
+   **`coaching_agent.py`.** The loop and the stream parser, kept out of `main.py`, feeding the existing
    `coaching_stream.relay` so interruption, failure reasons and one-time finishing behave exactly as today.
    Tests drive it with fake chunks: no tools, one tool, two rounds, a tool error, hitting the limits, a stream that
    dies mid-tool.
-4. **Digest evidence.** `build_report` gains a digest mode. New conversations on a tools-capable model start from
+4. **Digest evidence (done 2026-12-14, local, behind `COACH_TOOLS_ENABLED`).** `coaching_digest.py` condenses the report; `build_report(digest=True)`, the weekly call, the daily check-in (adds a protected `current_block`) and joint calls use it when the switch is on, and the evidence records `mode: "digest"`. Existing conversations and switch-off behaviour are unchanged; a digest conversation is always offered the lookups. `coaching.DIGEST_NOTE` is the short instruction that says what the digest holds (the rest of step 5 is still to do). Tests: `tests/test_coaching_digest.py`. Still to do: measure the real digest on the dev copy and a real Sonnet 5.5 weekly call. Original wording follows.
+   `build_report` gains a digest mode. New conversations on a tools-capable model start from
    the digest; existing conversations and non-tool models keep the full report (the evidence records which
    mode it is in). The weekly call and the daily check-in both get the current block and last week up front,
    which is the direct fix for #288.

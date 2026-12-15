@@ -193,6 +193,14 @@ class ToolLoopTests(unittest.TestCase):
         events(agent.run(provider, original, tools()))
         self.assertEqual(original, [{'role': 'user', 'content': 'hi'}])
 
+    def test_a_first_round_the_caller_already_sent_is_used_instead_of_a_new_request(self):
+        first = iter([call_piece(index=0, id='1', name='plan_document', arguments='{}'), DONE])
+        provider = FakeProvider([text('After the lookup.'), DONE])
+        items = events(agent.run(provider, [{'role': 'user', 'content': 'hi'}], tools(), first=first))
+        self.assertEqual(reply_of(items), 'After the lookup.')
+        self.assertEqual(len(provider.requests), 1, 'only the second round is opened by the loop')
+        self.assertEqual(provider.requests[0]['messages'][-1]['role'], 'tool')
+
     def test_a_cut_off_reply_reports_its_finish_reason(self):
         items = events(agent.run(FakeProvider([text('Half', finish='length'), DONE]), [], tools()))
         self.assertEqual(items[-2]['choices'][0]['finish_reason'], 'length')

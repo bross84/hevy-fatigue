@@ -14,6 +14,7 @@ from database import CoachingConversation, CoachingTurn
 from rackbook.config import database_path
 import coaching
 import coaching_compact
+import coaching_digest
 
 
 class WeekReviewInput(BaseModel):
@@ -124,11 +125,22 @@ def compact_report(report, context):
     return result
 
 
-def prepare(db,data,monitoring):
+def prepare(db,data,monitoring,digest=False):
+    """Freeze the weekly conversation. digest=True starts from the short digest (coaching_digest) for a coach that
+    can look things up; otherwise the full, trimmed report as before. An existing conversation is never rebuilt."""
     review_id=identity(data.plan_id,data.kind)
     if db.get(CoachingConversation,review_id):return coaching.conversation(db,review_id)
     context=week_context(data,db)
     live = coaching.live_planning(review_id)
+    if digest:
+        evidence=coaching.build_report(db,monitoring_context=monitoring,digest=True)
+        evidence['week_context']=coaching_digest.week_digest(context)
+        try:
+            coaching.messages(dict(evidence=evidence, turns=[]), ' ' * coaching.MAX_MESSAGE_CHARS, live=live, lookups=True)
+        except coaching.ContextBudgetError as exc:
+            raise ValueError('The weekly digest still exceeds the review budget. '
+                             'No AI review was sent and no training records were changed.') from exc
+        return coaching.save_conversation(db,review_id,evidence)
     # Reserve the largest accepted first message, actual instructions and current live
     # planning state. messages() rechecks the actual request before a turn is committed.
     first_message = ' ' * coaching.MAX_MESSAGE_CHARS

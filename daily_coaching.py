@@ -6,6 +6,7 @@ from pydantic import BaseModel
 import database
 from database import DailyReadiness, CoachingConversation
 import coaching
+import coaching_digest
 import joint_baseline
 from rackbook.local_day import local_today
 
@@ -53,7 +54,9 @@ def joint_summary(db, day):
         for key, r in state['regions'].items()})
 
 
-def prepare(db, day, history):
+def prepare(db, day, history, digest=False):
+    """Freeze the daily interpretation. digest=True adds the plans outline (which plan, which days are done, the
+    planned sets) so the coach never has to guess the block, and protects it from the size trimming (#288)."""
     if day > local_today():
         raise ValueError('Future check-ins cannot receive a daily interpretation.')
     observed = observation(db,day)
@@ -90,6 +93,7 @@ def prepare(db, day, history):
         motivation_checkins=report['motivation_checkins'][-6:],
         confirmed_session_checkins=report['confirmed_session_checkins'][-6:],
         saved_plans=report['saved_plans'][:3],
+        **(dict(current_block=coaching_digest.plan_outline(report['saved_plans'],report['plan_completions'],limit=3)) if digest else {}),
         prior_review_excerpts=[dict(id=r['id'],evidence_date=r['evidence_date'],
             turns=[dict(message=t['message'][:2000],response=t['response'][:2000]) for t in r['turns'][-2:]])
             for r in report['prior_review_excerpts'] if r['evidence_date'][:10]<str(day)][:2],
@@ -98,7 +102,7 @@ def prepare(db, day, history):
             'Historical range uses prior eligible smoothed scores, not a validated optimal zone. Being typical does not prove good recovery; low fatigue does not require extra training.',
             'Recent detail: four sessions, exercises seen within 28 days (full-window exposure summaries, latest four microcycle rows each), 14 prior daily check-ins, six motivation/confirmation records, three saved plans and up to two prior programming reviews with two completed turns each (2000 characters per message). Saved plans are current intent at capture, not historical execution. Prior AI advice is not proof of execution or benefit.',
             'Missing observations remain unknown. A gap in stored training is not proof of poor recovery or of no unrecorded training.'
-        ])
+        ]+(['current_block outlines the current plans (not archived, active first) with each day trained, skipped or pending and its planned sets. It is kept whole when other detail is cut for size.'] if digest else []))
     # Bounded context with explicit omissions; always retain current ratings/range.
     for section in ('prior_review_excerpts','saved_plans','recent_sessions','exercises','confirmed_session_checkins','motivation_checkins'):
         while len(coaching.encode(evidence))>36000 and evidence[section]:
