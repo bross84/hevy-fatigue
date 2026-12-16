@@ -14,6 +14,7 @@
 <script src="/training/static/weekly-summary.js?v=1"></script>
 <script src="/static/daily-coach.js?v=6"></script>
 <script src="/static/joint-call.js?v=1"></script>
+<script src="/static/ai-context.js?v=1"></script>
 <script src="/static/weekly-review.js?v=7"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
@@ -3787,6 +3788,10 @@ body.ai-open main {
 </div>
 
 <script>
+// AI Coach context text lives in static/ai-context.js (#146).
+const { fmtText: _aiFmtText, fmtNum: _aiFmtNum, jointStateLevel: _aiJointStateLevel,
+  preview: _buildAIContextPreviewFromSnapshot, escapeHtml: _aiEscapeHtml } = AiContext;
+
 // ═══ Theme ════════════════════════════════════════════
 function getCSSVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -4638,111 +4643,6 @@ function _setAIChatConfiguredState(configured) {
   if (reviewBtn) reviewBtn.disabled = !aiChatConfigured || aiChatStreaming || aiReviewLoading;
 }
 
-function _aiFmtText(value) {
-  if (value === null || value === undefined) return 'N/A';
-  const text = String(value).trim();
-  return text ? text : 'N/A';
-}
-
-function _aiFmtNum(value, decimals = 2) {
-  if (value === null || value === undefined || value === '') return 'N/A';
-  const n = Number(value);
-  return Number.isFinite(n) ? n.toFixed(decimals) : _aiFmtText(value);
-}
-
-function _aiJointStateLevel(stateValue) {
-  if (stateValue && typeof stateValue === 'object') {
-    return _aiFmtText(stateValue.level);
-  }
-  return _aiFmtText(stateValue);
-}
-
-function _buildAIContextPreviewFromSnapshot(snapshot) {
-  const today = new Date();
-  const todayDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const combined = snapshot?.combined_score || {};
-  const subjective = snapshot?.subjective_breakdown || {};
-  const subjectiveRaw = subjective.raw || {};
-  const soreness = subjectiveRaw.soreness || {};
-  const objective = snapshot?.objective_breakdown || {};
-  const training = snapshot?.training_load || {};
-  const joint = snapshot?.joint_advisory || {};
-  const jointRaw = joint.raw || {};
-  const jointState = joint.state || {};
-  const lines = [
-    'You are an S&C assistant helping interpret this athlete snapshot.',
-    `Date: ${_aiFmtText(snapshot?.date || todayDate)}`,
-    '',
-    'Scores:',
-    `Combined Score: ${_aiFmtNum(combined.combined_score)}`,
-    `Subjective Score: ${_aiFmtNum(combined.subjective_score)}`,
-    `Objective Score: ${_aiFmtNum(combined.objective_score)}`,
-    '',
-    'Check-in Details:',
-  ];
-
-  if (snapshot?.checkin_exists) {
-    lines.push(`Tiredness: ${_aiFmtText(subjectiveRaw.tiredness)}`);
-    lines.push(`Perceived Recovery: ${_aiFmtText(subjectiveRaw.perceived_recovery)}`);
-    lines.push(`Sore Quad: ${_aiFmtText(soreness.sore_quad_dom)}`);
-    lines.push(`Sore Posterior: ${_aiFmtText(soreness.sore_posterior)}`);
-    lines.push(`Sore Upper Push: ${_aiFmtText(soreness.sore_upper_push)}`);
-    lines.push(`Sore Upper Pull: ${_aiFmtText(soreness.sore_upper_pull)}`);
-    lines.push(`Sore Arms: ${_aiFmtText(soreness.sore_arms)}`);
-    lines.push(`Joint Upper Raw: ${_aiFmtText(subjectiveRaw.joint_upper)}`);
-    lines.push(`Joint Lower Raw: ${_aiFmtText(subjectiveRaw.joint_lower)}`);
-  } else {
-    lines.push('No check-in recorded for today');
-  }
-
-  lines.push('');
-  lines.push('Joint Advisory:');
-  lines.push(`Upper Raw: ${_aiFmtText(jointRaw.upper)}`);
-  lines.push(`Lower Raw: ${_aiFmtText(jointRaw.lower)}`);
-  lines.push(`Upper State: ${_aiJointStateLevel(jointState.upper)}`);
-  lines.push(`Lower State: ${_aiJointStateLevel(jointState.lower)}`);
-  lines.push('');
-  lines.push('Training Load:');
-  lines.push(`ATL: ${_aiFmtNum(training.atl)}`);
-  lines.push(`CTL: ${_aiFmtNum(training.ctl)}`);
-  lines.push(`TSB: ${_aiFmtNum(training.tsb)}`);
-  lines.push('');
-  lines.push('Volume Baseline:');
-  lines.push(`7-day Load Volume: ${_aiFmtNum(objective.seven_day_load_volume)}`);
-  lines.push(`6-month Weekly Avg Load Volume: ${_aiFmtNum(objective.six_month_weekly_avg_load_volume)}`);
-  lines.push(`Volume Ratio: ${_aiFmtNum(objective.ratio, 4)}`);
-  lines.push('');
-  lines.push('Last 7 Days Sessions:');
-
-  const recentSessions = [];
-  const sessions = Array.isArray(snapshot?.last_10_session_classifications)
-    ? snapshot.last_10_session_classifications
-    : [];
-  const cutoff = new Date();
-  cutoff.setHours(0, 0, 0, 0);
-  cutoff.setDate(cutoff.getDate() - 6);
-
-  sessions.forEach(session => {
-    const rawDate = session?.workout_date;
-    if (!rawDate) return;
-    const parsed = new Date(`${rawDate}T00:00:00`);
-    if (Number.isNaN(parsed.getTime())) return;
-    if (parsed >= cutoff) recentSessions.push(session);
-  });
-
-  if (!recentSessions.length) {
-    lines.push('No sessions in the last 7 days');
-  } else {
-    recentSessions.forEach(session => {
-      lines.push(
-        `Session: ${_aiFmtText(session.workout_date)} | ${_aiFmtText(session.workout_title)} | sRPE=${_aiFmtNum(session.srpe)}`
-      );
-    });
-  }
-
-  return lines.join('\n');
-}
-
 function setAIContextPreview(text) {
   const el = document.getElementById('ai-chat-context-preview');
   if (!el) return;
@@ -4758,15 +4658,6 @@ function toggleAIContextPreview() {
   btn.textContent = visible ? 'show context' : 'hide context';
 }
 
-function _aiEscapeHtml(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/\n/g, '<br>');
-}
 
 // referenceUrls lets a caller outside the AI Coach tab (the Dashboard's own inline coaching chat)
 // pass its own conversation's reference list explicitly, instead of this always reading the AI Coach

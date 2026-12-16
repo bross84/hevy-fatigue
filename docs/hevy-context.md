@@ -2593,3 +2593,15 @@ The work inside the four largest host routes moved unchanged out of `main.py`; e
   is now `exercise_mappings.sync_to_canonical_title`, kept in `main.py` under the old name for the canonical routes.
 No behaviour, schema, route or dependency change; `main.py` is about 870 lines shorter. The dashboard script remains
 in #146.
+
+## Dashboard AI Coach context text in its own file (2026-12-15, local; #146 step 3a)
+
+The first slice of the dashboard script: the AI Coach "show context" text built from the diagnostics snapshot, its
+text/number formatters and the chat's HTML escaper moved unchanged from `static/index.html` to `static/ai-context.js`
+(`?v=1`), one frozen `AiContext` object with `fmtText`, `fmtNum`, `jointStateLevel`, `preview(snapshot, now)` and
+`escapeHtml`. It reads no page, storage or network; `preview` takes the current time so tests can fix it, and the page
+passes none. The dashboard loads it before `weekly-review.js` (which uses the escaper) and keeps the old names
+(`_aiFmtText`, `_aiFmtNum`, `_aiJointStateLevel`, `_buildAIContextPreviewFromSnapshot`, `_aiEscapeHtml`) through one
+`const` at the top of its main script, so nothing is used before it exists. `tests/test_ai_context.cjs` runs the real
+file. No behaviour, look, schema, route or dependency change. The rest of the dashboard script (about 5,000 inline
+lines) remains for later slices of #146.

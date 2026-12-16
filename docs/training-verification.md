@@ -2381,3 +2381,17 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   recent session details and an unknown one, and three refused mapping saves (unknown number, unknown exercise ID,
   percentages not summing to 1). A successful mapping save was not run on the data copy; the existing tests cover it.
 - Not checked: deployed data.
+
+## Dashboard AI context file release evidence (2026-12-15, local; #146 step 3a)
+
+- Node: new `tests/test_ai_context.cjs` and all 69 `.cjs` files pass. A one-off comparison of the old page functions
+  and the new file on 136 cases (every formatter on 14 kinds of value, the escaper and 65 snapshots with and without a
+  check-in, joint states, load and sessions around the 7-day edge) was identical.
+- Python: `-s tests` 551 tests, only the 7 Windows-only `test_host_lifespan.py` failures also on `main` (#300);
+  `-s rackbook/tests -t .` 679 tests, one error (`pywebpush` not installed in this local Python; unrelated).
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and serves `/static/ai-context.js?v=1`,
+  referenced by the dashboard.
+- Mocked preview (`tools.preview_app`): the dashboard loads `ai-context.js?v=1`; `loadAIContext()` fills the AI Coach
+  context panel from the mock snapshot (date, scores, "No sessions in the last 7 days"); the page's `_aiEscapeHtml` is
+  the file's escaper. Console: only the usual 404.
+- Not checked: physical phone, deployed data, a live AI chat reply.
