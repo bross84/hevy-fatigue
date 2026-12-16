@@ -2566,3 +2566,14 @@ check-in handling, pathways, labels-retired scoring and the session RPE feel che
 schema, route or dependency change. Tests are unchanged; the recorded remote baseline, the pattern-gap test and the
 frozen-date trial replay all pass. Diagnostics and the AI prompt builder, the heavy routes and the dashboard script
 remain in #146.
+
+## Diagnostics layout and AI prompt text in their own files (2026-12-15, local; #146 step 2b)
+
+The AI chat system prompt text moved unchanged from `_build_ai_system_prompt` in `main.py` to `ai_prompt.build(snapshot,
+db, today_date)`; it still lists the last three host sessions with their feel notes. The check-in arithmetic and the
+layout of the diagnostics snapshot moved to `diagnostics_snapshot.assemble(...)`, which reads nothing itself.
+`main.py` keeps `_build_diagnostics_snapshot` and `_build_ai_system_prompt` under the same names and still does the
+data gathering (training load, pattern history, check-in, daily recommendation, calibration, recommendation v2 and
+recent sessions), because that leans on about eight other scoring helpers that stay in `main.py` for now. Tests that
+patch `main._build_diagnostics_snapshot` are unchanged and still take effect. No behaviour, schema, route or
+dependency change. The heavy routes and the dashboard script remain in #146.
