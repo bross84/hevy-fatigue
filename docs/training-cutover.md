@@ -1326,3 +1326,9 @@ Rollback is the previous image.
 No schema, route or dependency change; the image gains `ai_prompt.py` and `diagnostics_snapshot.py`. After a release,
 confirm Settings diagnostics loads and an AI chat answer still quotes today's recommendation and training load.
 Rollback is the previous image.
+
+## Heavy host routes' service files (2026-12-15, pending; #146 step 2c)
+
+No schema, route or dependency change; the image gains `volfatigue.py`, `session_detail.py`, `exercise_report.py`
+and `exercise_mappings.py`. After a release, open the Vol-Fatigue view, a session in the Workouts log, an exercise's
+detail page, and save one movement-pattern mapping, and confirm each looks as before. Rollback is the previous image.

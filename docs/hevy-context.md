@@ -2577,3 +2577,19 @@ data gathering (training load, pattern history, check-in, daily recommendation, 
 recent sessions), because that leans on about eight other scoring helpers that stay in `main.py` for now. Tests that
 patch `main._build_diagnostics_snapshot` are unchanged and still take effect. No behaviour, schema, route or
 dependency change. The heavy routes and the dashboard script remain in #146.
+
+## Heavy host routes' work in service files (2026-12-15, local; #146 step 2c)
+
+The work inside the four largest host routes moved unchanged out of `main.py`; each route keeps its web parts
+(parsing inputs, "not found" and bad-input errors, today's dates so tests can freeze them):
+- `/api/volfatigue/summary` → `volfatigue.summary(db, start, end, ...)`; the route still parses and defaults the dates.
+- `/api/workout-sessions/{id}` → `session_detail.build(db, session_row, conditioning_scale=...)`; the route still finds
+  the session or returns 404.
+- `/api/exercises/metrics` → `exercise_report.detail(...)` (None becomes the 404) and `exercise_report.listing(...)`;
+  `_derive_pattern` is now `exercise_report.derive_pattern`, kept in `main.py` under the old name.
+- `PUT /api/exercises/mappings/{key}` → `exercise_mappings.update(db, key, data)`, which raises
+  `exercise_mappings.ServiceError(status, detail)` where it used to raise the HTTP error; the route turns it back into
+  the same response, and nothing is committed when one is raised before the commit. `_sync_mapping_to_canonical_title`
+  is now `exercise_mappings.sync_to_canonical_title`, kept in `main.py` under the old name for the canonical routes.
+No behaviour, schema, route or dependency change; `main.py` is about 870 lines shorter. The dashboard script remains
+in #146.
