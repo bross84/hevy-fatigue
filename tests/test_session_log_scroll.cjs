@@ -5,6 +5,8 @@ const html=fs.readFileSync('static/index.html','utf8');
 const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return html.slice(a,b);};
 
 const helpers=between('// Session Log filters (#200)','function setSessionLogFilter');
+// The session text helpers run from their own file (#146); loaded with the page's names.
+const sessionText=fs.readFileSync('static/session-log-text.js','utf8')+';const {backupChip:_sessionBackupChip,scoringChip:_sessionScoringChip,statusNote:_sessionStatusNote,detailMetric:_sessionDetailMetric,exerciseList:_sessionDetailExerciseList,lb:_lb,statCell:_statCell,setList:_sessionSetList,sorenessButton:_sessionSorenessButton}=SessionLogText.create({escHtml:s=>escHtml(s),fmt1:n=>_fmt1(n)});';
 const scroll=between('// Older sessions load as the list nears its end (#234)','function _resetSessionLogDetail');
 const render=between('function sessionRpeOptions(','\nasync function loadSessionLog');
 const loaders=between('async function loadSessionLog()','// ═══ Exercises info toggle');
@@ -31,7 +33,7 @@ function setup({observer=true}={}){
   context.escHtml=v=>String(v);context.ensureTrainingLoadPayload=()=>Promise.resolve(null);context.loadArchivedWorkouts=()=>{};
   vm.runInContext('const SESSION_LOG_PAGE_SIZE=50;let sessionLogRows=[],sessionLogOffset=0,sessionLogHasMore=false,sessionLogFilter="all",sessionLogFatiguePayload=null;'+
     'let sessionLogObserver=null,sessionLogLoading=false,sessionLogLoadFailed=false,sessionLogGen=0;function _fmt1(v){return Number(v).toFixed(1);}'+
-    helpers+scroll+render+'\n'+loaders+';this.state=()=>({rows:sessionLogRows.length,more:sessionLogHasMore,offset:sessionLogOffset});'+
+    sessionText+helpers+scroll+render+'\n'+loaders+';this.state=()=>({rows:sessionLogRows.length,more:sessionLogHasMore,offset:sessionLogOffset});'+
     ';this.setFilter=f=>{sessionLogFilter=f;};this.load=loadSessionLog;this.more=loadMoreSessionLog;this.draw=renderSessionLog;',context);
   const rows=(n,from)=>Array.from({length:n},(_,i)=>({hevy_workout_id:'w'+(from+i),workout_title:'S'+(from+i),workout_date:'2026-01-01',lifting_sets:5,verification_status:'verified'}));
   const reply=(list,ok=true)=>()=>Promise.resolve({ok,json:()=>Promise.resolve(ok?list:{detail:'boom'})});

@@ -2605,3 +2605,17 @@ passes none. The dashboard loads it before `weekly-review.js` (which uses the es
 `const` at the top of its main script, so nothing is used before it exists. `tests/test_ai_context.cjs` runs the real
 file. No behaviour, look, schema, route or dependency change. The rest of the dashboard script (about 5,000 inline
 lines) remains for later slices of #146.
+
+## Dashboard Session Log text in its own file (2026-12-15, local; #146 step 3b)
+
+The Workouts tab's Session Log text builders moved unchanged from `static/index.html` to
+`static/session-log-text.js` (`?v=1`): `SessionLogText.create({ escHtml, fmt1 })` returns a frozen set of
+`backupChip`, `scoringChip`, `statusNote`, `detailMetric`, `exerciseList`, `lb`, `statCell`, `setList` and
+`sorenessButton`. They only build HTML text from the data given and read no page, storage or network; the page passes
+in its own `escHtml` and `_fmt1`. The functions keep their old indentation so their HTML text is byte-for-byte the
+same. The dashboard keeps the old names (`_sessionBackupChip`, `_sessionScoringChip`, `_sessionStatusNote`,
+`_sessionDetailMetric`, `_sessionDetailExerciseList`, `_lb`, `_statCell`, `_sessionSetList`,
+`_sessionSorenessButton`) through one `const` at the top of its main script. The filter, fatigue annotation and
+"load more" helpers that read page state stay in the page. `tests/test_session_log_text.cjs` runs the real file;
+`test_session_log_ui`, `test_session_log_scroll` and `test_workouts_archive_ui` load it before their page slices. No
+behaviour, look, schema, route or dependency change.
