@@ -2347,3 +2347,15 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   100 × 1 @8 and 80 × 5 @5.5 and Squat's TS is 220.5 lb × 1 @8 (e1RM 236.3). No console errors in this session.
 - Not checked: physical phone, deployed data, save recovery after an interrupted save in the browser (covered by
   `tests/test_save_recovery_ui.cjs`).
+
+## Host training-stress file release evidence (2026-12-15, local; #146 step 2a)
+
+- Python: `-s tests` 551 tests, only the 7 Windows-only `test_host_lifespan.py` failures also on `main` (#300);
+  `-s rackbook/tests -t .` 679 tests, one error (`pywebpush` not installed in this local Python; unrelated).
+  `test_training_integration` (recorded remote baseline), `test_pattern_recovery` (frozen date) and
+  `rackbook.tests.test_fatigue_trial_legacy` (frozen-date replay) pass; they failed in a first draft that read the
+  clock inside the new module, which is why today's date is now passed in.
+- Node: all `.cjs` files pass.
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and `/api/training-load?days=7` returns
+  today's ATL 55.31, CTL 50.38, TSB -4.93 and per-pattern loads on the dev data copy.
+- Not checked: deployed data.

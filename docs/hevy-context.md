@@ -2552,3 +2552,17 @@ the local-first commit, recovery and the Hevy backup are untouched (ADR 0003). A
 `test_log_rpe_entry`, `test_log_save_confirmation`, `test_log_soreness`, `test_mesocycle_ui`,
 `tests/test_draft_transfer`) load it before their page slice. No behaviour, look, schema, route or dependency change.
 This finishes the logger maths in #146; the host calculations and the dashboard script remain.
+
+## Host training-stress maths in its own file (2026-12-15, local; #146 step 2a)
+
+`calculate_stress_scores` (the daily stress score across the four pathways) and the ATL/CTL/TSB walk from
+`_compute_training_load` moved unchanged from `main.py` to the new host module `training_load.py`
+(`calculate_stress_scores` and `compute`). `main.py` keeps `calculate_stress_scores` as the same name and keeps
+`_compute_training_load` as a short wrapper that reads the conditioning and hypertrophy scaling settings, the
+included-through day and today's date, then calls `training_load.compute`. Today is passed in on purpose: the historical
+fatigue-trial replay (`rackbook/fatigue_trial_legacy.py`) freezes `main.date_type`, and the moved maths must follow it.
+The module uses the host SQLAlchemy session it is given and nothing from Rackbook logging. Same-day cutoff, missing
+check-in handling, pathways, labels-retired scoring and the session RPE feel check are unchanged. No behaviour,
+schema, route or dependency change. Tests are unchanged; the recorded remote baseline, the pattern-gap test and the
+frozen-date trial replay all pass. Diagnostics and the AI prompt builder, the heavy routes and the dashboard script
+remain in #146.
