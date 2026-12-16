@@ -1337,3 +1337,14 @@ detail page, and save one movement-pattern mapping, and confirm each looks as be
 
 No schema, route or dependency change. After a release, confirm `/static/ai-context.js?v=1` is served, the AI Coach
 "show context" panel fills in, and a chat message with `<` or `&` in it shows as typed. Rollback is the previous image.
+
+## Dashboard Session Log text file (2026-12-15, pending; #146 step 3b)
+
+No schema, route or dependency change. After a release, confirm `/static/session-log-text.js?v=1` is served, then open
+Workouts: the session chips show, and opening a session shows its sets, E1RM, volume and stress as before.
+Rollback is the previous image.
+
+## Dashboard data helpers file (2026-12-15, pending; #146 step 3c)
+
+No schema, route or dependency change. After a release, confirm `/static/dashboard-data.js?v=1` is served, the
+readiness card and pattern table draw, and the Vol-Fatigue card shows the last 4 weeks. Rollback is the previous image.

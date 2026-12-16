@@ -2395,3 +2395,32 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   context panel from the mock snapshot (date, scores, "No sessions in the last 7 days"); the page's `_aiEscapeHtml` is
   the file's escaper. Console: only the usual 404.
 - Not checked: physical phone, deployed data, a live AI chat reply.
+
+## Dashboard Session Log text file release evidence (2026-12-15, local; #146 step 3b)
+
+- Node: new `tests/test_session_log_text.cjs` and all 70 `.cjs` files pass. A one-off comparison of the old page
+  functions and the new file on 1,647 cases (every chip and note over 540 session states, metric cells, pounds, exercise
+  lists and set lists from app-saved and Hevy-only workouts) was byte-identical. A first draft that re-indented the
+  functions changed the spacing inside their HTML text, and one call still named the page's `_fmt1`; both were fixed
+  before this run.
+- Python: `-s tests` 551 tests, only the 7 Windows-only `test_host_lifespan.py` failures also on `main` (#300);
+  `-s rackbook/tests -t .` 679 tests, one error (`pywebpush` not installed in this local Python; unrelated).
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and serves `/static/session-log-text.js?v=1`.
+- Mocked preview (`tools.preview_app`): the dashboard loads `session-log-text.js?v=1`; the mock has no sessions, so two
+  sample sessions were drawn in the Workouts tab and showed "Backing up to Hevy", "3 of 18 sets not scored: no RPE"
+  and "Counted as session RPE × minutes."; a sample set list showed W 132.3 × 5, 1 220.5 × 3 @8 and its E1RM, volume and
+  stress cells. Console: only the usual 404.
+- Not checked: physical phone, deployed data.
+
+## Dashboard data helpers file release evidence (2026-12-15, local; #146 step 3c)
+
+- Node: new `tests/test_dashboard_data.cjs` and all 71 `.cjs` files pass. A one-off comparison of the old page
+  functions and the new file on 89 cases (state classes, pattern/joint defaults, date labels, trend slices and rolling
+  averages, and Vol-Fatigue ranges) was identical.
+- Python: `-s tests` 551 tests, only the 7 Windows-only `test_host_lifespan.py` failures also on `main` (#300);
+  `-s rackbook/tests -t .` 679 tests, one error (`pywebpush` not installed in this local Python; unrelated).
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and serves `/static/dashboard-data.js?v=1`.
+- Mocked preview (`tools.preview_app`): the dashboard loads `dashboard-data.js?v=1`; the readiness card and the
+  five-row pattern stress table draw; the Vol-Fatigue card's default range is 2026-11-17 to 2026-12-15 (4 weeks).
+  Console: only the usual 404.
+- Not checked: physical phone, deployed data.

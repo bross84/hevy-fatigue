@@ -3,6 +3,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync('static/index.html','utf8');
 const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return html.slice(a,b);};
+// The session text helpers run from their own file (#146); load it as the page does, with its names.
+const sessionText=fs.readFileSync('static/session-log-text.js','utf8');
+const sessionHook='const {backupChip:_sessionBackupChip,scoringChip:_sessionScoringChip,statusNote:_sessionStatusNote,detailMetric:_sessionDetailMetric,exerciseList:_sessionDetailExerciseList,lb:_lb,statCell:_statCell,setList:_sessionSetList,sorenessButton:_sessionSorenessButton}=SessionLogText.create({escHtml:s=>escHtml(s),fmt1:n=>_fmt1(n)});';
 
 // The queue and the label picker are gone everywhere.
 for(const gone of ['Session Verification Queue','loadSessionVerificationQueue','verifySessionFromCard','sv-modality',
@@ -11,10 +14,10 @@ for(const gone of ['Session Verification Queue','loadSessionVerificationQueue','
 
 const fns=between('// Session Log filters (#200)','function setSessionLogFilter');
 const render=between('function renderSessionLog(','\nfunction ');
-const save=between('async function saveSessionLogEdit','function _sessionDetailMetric');
+const save=between('async function saveSessionLogEdit','async function _sorenessRequest');
 const context=vm.createContext({});
-vm.runInContext('let sessionLogFilter="all";function _fmt1(v){return Number(v).toFixed(1);}let sessionLogFatiguePayload=null;'+fns+
-  ';this.setFilter=f=>{sessionLogFilter=f;};',context);
+vm.runInContext(sessionText+';let sessionLogFilter="all";function _fmt1(v){return Number(v).toFixed(1);}function escHtml(s){return String(s);}let sessionLogFatiguePayload=null;'+sessionHook+fns+
+  ';this.setFilter=f=>{sessionLogFilter=f;};this._sessionScoringChip=_sessionScoringChip;this._sessionStatusNote=_sessionStatusNote;',context);
 
 const lift={lifting_sets:18,unscored_sets:3,scored_by:'sets',srpe:null};
 const fullyRated={lifting_sets:12,unscored_sets:0,scored_by:'sets',srpe:7};
@@ -90,7 +93,7 @@ assert.match(between('async function toggleSessionDetail','\nfunction '),/traini
 const detailCtx=vm.createContext({});
 vm.runInContext('function escHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}'+
   'function _fmt1(n){return (Math.round(Number(n)*10)/10).toFixed(1);}'+
-  between('// Sets in the order they were done (#198)','async function _sorenessRequest'),detailCtx);
+  sessionText+';'+sessionHook+'this._sessionSetList=_sessionSetList;this._sessionSorenessButton=_sessionSorenessButton;',detailCtx);
 const hostDetail={exercises:[{exercise_title:'Squat (Barbell)',exercise_id:'sq',notes:'Belt on top set',top_e1rm:361.2,total_volume:2260,total_reps:8,
                                stress:{rated_sets:1,central:3.5,peripheral:4.25,total:7.75}},
                              {exercise_title:'Bench Press (Barbell)',exercise_id:'bp',notes:null,top_e1rm:null,total_volume:925,total_reps:5,

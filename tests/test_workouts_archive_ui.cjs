@@ -3,10 +3,12 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync('static/index.html','utf8');
 const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,'missing '+start);return html.slice(a,b);};
-for(const name of ['_sessionBackupChip','deleteSavedWorkout','loadArchivedWorkouts','restoreArchivedWorkout','_renderSessionDetailBody'])
+for(const name of ['deleteSavedWorkout','loadArchivedWorkouts','restoreArchivedWorkout','_renderSessionDetailBody'])
   assert.equal(html.split('function '+name+'(').length-1,1,'defined once: '+name);
 
-const chip=between('function _sessionBackupChip','function _sessionScoringChip');
+// The backup chip runs from static/session-log-text.js (#146); the page keeps its name.
+const chip=fs.readFileSync('static/session-log-text.js','utf8')+';const _sessionBackupChip=SessionLogText.create({escHtml:s=>escHtml(s),fmt1:String}).backupChip;';
+assert.match(html,/backupChip: _sessionBackupChip/);
 const detail=between('function _renderSessionDetail(detail)','function _renderSessionDetailBody');
 const actions=between('async function deleteSavedWorkout','async function toggleSessionDetail');
 const wrap={innerHTML:''};
