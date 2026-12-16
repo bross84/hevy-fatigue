@@ -1314,3 +1314,9 @@ No schema, route or dependency change. After a release, confirm `/training/stati
 then save a short workout with a TS set and confirm it saves locally first, its sets and RPEs are exact and the TS
 updates. A save already frozen on a phone before the release keeps its stored payload and is not rebuilt.
 Rollback is the previous image.
+
+## Host training-stress file (2026-12-15, pending; #146 step 2a)
+
+No schema, route or dependency change; the image gains `training_load.py`. After a release, confirm the dashboard's
+training load (ATL/CTL/TSB and the pattern loads) matches the values shown just before the release.
+Rollback is the previous image.
