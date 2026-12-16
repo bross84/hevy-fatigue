@@ -1348,3 +1348,9 @@ Rollback is the previous image.
 
 No schema, route or dependency change. After a release, confirm `/static/dashboard-data.js?v=1` is served, the
 readiness card and pattern table draw, and the Vol-Fatigue card shows the last 4 weeks. Rollback is the previous image.
+
+## Dashboard exercise text file (2026-12-15, pending; #146 step 3d)
+
+No schema, route or dependency change. After a release, confirm `/static/exercise-text.js?v=1` is served, the
+Exercises list shows its "last trained" labels and pattern chips, an exercise's detail shows its trend tags, and the
+dashboard's "Up next" card lists the planned sets. Rollback is the previous image.

@@ -2424,3 +2424,17 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   five-row pattern stress table draw; the Vol-Fatigue card's default range is 2026-11-17 to 2026-12-15 (4 weeks).
   Console: only the usual 404.
 - Not checked: physical phone, deployed data.
+
+## Dashboard exercise text file release evidence (2026-12-15, local; #146 step 3d)
+
+- Node: new `tests/test_exercise_text.cjs` and all 72 `.cjs` files pass. A one-off comparison of the old page
+  functions and the new file was identical on 93 cases (labels, chips, values, chart labels, planned sets) plus 360
+  trend-tag cases built in `exerciseTrendSummary`'s real shape (288 of them produce a tag).
+- Python: `-s tests` 551 tests, only the 7 Windows-only `test_host_lifespan.py` failures also on `main` (#300);
+  `-s rackbook/tests -t .` 679 tests, one error (`pywebpush` not installed in this local Python; unrelated).
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder, started cleanly and serves `/static/exercise-text.js?v=1`.
+  The mocked preview has no exercise history, so the Exercises page was viewed read-only on the dev container's data
+  copy: the list shows "Today" labels and Push/Knee/Pull chips with their classes; a squat's detail shows "Today" and
+  the trend tags "Load · Gaining +7.6%" and "e1RM · Gaining +4.6%". Opening the page started the container's usual
+  Hevy read sync into its copy. Console: only the usual 404.
+- Not checked: physical phone, deployed data.
