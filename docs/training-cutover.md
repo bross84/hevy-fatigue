@@ -1320,3 +1320,9 @@ Rollback is the previous image.
 No schema, route or dependency change; the image gains `training_load.py`. After a release, confirm the dashboard's
 training load (ATL/CTL/TSB and the pattern loads) matches the values shown just before the release.
 Rollback is the previous image.
+
+## Diagnostics and AI prompt files (2026-12-15, pending; #146 step 2b)
+
+No schema, route or dependency change; the image gains `ai_prompt.py` and `diagnostics_snapshot.py`. After a release,
+confirm Settings diagnostics loads and an AI chat answer still quotes today's recommendation and training load.
+Rollback is the previous image.
