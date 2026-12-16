@@ -2629,3 +2629,18 @@ frozen `DashboardData` object: `stateClass`, `safePatternStatus`, `safeJointAdvi
 and the page passes none. The page keeps the old underscore names through one `const` at the top of its main script.
 `tests/test_dashboard_data.cjs` runs the real file; `tests/test_recommendation_ui.cjs` loads it instead of cutting
 those three readiness helpers from the page. No behaviour, look, schema, route or dependency change.
+
+## Dashboard exercise and movement-trend text in its own file (2026-12-15, local; #146 step 3d)
+
+The last self-contained dashboard helpers moved unchanged from `static/index.html` to `static/exercise-text.js`
+(`?v=1`): `ExerciseText.create({ escHtml, trendSummary })` returns a frozen set of the Exercises page's pattern-chip
+table, "last trained" label, pattern chip, value format and trend tag, the movement-trend chart's date/metric labels,
+unit and value format, and `plannedSetsText` (the dashboard's "Up next" set summary, e.g. "2x8–10@8, 1x8@8"; the
+logger keeps its own copy). They read no page, storage or network; the page passes in its own `escHtml` and
+`exercise-trends.js`'s `exerciseTrendSummary`, and keeps the old names through one `const` at the top of its main
+script. `tests/test_exercise_text.cjs` runs the real file. No behaviour, look, schema, route or dependency change.
+
+This finishes #146's plan. The logger's maths and text, the host calculations and heavy routes, and the dashboard's
+self-contained helpers (AI context, Session Log text, data helpers, exercise text) each now live in their own file with
+behaviour tests. What stays inline in `static/index.html` (about 4,700 lines) is the code that fetches data and draws
+the page; splitting that further would be a separate, larger piece of work.
