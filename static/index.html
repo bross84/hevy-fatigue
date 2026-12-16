@@ -16,6 +16,7 @@
 <script src="/static/joint-call.js?v=1"></script>
 <script src="/static/ai-context.js?v=1"></script>
 <script src="/static/session-log-text.js?v=1"></script>
+<script src="/static/dashboard-data.js?v=1"></script>
 <script src="/static/weekly-review.js?v=7"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
@@ -3786,6 +3787,11 @@ body.ai-open main {
 </div>
 
 <script>
+// Dashboard data helpers live in static/dashboard-data.js (#146).
+const { stateClass: _stateClass, safePatternStatus: _safePatternStatus, safeJointAdvisory: _safeJointAdvisory,
+  weekdayLabel: _weekdayLabel, dateLabel: _dateLabel, trendSlice: _trendSlice, trendRollingAvg: _trendRollingAvg,
+  vfDateRange: _vfDateRange } = DashboardData;
+
 // Session Log text lives in static/session-log-text.js (#146); escHtml and _fmt1 are this page's own.
 const { backupChip: _sessionBackupChip, scoringChip: _sessionScoringChip, statusNote: _sessionStatusNote,
   detailMetric: _sessionDetailMetric, exerciseList: _sessionDetailExerciseList, lb: _lb, statCell: _statCell,
@@ -7196,42 +7202,6 @@ function _fmt1(n) {
   return Number.isFinite(v) ? v.toFixed(1) : '0.0';
 }
 
-function _stateClass(state) {
-  const k = (state || 'nodata').toLowerCase();
-  if (['large_increase','increase','continue','decrease','large_decrease'].includes(k)) {
-    return `today-state-${k}`;
-  }
-  return 'today-state-nodata';
-}
-
-function _safePatternStatus(r2) {
-  return Object.fromEntries(['knee','hip','push','pull','arms'].map(p => [p, r2?.pattern_status?.[p] || {}]));
-}
-
-function _safeJointAdvisory(r2) {
-  const fallback = {
-    upper: { score: 0, level: 'none', label: null, affected_patterns: [] },
-    lower: { score: 0, level: 'none', label: null, affected_patterns: [] },
-  };
-  if (!r2 || !r2.joint_advisory) return fallback;
-  const upper = r2.joint_advisory.upper || {};
-  const lower = r2.joint_advisory.lower || {};
-  return {
-    upper: {
-      score: Number(upper.score || 0),
-      level: upper.level || 'none',
-      label: upper.label || null,
-      affected_patterns: Array.isArray(upper.affected_patterns) ? upper.affected_patterns : [],
-    },
-    lower: {
-      score: Number(lower.score || 0),
-      level: lower.level || 'none',
-      label: lower.label || null,
-      affected_patterns: Array.isArray(lower.affected_patterns) ? lower.affected_patterns : [],
-    },
-  };
-}
-
 function _renderTodayCards(data, pendingCount) {
   const today = data?.today || {};
   const recV2 = today.recommendation_v2 || null;
@@ -7678,16 +7648,6 @@ function invalidateTodayCaches() {
   _readinessCombinedHistoryPayload = null;
 }
 
-function _weekdayLabel(iso) {
-  const d = new Date(iso + 'T00:00:00');
-  return d.toLocaleDateString(undefined, { weekday: 'short' });
-}
-
-function _dateLabel(iso) {
-  const d = new Date(iso + 'T00:00:00');
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
 function _destroyTodayReadinessChart() {
   if (todayReadinessChart) {
     todayReadinessChart.destroy();
@@ -7887,21 +7847,6 @@ function renderTodayReadinessChart(history) {
     if (swatch) swatch.style.backgroundColor = c.accent;
 }
 
-function _trendSlice(history, days) {
-  if (!Array.isArray(history) || !history.length) return [];
-  if (history.length <= 30) return history;
-  return history.slice(history.length - 30);
-}
-
-function _trendRollingAvg(values, windowDays) {
-  if (!Array.isArray(values) || windowDays <= 0) return values;
-  return values.map((_, i) => {
-    const start = Math.max(0, i - windowDays + 1);
-    const slice = values.slice(start, i + 1);
-    return +(slice.reduce((a, b) => a + b, 0) / slice.length).toFixed(3);
-  });
-}
-
 function _trendChartBaseOptions() {
   const c = themeColors();
   return {
@@ -8052,25 +7997,6 @@ function _renderTrendPatternChart(history, canvasId, windowDays = 14, signal = '
 }
 
 // ═══ Volume · Fatigue chart helpers ═════════════════════════════════════════
-
-function _vfDateRange(activeRange, customStart, customEnd) {
-  if (activeRange === 'custom') {
-    return { start: customStart, end: customEnd };
-  }
-  const endDate = new Date();
-  endDate.setHours(0, 0, 0, 0);
-  const startDate = new Date(endDate);
-  startDate.setDate(startDate.getDate() - (activeRange * 7));
-  
-  const formatISO = (d) => {
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  };
-  
-  return { start: formatISO(startDate), end: formatISO(endDate) };
-}
 
 function _vfBuildBarLineChart(canvasId, barData, barLabel, barColor, barAxisTitle, readinessData, labels, rawData) {
   const c = themeColors();

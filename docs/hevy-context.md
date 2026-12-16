@@ -2619,3 +2619,13 @@ same. The dashboard keeps the old names (`_sessionBackupChip`, `_sessionScoringC
 "load more" helpers that read page state stay in the page. `tests/test_session_log_text.cjs` runs the real file;
 `test_session_log_ui`, `test_session_log_scroll` and `test_workouts_archive_ui` load it before their page slices. No
 behaviour, look, schema, route or dependency change.
+
+## Dashboard data helpers in their own file (2026-12-15, local; #146 step 3c)
+
+The dashboard's small data helpers moved unchanged from `static/index.html` to `static/dashboard-data.js` (`?v=1`), one
+frozen `DashboardData` object: `stateClass`, `safePatternStatus`, `safeJointAdvisory` (readiness card defaults),
+`weekdayLabel`, `dateLabel`, `trendSlice`, `trendRollingAvg` (trend charts) and `vfDateRange(range, start, end, now)`
+(Vol-Fatigue card). They read no page, storage or network; `vfDateRange` takes the current time so tests can fix it,
+and the page passes none. The page keeps the old underscore names through one `const` at the top of its main script.
+`tests/test_dashboard_data.cjs` runs the real file; `tests/test_recommendation_ui.cjs` loads it instead of cutting
+those three readiness helpers from the page. No behaviour, look, schema, route or dependency change.

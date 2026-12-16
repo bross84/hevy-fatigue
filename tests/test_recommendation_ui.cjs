@@ -30,7 +30,10 @@ const context = vm.createContext({
   _trendChartBaseOptions:()=>({plugins:{tooltip:{}},scales:{x:{ticks:{}},y:{ticks:{}}}}),
   Chart:function(ctx,config) {this.config=config;context.lastChart=config;},
 });
-for (const name of ['escHtml','_stateClass','_safePatternStatus','_safeJointAdvisory','_renderTodayCards','renderTodayReadinessChart']) vm.runInContext(extract(page,name),context);
+// The state class and safe pattern/joint defaults run from static/dashboard-data.js (#146), under the page's names.
+vm.runInContext(fs.readFileSync('static/dashboard-data.js','utf8')+';var _stateClass=DashboardData.stateClass,_safePatternStatus=DashboardData.safePatternStatus,_safeJointAdvisory=DashboardData.safeJointAdvisory;',context);
+assert.match(page, /safeJointAdvisory: _safeJointAdvisory,/);
+for (const name of ['escHtml','_renderTodayCards','renderTodayReadinessChart']) vm.runInContext(extract(page,name),context);
 const fallback = {training_state:'insufficient_data',training_state_label:'Continue Training as Normal',
   training_state_detail:'Insufficient data to recommend a change.', data_sufficient:false,
   combined_score:2, smoothed_score:2};
