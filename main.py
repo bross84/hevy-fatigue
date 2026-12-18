@@ -44,6 +44,7 @@ import session_scoring
 import joint_coaching
 import weekly_review
 from rackbook.local_day import local_today
+from rackbook import program_setup
 from readiness_context import historical_ranges
 
 from recommendations import build_history as build_recommendation_history, RATING_FIELDS
@@ -1665,8 +1666,9 @@ def coaching_create(data: CoachingCreate, db: Session = Depends(get_db)):
 
 
 def _with_context_usage(view):
-    """The AI Coach meter: how full this conversation is, read with the live planning a send would use."""
-    return dict(view, context_usage=coaching.context_usage(view, live=coaching.live_planning(view['id'])))
+    """The AI Coach meter: how full this conversation is, read with the live planning and program setup a send would use."""
+    return dict(view, context_usage=coaching.context_usage(view, live=coaching.live_planning(view['id']),
+                                                           program=program_setup.coach_facts()))
 
 
 @app.get('/api/ai/conversations/{conversation_id}')
@@ -1717,7 +1719,8 @@ def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = De
     try:
         view = coaching.conversation(db,str(conversation_id))
         tools, answer_only = _coach_lookups(view)
-        messages = coaching.messages(view,message,live=coaching.live_planning(str(conversation_id)),lookups=bool(tools))
+        messages = coaching.messages(view,message,live=coaching.live_planning(str(conversation_id)),lookups=bool(tools),
+                                     program=program_setup.coach_facts())
         coaching.begin_turn(
             db, str(conversation_id), str(data.id), message, model, data.expected_sequence,
             retry_pending_turn_id=str(data.retry_pending_turn_id) if data.retry_pending_turn_id else None,

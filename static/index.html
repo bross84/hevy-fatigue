@@ -2163,6 +2163,15 @@ body.ai-open main {
   font-size: 12px;
   margin-bottom: 10px;
 }
+.ai-program-setup {
+  background: var(--accent-sub);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 9px 11px;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.ai-program-setup[hidden] { display: none; }
 .ai-chat-messages {
   flex: 1;
   overflow-y: auto;
@@ -3432,6 +3441,7 @@ body.ai-open main {
     </div>
     <pre class="ai-chat-context-preview" id="ai-chat-context-preview">Loading readiness context...</pre>
     </div>
+    <div class="ai-program-setup" id="ai-program-setup" hidden><strong>Start here:</strong> <a id="ai-program-setup-link" href="/training/microcycles#program-setup">set up your program</a> so the coach knows how your main lifts rotate and where you are in your program.</div>
     <div class="ai-chat-unconfigured" id="ai-chat-unconfigured">Choose a provider, model and API key in Settings before sending messages.</div>
     <div class="ai-chat-messages" id="ai-chat-messages">
       <div class="ai-chat-placeholder">Ask anything about today's readiness, fatigue profile, and session choices.</div>
@@ -4078,7 +4088,7 @@ function activateTab(tabName) {
   if (tabName === 'exercises')                           { if (exercises.length === 0) loadExercises(); JointCall.renderEvidence(document.getElementById('joint-evidence-card')); }
 if (tabName === 'exercise-metrics')                    { loadExerciseConflicts(); loadExerciseMetrics('all'); }
   if (tabName === 'workouts'  && !workoutsLoaded)        loadWorkouts();
-  if (tabName === 'ai')                                   { loadAISettings().then(() => loadAIContext()); loadCoachEquipment(); }
+  if (tabName === 'ai')                                   { loadAISettings().then(() => loadAIContext()); loadCoachEquipment(); loadProgramSetupPointer(); }
   if (tabName === 'log'       && !logLoaded)             loadLog();
   if (tabName === 'settings')                            { loadSettingsTab(); loadAISettings(); }
 }
@@ -5096,6 +5106,19 @@ function _renderCoachEquipment(state) {
   ).join('');
   document.getElementById('ai-equipment-notes').value = state.notes || '';
   _coachEquipmentSummary(state);
+}
+
+// Until the athlete saves a program setup (Microcycles page, #316), the AI Coach tab points to it.
+async function loadProgramSetupPointer() {
+  const box = document.getElementById('ai-program-setup');
+  if (!box) return;
+  document.getElementById('ai-program-setup-link').href = trainingUrl('/microcycles') + '#program-setup';
+  try {
+    const r = await fetch(trainingUrl('/api/program-setup'));
+    if (!r.ok) return;
+    const d = await r.json();
+    box.hidden = !!d.setup;
+  } catch (e) { /* leave the pointer as it was */ }
 }
 
 async function loadCoachEquipment() {

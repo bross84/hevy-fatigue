@@ -478,6 +478,8 @@ def init_db() -> None:
         # Logged-set history joins workout_saves for the Hevy link (ADR 0003), so it exists wherever init_db has run.
         from .workout_saves import ensure_schema
         ensure_schema(conn)
+        from . import program_setup
+        program_setup.ensure_schema(conn)
 
 
 _DATA_DIR = os.path.join(os.path.dirname(__file__), "data")

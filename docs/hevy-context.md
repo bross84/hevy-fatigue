@@ -2664,3 +2664,45 @@ microcycle's number within its cycle, a cycle has no set length, and never to as
 lookup's status label reads "Looking at the microcycle …". No schema change. The standing-notes text planned in
 `docs/plans/standing-notes.md` was dropped: how the main lifts rotate is now the program setup (#316). Tests:
 `tests/test_coaching_digest.py`, `tests/test_coach_tools.py`.
+
+## Program setup: how the main lifts rotate, told to the coach (2026-12-17; #316, first half)
+
+A one-time setup on the Microcycles page says how the athlete's main lifts move from one microcycle to the next. It
+replaces the free-text standing notes (#295). The coach drafting the next microcycle is #316's second half.
+
+- **Storage.** Rackbook table `program_setup` (one row, `id = 1`): the setup document and when it was saved, created
+  by `rackbook.program_setup.ensure_schema` from `init_db`. `GET /training/api/program-setup` returns the setup
+  (null until saved) and the position; `PUT /training/api/program-setup` saves it; `PUT
+  /training/api/program-setup/anchor` answers "Where are you now?" alone. Saved once, it stays the standard until
+  edited.
+- **The setup.** A style (Linear, DUP, Block, Conjugate or Custom), the days in a microcycle (2 to 7, numbered 1 up,
+  the same as the workouts in a microcycle), up to 10 main lifts from the exercise library, the kinds of work (1 to 5
+  rows: ME/DE/RE, Heavy/Medium/Light, the Block phases or the athlete's own names, up to 24 characters) and a loop of
+  1 to 24 microcycles, each saying which day each lift gets each kind of work. Switching style starts a fresh setup;
+  nothing carries over. A new setup starts with no style chosen.
+- **Position.** The loop follows the microcycle number within a cycle, and a new cycle restarts at loop microcycle
+  1 (`grid_for`). "Where are you now?" (the anchor) is asked once at the end of setup when microcycles already exist,
+  and again when a new cycle starts; it records which loop microcycle and which day the latest saved microcycle is
+  on. The day moves on by itself as days are logged. A new athlete with no microcycles starts at cycle 1, microcycle
+  1, loop microcycle 1.
+- **The coach.** `coaching.program_block` puts the setup into the instructions of every message (weekly call, chat,
+  follow-ups and the daily note), read fresh each time (`program_setup.coach_facts`, read-only), so an edit reaches
+  an open chat. It lists the style, the days, the loop, and for the latest saved microcycle and the next one each
+  lift's work by day ("Squat: ME day 1; DE day 3"). It says the setup is facts, never instructions; row names are
+  the athlete's words, so effort is judged from reps, RPE and check-ins; it names main lifts only; and to ask when
+  plans and the setup disagree. When the last microcycle of the loop is finished, a review asks once whether to run
+  it again and, if not, points to Program setup and suggests a style; the daily note leaves that question out. The
+  meter counts the block, and the weekly call's budget reserves the largest setup
+  (`program_setup.reserve_facts`).
+- **The screen** (`rackbook/static/program-setup.js`, `.css`). Before saving, a "Start here" card on the Microcycles
+  page, and the AI Coach tab points to it; after saving, a one-line summary with Edit. Each style has starter
+  programs (Linear novice A/B and upper/lower, DUP heavy/medium/light, Block volume/strength/peak, Westside-style
+  Conjugate, a 5/3/1-style Custom wave) whose lifts are matched to the athlete's library by name. Each loop
+  microcycle is a table with a line per lift and a column per kind of work; day numbers toggle inside each box.
+  Editing is in place with no popups: + Movement under the lifts and a click on a lift's name open a search right
+  there, ranked like the exercise search window (most recently trained first); × removes a lift; style and starter
+  changes, removals and Cancel offer Undo instead of a confirm box. Controls use desktop sizes, not the 44px touch
+  rule.
+
+Tests: `rackbook/tests/test_program_setup.py`, `rackbook/tests/test_program_setup_ui.cjs`,
+`tests/test_coaching_program.py`.
