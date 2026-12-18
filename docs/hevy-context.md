@@ -2706,3 +2706,21 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
 
 Tests: `rackbook/tests/test_program_setup.py`, `rackbook/tests/test_program_setup_ui.cjs`,
 `tests/test_coaching_program.py`.
+
+## Muscle-group icons on the exercise picker (2026-12-18, local; #192)
+
+- **What it shows.** Each square card in the Log page's exercise picker has a small body figure in its bottom-right
+  corner with the exercise's primary muscle highlighted in the accent colour. Front muscles (chest, shoulders,
+  biceps, forearms, abs, quads, adductors, abductors, neck) use a front view; back muscles (triceps, lats, upper and
+  lower back, traps, glutes, hamstrings, calves) use a back view with one torso and glutes, so the two read
+  differently. Cardio is a heart, full body highlights everything, and a missing or unknown group is the plain figure.
+  The title clamps at 3 lines and the muscle name and Hevy chip keep to the left 58% so nothing sits under the figure.
+- **No Hevy images.** The figure is drawn by `rackbook/static/muscle-icon.js` (`MuscleIcon.svg(muscle)`, pure markup
+  from the muscle-group name the catalog already carries). Hevy's `thumbnail_url` is still not stored or used, so
+  the icons work for custom exercises, exercises made here, offline, and without Hevy. Nothing changes on the server,
+  in storage or in the sync.
+- **Decision.** Hevy's thumbnails were set aside (2026-12-18): showing them depends on Hevy's servers, and keeping
+  copies after leaving Hevy would mean keeping images the app doesn't own. Option B (corner figure, today's card
+  otherwise unchanged) was chosen over a Hevy-style image on top from a mockup.
+
+Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `MuscleIcon` for the picker block.

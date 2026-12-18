@@ -2438,3 +2438,16 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   the trend tags "Load · Gaining +7.6%" and "e1RM · Gaining +4.6%". Opening the page started the container's usual
   Hevy read sync into its copy. Console: only the usual 404.
 - Not checked: physical phone, deployed data.
+
+## Muscle-group icons on the exercise picker release evidence (2026-12-18, local; #192)
+
+- Node: new `rackbook/tests/test_muscle_icon.cjs`; all 54 `rackbook/tests/*.cjs` plus `tests/test_recommendation_ui.cjs`,
+  `tests/test_draft_transfer.cjs` and `tests/test_save_recovery_ui.cjs` pass. `test_log_open_bugs.cjs` gains a
+  `MuscleIcon` stub only; no assertion changed.
+- Python (fresh virtual environment from `requirements.txt` and `requirements-dev.txt` on a second Windows machine):
+  `-s tests` 565 tests OK; `-s rackbook/tests -t .` 693 tests OK. No Python file changed.
+- Mocked browser (`tools.preview_app`, 375x812): the picker's Squat card shows the figure with the quads highlighted,
+  the title and "quadriceps" stay clear of it, and tapping on the figure adds the exercise. `muscle-icon.js?v=1`
+  served 200. Console: the known worker-script fetch message and a 422 from `/training/session-advice` on an empty
+  mocked workout, both unrelated. The full set of figures was reviewed in a static mockup, light and dark.
+- Not checked: Docker build/startup (no Docker on this machine), physical phone, deployed data.
