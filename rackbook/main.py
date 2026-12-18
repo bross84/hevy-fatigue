@@ -43,6 +43,7 @@ from . import refs_store
 from . import rpe_observed
 from . import rpe_history
 from . import rpe_assignments
+from . import lift_charts
 from . import set_log
 from . import hevy_links
 from . import session_review
@@ -420,6 +421,8 @@ class EntryExercise(BaseModel):
     title: str | None = None
     notes: str | None = None
     weight_unit: Literal['kg', 'lb'] | None = None
+    # The lift chart that planned this movement's weights; absent means the shared chart (#188).
+    rpe_chart: Literal['squat', 'bench', 'deadlift'] | None = None
     sets: list[EntrySet]
 
 
@@ -560,8 +563,36 @@ class TrainingMax(BaseModel):
     set_at: str | None = None
 
 
+class LiftDataGate(BaseModel):
+    sets: int
+    min_sets: int
+    workouts: int
+    min_workouts: int
+    k_span: float
+    min_k_span: float
+
+
+class LiftChart(BaseModel):
+    lift: lift_charts.Lift
+    chosen: bool  # the user switched this lift to its own chart
+    ready: bool  # its last 6 months pass the data gate
+    in_use: Literal["lift", "shared"]  # the chart its movements plan with today
+    switched_at: str | None = None
+    slope: float | None = None  # share of the max lost per extra rep to failure
+    max_k: float | None = None  # the easiest effort (reps to failure) its sets reach; beyond it the shared chart fills in
+    gate: LiftDataGate
+    window_days: int
+    rows: list[list[float]]  # [rpe, reps, fraction of e1RM] the lift's own line covers
+
+
 class RpeTable(BaseModel):
-    rows: list[list[float]]  # [rpe, reps, fraction of e1RM], e.g. [8.0, 5, 0.826]
+    rows: list[list[float]]  # the shared chart: [rpe, reps, fraction of e1RM], e.g. [8.0, 5, 0.826]
+    lifts: dict[str, LiftChart] = {}  # squat, bench, deadlift
+    groups: dict[str, str] = {}  # exercise template id -> the lift it belongs to (main lifts only)
+
+
+class LiftChartChoice(BaseModel):
+    use: Literal["lift", "shared"]
 
 
 class ExerciseRefInput(BaseModel):
@@ -829,6 +860,22 @@ def _hevy_history_with_local(template_id):
     return set_log.overlay_exact_rpe(entries, set_log.for_exercise(template_id)), None
 
 
+def _e1rm_by_session(template_id, entries):
+    """Progress e1RMs. A lift switched to its own chart uses it from 6 months before the switch on; older sessions
+    keep the shared chart, so earlier history doesn't move."""
+    charts = lift_charts.load()
+    cutoff = charts.history_cutoff(template_id)
+    if cutoff is None:
+        return progress.e1rm_by_session(entries, charts.shared_pct)
+    def recent(entry):
+        stamp = lift_charts._when(entry.get("workout_start_time"))
+        return stamp is not None and stamp >= cutoff
+    newer = [e for e in entries if recent(e)]
+    older = [e for e in entries if not recent(e)]
+    return (progress.e1rm_by_session(older, charts.shared_pct)
+            + progress.e1rm_by_session(newer, charts.lookup(template_id)))
+
+
 @app.get("/movement-stress/{exercise_template_id}/history", response_model=StressDashboard)
 def movement_stress_history(exercise_template_id: str, days: int = Query(56, ge=0, le=3650)):
     entries, note = _stress_history(exercise_template_id)
@@ -1056,10 +1103,23 @@ def deactivate_mesocycle(plan_id: str):
 
 @app.get("/rpe-table", response_model=RpeTable)
 def get_rpe_table():
-    """The RPE table in use, so the log page can turn an RPE and reps into a percentage of e1RM."""
+    """The shared chart, each main lift's own chart and which one it plans with, so the log page can turn an RPE and
+    reps into a percentage of e1RM for each movement."""
     with get_db() as conn:
         rows = conn.execute("SELECT rpe, reps, percentage FROM rpe_chart ORDER BY rpe DESC, reps").fetchall()
-    return {"rows": [[r["rpe"], r["reps"], r["percentage"]] for r in rows]}
+    charts = lift_charts.load()
+    return {"rows": [[r["rpe"], r["reps"], r["percentage"]] for r in rows],
+            "lifts": {lift: charts.lift_view(lift) for lift in lift_charts.LIFTS},
+            "groups": {template: group for template, group in charts.groups.items() if group in lift_charts.LIFTS}}
+
+
+@app.put("/rpe-chart-choices/{lift}", response_model=LiftChart)
+def put_lift_chart_choice(lift: lift_charts.Lift, data: LiftChartChoice):
+    """Switch a main lift to its own chart, or back to the shared chart. Stays until changed."""
+    try:
+        return lift_charts.choose(lift, data.use)
+    except ValueError as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
 
 
 class ObservedLift(BaseModel):
@@ -1192,14 +1252,26 @@ def put_exercise_ref(exercise_template_id: str, data: ExerciseRefInput):
 def get_exercise_state(exercise_template_id: str):
     """A movement's current e1RM, worked out from its last session in Hevy with the user's RPE table."""
     entries, note = _hevy_history_with_local(exercise_template_id)
-    state = exercise_state.build_exercise_state(entries, get_rpe_percentage, as_of=datetime.now(timezone.utc))
+    # The reference session is at most 90 days old, so a switched lift's own chart always covers it.
+    pct = lift_charts.load().lookup(exercise_template_id)
+    state = exercise_state.build_exercise_state(entries, pct, as_of=datetime.now(timezone.utc))
     return {**state, "history_note": note}
 
 
 @app.get("/training-max/{exercise_template_id}", response_model=TrainingMax)
 def get_training_max(exercise_template_id: str):
-    """The movement's current TS: the set marked when its newest TS workout was saved."""
-    return training_max.latest(exercise_template_id)
+    """The movement's current TS: the set marked when its newest TS workout was saved. For a lift switched to its own
+    chart, a TS from 6 months before the switch on is read through that chart (#188); the saved row is unchanged."""
+    ts = training_max.latest(exercise_template_id)
+    if not ts["found"]:
+        return ts
+    charts = lift_charts.load()
+    cutoff = charts.history_cutoff(exercise_template_id)
+    stamp = lift_charts._when(ts["set_at"])
+    if cutoff is None or stamp is None or stamp < cutoff or not ts["weight_lb"] or not ts["reps"] or ts["rpe"] is None:
+        return ts
+    p = charts.lookup(exercise_template_id)(float(ts["rpe"]), int(ts["reps"]))
+    return {**ts, "e1rm_lb": round(ts["weight_lb"] / p, 1)} if p else ts
 
 
 @app.post("/hevy/workouts", response_model=SavedWorkout, response_model_exclude_unset=True)
@@ -1462,7 +1534,7 @@ def get_progress_data(lift: Literal["squat", "bench", "deadlift", "press"]):
     if row is None:
         raise HTTPException(status_code=404, detail=f"'{title}' isn't in the exercise cache. Sync exercises first.")
     entries, note = _hevy_history_with_local(row["id"])
-    sessions = progress.e1rm_by_session(entries, get_rpe_percentage)
+    sessions = _e1rm_by_session(row["id"], entries)
     sex = "female" if os.getenv("DOTS_SEX", "male").lower() == "female" else "male"
     series = progress.build_series(sessions, body_weight.list_body_measurements(), sex)
     return {"lift": lift, "title": title, "series": series, "history_note": note}

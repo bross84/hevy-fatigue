@@ -5,11 +5,12 @@ const E1rmMath = (() => {
     const { pct, lbOfKg, num, staleTsPending, historyReference } = deps;
 
     // One set's e1RM in lb: its weight / the table percentage for its reps and RPE (the logged RPE once ticked,
-    // the planned one before). Null without a weight, reps and an RPE the table knows.
-    function setE1rm(s) {
+    // the planned one before). Null without a weight, reps and an RPE the table knows. The exercise picks the chart
+    // (a main lift's own chart once switched).
+    function setE1rm(s, ex) {
       const lb = lbOfKg(num(s.kg)), reps = parseInt(s.reps, 10), rpe = parseFloat(s.done ? (s.arpe ?? s.rpe) : s.rpe);
       if (!(lb > 0) || !(reps > 0) || isNaN(rpe)) return null;
-      const p = pct(rpe, reps);
+      const p = pct(rpe, reps, ex);
       return p ? lb / p : null;
     }
 
@@ -18,7 +19,7 @@ const E1rmMath = (() => {
       for (let j = index - 1; j >= 0; j--) {
         const p = ex.sets[j];
         if (!p.done || p.type === "warmup") continue;
-        const e1 = setE1rm(p);
+        const e1 = setE1rm(p, ex);
         if (e1) return e1;
       }
       return null;
@@ -30,7 +31,7 @@ const E1rmMath = (() => {
       ex.sets.forEach((s) => {
         if (s.type !== "warmup") working += 1;
         if (!s.done || s.type === "warmup") return;
-        const e1 = setE1rm(s);
+        const e1 = setE1rm(s, ex);
         if (!e1) return;
         if (!best || e1 >= best.e1) best = { e1, set: working, lb: lbOfKg(num(s.kg)), reps: parseInt(s.reps, 10), rpe: parseFloat(s.arpe ?? s.rpe) };
       });
@@ -42,7 +43,7 @@ const E1rmMath = (() => {
     function anchorE1rm(ex) {
       for (const s of ex.sets) {
         if (!s.ts || !s.done || s.type === "warmup") continue;
-        const e1 = setE1rm(s);
+        const e1 = setE1rm(s, ex);
         if (e1) return e1;
       }
       if (ex.weightSettings?.e1rm_source) return null;

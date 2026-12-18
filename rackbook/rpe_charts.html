@@ -42,6 +42,9 @@
     td { min-width: 52px; height: 46px; text-align: center; border-radius: 8px; padding: 2px 3px; vertical-align: middle; background: var(--chip); }
     td .v { font-size: 15px; font-weight: 500; line-height: 1.15; }
     td .s { font-size: 11px; color: var(--muted); line-height: 1.1; }
+    /* Every rep column the same width, whatever a cell holds; text that would not fit is cut with an ellipsis (full detail is in the tooltip). */
+    table.grid td { box-sizing: border-box; width: 74px; min-width: 74px; padding: 2px; }
+    table.grid td > div { width: 66px; margin: 0 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     td.none { background: transparent; border: 1px dashed var(--line); }
     td.none .v { color: var(--muted); font-weight: 400; opacity: .7; }
     td.near { background: var(--near-bg); }
@@ -66,6 +69,20 @@
     .fit td, .fit th { background: none; border-radius: 0; height: auto; min-width: 0; padding: 4px 6px 4px 0; text-align: right; font-size: 14px; border-top: 1px solid var(--line); }
     .fit th { position: static; font-size: 12px; border-top: 0; }
     .fit td:first-child, .fit th:first-child { text-align: left; }
+    .choice h2 { font-size: 15px; font-weight: 500; margin: 0 0 6px; }
+    .linkish { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 2px 0 6px; }
+    .seg button { font: inherit; font-size: 14px; min-height: 40px; padding: 0 14px; border: 0; background: var(--card); color: var(--text); cursor: pointer; }
+    .seg button + button { border-left: 1px solid var(--line); }
+    .seg button[aria-pressed="true"] { background: var(--accent); color: var(--card); }
+    .compare { border-collapse: collapse; margin: 6px 0 12px; font-size: 14px; }
+    .compare th, .compare td { background: none; border-radius: 0; height: auto; min-width: 0; padding: 4px 14px 4px 0; text-align: left; border-top: 1px solid var(--line); }
+    .compare th { border-top: 0; position: static; }
+    .compare td + td, .compare th + th { text-align: right; }
+    .compare .same { color: var(--muted); }
+    .compare .up { color: var(--warn); }
+    .compare .down { color: var(--accent); }
+    .verdict { font-size: 14px; margin: 0 0 8px; }
     .error { background: var(--danger-bg); color: var(--danger); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
     .empty { text-align: center; color: var(--muted); padding: 28px 8px; }
 
@@ -104,7 +121,7 @@
   const $ = (id) => document.getElementById(id);
   const LIFT_KEY = "training.rpeCharts.lift", SHOW_KEY = "training.rpeCharts.showTable";
   const LB_PER_KG = 2.20462;
-  let lifts = [], table = new Map(), current = null, loadId = 0, showTable = false;
+  let lifts = [], table = new Map(), current = null, loadId = 0, showTable = false, liftInfo = {}, lastData = null;
   const LABELS = { squat: "Squat", bench: "Bench", deadlift: "Deadlift", general: "General" };
 
   function el(tag, cls, text) {
@@ -144,9 +161,103 @@
   // How far your sets sit from the table in use, in points of e1RM: green within 1, amber within 2.5, red beyond.
   const band = (diff) => (Math.abs(diff) <= 0.01 ? "near" : Math.abs(diff) <= 0.025 ? "off" : "far");
 
+  // Which chart a main lift plans with (#188): a one-time switch to its own chart, offered once it has enough data.
+  // Before and after switching, the card says how far the lift's chart sits from the shared one, so the switch is never blind.
+  const COMPARE_REPS = [1, 3, 5, 8, 10];
+  const ownChart = (c) => new Map((c.rows || []).map(([rpe, reps, f]) => [rpe + "|" + reps, f]));
+
+  // One sentence from the gaps at RPE 8 (points, lift minus shared; null where the lift's chart doesn't reach).
+  function verdict(gaps) {
+    const known = gaps.filter((g) => g.diff != null);
+    if (!known.length) return "";
+    const off = known.filter((g) => Math.abs(g.diff) > 1);
+    if (!off.length) return "Right now it matches the shared chart, within 1 point at every rep count.";
+    const span = (list) => { const lo = Math.max(1, Math.round(Math.min(...list.map((g) => Math.abs(g.diff))))), hi = Math.max(1, Math.round(Math.max(...list.map((g) => Math.abs(g.diff))))); return lo === hi ? "about " + hi + (hi === 1 ? " point" : " points") : lo + "–" + hi + " points"; };
+    const reps = (list) => list.length === 1 ? list[0].reps + " reps" : list[0].reps + "–" + list[list.length - 1].reps + " reps";
+    const dir = off.every((g) => g.diff > 0) ? "heavier" : off.every((g) => g.diff < 0) ? "lighter" : null;
+    if (!dir) { const most = Math.round(Math.max(...off.map((g) => Math.abs(g.diff)))); return "Right now it differs from the shared chart by up to " + most + " points, heavier at some rep counts and lighter at others."; }
+    const firstOff = known.indexOf(off[0]);
+    if (firstOff > 0 && known.slice(firstOff).every((g) => Math.abs(g.diff) > 1))
+      return "Right now it matches the shared chart up to " + known[firstOff - 1].reps + " reps and is " + span(off) + " " + dir + " at " + reps(off) + ".";
+    if (off.length === known.length) return "Right now it is " + span(off) + " " + dir + " than the shared chart" + (Math.abs(off[off.length - 1].diff) > Math.abs(off[0].diff) + 1 ? ", and the gap grows with reps." : ".");
+    return "Right now it is within 1 point of the shared chart at most rep counts and " + span(off) + " " + dir + " at " + off.map((g) => g.reps).join(", ") + " reps.";
+  }
+
+  function compareTable(name, own) {
+    const t = el("table", "compare"), head = el("tr"), sharedRow = el("tr"), liftRow = el("tr"), gapRow = el("tr"), gaps = [];
+    head.append(el("th", null, "At RPE 8"));
+    sharedRow.append(el("td", null, "Shared"));
+    liftRow.append(el("td", null, name));
+    gapRow.append(el("td", null, "Difference"));
+    for (const reps of COMPARE_REPS) {
+      const key = "8|" + reps, shared = table.get(key), mine = own.get(key);
+      const diff = shared != null && mine != null ? (mine - shared) * 100 : null;
+      gaps.push({ reps, diff });
+      head.append(el("th", null, String(reps)));
+      sharedRow.append(el("td", null, shared != null ? pct(shared) : "–"));
+      liftRow.append(el("td", null, mine != null ? pct(mine) : "–"));
+      gapRow.append(el("td", diff == null ? "same" : Math.abs(diff) <= 1 ? "same" : diff > 0 ? "up" : "down",
+        diff == null ? "–" : (diff >= 0 ? "+" : "−") + Math.abs(diff).toFixed(1)));
+    }
+    t.append(head, sharedRow, liftRow, gapRow);
+    return { table: t, gaps };
+  }
+
+  function renderChoice(c) {
+    const name = LABELS[c.lift], card = el("div", "card choice");
+    card.append(el("h2", null, "Plans " + name.toLowerCase() + " weights with"));
+    const g = c.gate;
+    if (c.ready) {
+      const { table: t, gaps } = compareTable(name, ownChart(c));
+      const lead = c.in_use === "lift" ? "Your " + name.toLowerCase() + " chart is planning, updated from your last 6 months of sets. "
+        : "Your " + name.toLowerCase() + " chart is ready, updated from your last 6 months of sets. ";
+      card.append(el("p", "verdict", lead + verdict(gaps)), t);
+    }
+    if (c.ready || c.chosen) {
+      const seg = el("div", "seg");
+      seg.setAttribute("role", "group");
+      seg.setAttribute("aria-label", "Chart for " + name);
+      for (const [use, label] of [["shared", "Shared chart"], ["lift", name + " chart"]]) {
+        const b = el("button", null, label);
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(c.in_use === use));
+        b.addEventListener("click", () => { if (c.in_use !== use) choose(c.lift, use, b); });
+        seg.append(b);
+      }
+      card.append(seg);
+    }
+    if (c.in_use === "lift") {
+      card.append(el("p", "note", "Since " + fmtDate(c.switched_at) + ". Built from " + g.sets + " sets in " + g.workouts +
+        " workouts; it keeps updating as you log. Past the easiest effort those sets reach, the shared chart fills in. The grid colours below compare your sets with the " + name + " chart."));
+    } else if (c.chosen) {
+      card.append(el("p", "note", "Switched to the " + name + " chart, but its last 6 months no longer pass the data check, so the shared chart is planning for now. It takes over again once they do."));
+    } else if (c.ready) {
+      card.append(el("p", "note", name + " chart: " + g.sets + " sets in " + g.workouts + " workouts. Switching stays until you change it."));
+    } else {
+      card.append(el("p", "note", "Your shared chart. A " + name + " chart of its own becomes available once the last 6 months hold " +
+        g.min_sets + " rated sets from " + g.min_workouts + " workouts with efforts at least " + g.min_k_span + " reps apart (now " +
+        g.sets + " sets, " + g.workouts + " workouts, " + (+g.k_span.toFixed(1)) + " reps apart)."));
+    }
+    return card;
+  }
+
+  async function choose(lift, use, button) {
+    button.disabled = true;
+    try {
+      liftInfo[lift] = await api("/rpe-chart-choices/" + lift, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ use }) });
+      showError("");
+      if (lastData) renderTable(lastData);
+    } catch (err) {
+      button.disabled = false;
+      showError(err.message);
+    }
+  }
+
   function renderTable(data) {
     const view = $("view");
     view.replaceChildren();
+    lastData = data;
+    if (liftInfo[current]) view.append(renderChoice(liftInfo[current]));
     const card = el("div", "card");
     const sum = el("p", "sum");
     if (data.referenceOnly) {
@@ -207,7 +318,10 @@
     rpes.sort((a, b) => b - a);
     const maxReps = Math.max(10, ...data.cells.map((c) => c.reps), ...(data.estimated || []).map(c => c.reps));
 
-    const t = el("table");
+    // The chart in use: the lift's own once it's switched to it, else the shared one (#188).
+    const info = liftInfo[current], own = info && info.in_use === "lift" ? ownChart(info) : null;
+    const inUse = (rpe, reps, fallback) => (own && own.has(rpe + "|" + reps) ? own.get(rpe + "|" + reps) : fallback);
+    const t = el("table", "grid");
     const head = el("tr");
     head.append(el("th", "rpe", "RPE"));
     for (let n = 1; n <= maxReps; n++) head.append(el("th", null, String(n)));
@@ -216,14 +330,15 @@
       const row = el("tr");
       row.append(el("th", "rpe", String(rpe)));
       for (let n = 1; n <= maxReps; n++) {
-        const c = cells.get(rpe + "|" + n), chart = table.get(rpe + "|" + n);
+        const c0 = cells.get(rpe + "|" + n), chart = inUse(rpe, n, table.get(rpe + "|" + n));
         const td = el("td");
-        const est = ests.get(rpe + "|" + n);
+        const e0 = ests.get(rpe + "|" + n);
+        const c = c0 && { ...c0, chart: inUse(rpe, n, c0.chart) }, est = e0 && { ...e0, chart: inUse(rpe, n, e0.chart) };
         if (c) {
           const diff = c.chart != null ? c.observed - c.chart : 0;
           td.className = c.chart != null ? band(diff) : "";
           td.append(el("div", "v", pct(c.observed)));
-          td.append(el("div", "s", (c.chart != null ? (diff >= 0 ? "+" : "−") + (Math.abs(diff) * 100).toFixed(1) + " · " : "") + "n" + c.n + (c.ts ? " · TS" : "")));
+          td.append(el("div", "s", (c.chart != null ? (diff >= 0 ? "+" : "−") + (Math.abs(diff) * 100).toFixed(1) + "\u2009·\u2009" : "") + "n" + c.n + (c.ts ? "\u2009·\u2009TS" : "")));
           td.title = "Your sets: " + pct(c.observed) + "% of each movement-session's fitted e1RM (" + c.n + (c.n === 1 ? " set" : " sets") + (c.ts ? ", including your TS" : "") + (c.chart != null ? "). Table in use: " + pct(c.chart) + "%." : ").");
         } else if (est) {
           td.className = "est";
@@ -337,6 +452,7 @@
       const [list, rows] = await Promise.all([api("/rpe-observed"), api("/rpe-table")]);
       lifts = list;
       table = new Map(rows.rows.map(([rpe, reps, f]) => [rpe + "|" + reps, f]));
+      liftInfo = rows.lifts || {};
     } catch (err) { showError(err.message); return; }
     let saved = null;
     try { saved = localStorage.getItem(LIFT_KEY); showTable = localStorage.getItem(SHOW_KEY) === "1"; } catch (e) { /* storage can be unavailable */ }

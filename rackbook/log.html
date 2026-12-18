@@ -5,9 +5,9 @@
   <script src="/training/static/rest-alerts.js?v=4"></script>
   <script src="/training/static/plate-math.js?v=1"></script>
   <script src="/training/static/warmup-math.js?v=1"></script>
-  <script src="/training/static/e1rm-math.js?v=1"></script>
+  <script src="/training/static/e1rm-math.js?v=2"></script>
   <script src="/training/static/clock-text.js?v=1"></script>
-  <script src="/training/static/save-payload.js?v=1"></script>
+  <script src="/training/static/save-payload.js?v=2"></script>
   <script src="/training/static/rest-beeps.js?v=2" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
@@ -44,6 +44,11 @@
     a { color: var(--accent); }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 12px; }
     .muted { color: var(--muted); font-size: 13px; }
+    .chart-tag { color: var(--accent); }
+    .chart-ready { margin: 6px 0 0; padding: 7px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 13px; }
+    .chart-ready .linkish { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+    .chart-ready .linkish:disabled { opacity: .5; cursor: default; }
+    .chart-error { color: var(--danger); }
     .stress { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
     .stress h3, .stress .stress-extra { display: none; }
     .stress[aria-busy="true"] .stress-grid { opacity: .6; }
@@ -954,7 +959,23 @@
   // ── Auto weight: base number x RPE table percentage ─────────────────────────
   // Weights always fill in from RPE. Per movement two things are chosen: the base (e1RM or TM, both worked
   // out from the movement's last session in Hevy) and whether the last set's e1RM (LSe1RM) feeds the next set.
-  function pctFor(rpe, reps) { return rpeTable.get(rpe + "|" + reps); }
+  // A lift's own chart covers the efforts its sets reach; past them the shared chart fills in.
+  function pctFor(rpe, reps, templateId) {
+    const lift = chartOf(templateId);
+    const own = lift ? liftCharts.lifts[lift].map?.get(rpe + "|" + reps) : undefined;
+    return own ?? rpeTable.get(rpe + "|" + reps);
+  }
+  // Each main lift's own chart and which chart it plans with (#188); every other movement uses rpeTable.
+  let liftCharts = { lifts: {}, groups: {} };
+  const LIFT_LABELS = { squat: "Squat", bench: "Bench", deadlift: "Deadlift" };
+  const CHART_HIDE_KEY = "training.log.hideChartReady";
+  function liftOf(templateId) { return liftCharts.groups[templateId] || null; }
+  function liftChart(lift) { return lift ? liftCharts.lifts[lift] || null : null; }
+  // The chart a movement plans with: its lift's own chart once you've switched that lift, else the shared chart.
+  function chartOf(templateId) {
+    const lift = liftOf(templateId), c = liftChart(lift);
+    return c && c.in_use === "lift" ? lift : null;
+  }
   // Weights are kept in kg (s.kg, what Hevy stores) and shown in the unit you lift in, the other as a reference.
   const lbOfKg = (kg) => kg * LB_PER_KG;
   const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return n > 0 ? n : NaN; };
@@ -992,7 +1013,7 @@
 
   // e1RM and TM maths live in static/e1rm-math.js; the page hands in its lookups and the two draft checks.
   const { setE1rm, lastSetE1rm, bestSetToday, anchorE1rm, currentE1rm, tmValue } = E1rmMath.create({
-    pct: (rpe, reps) => pctFor(rpe, reps), lbOfKg, num,
+    pct: (rpe, reps, ex) => pctFor(rpe, reps, ex?.template_id), lbOfKg, num,
     staleTsPending: (ex) => staleTsPending(ex), historyReference: (ex) => historyReference(ex),
   });
 
@@ -1044,7 +1065,50 @@
       if (source) box.append(el("p", "muted", (ex.ref.ts?.found ? "Pinned TS" : "History e1RM") + " · " +
         fmtShortDate(source.set_at || source.workout_start_time)));
     }
+    chartNotice(ex, box);
     return box;
+  }
+
+  // Main lifts say which chart planned their weights, and offer their own chart once it has enough data (#188).
+  function chartNotice(ex, box) {
+    const lift = liftOf(ex.template_id);
+    if (!lift) return;
+    const c = liftChart(lift);
+    if (!c) return;
+    const tag = el("span", "chart-tag", c.in_use === "lift" ? LIFT_LABELS[lift] + " chart" : "Shared chart");
+    const line = box.querySelector("p.muted");
+    if (line) line.append(" · ", tag);
+    else { const p = el("p", "muted"); p.append(tag); box.append(p); }
+    if (!c.ready || c.chosen || chartReadyHidden(lift)) return;
+    const note = el("p", "chart-ready");
+    const use = el("button", "linkish", "Use it"), hide = el("button", "linkish", "Hide");
+    use.type = hide.type = "button";
+    use.disabled = hide.disabled = !!draft.frozenSave;
+    use.addEventListener("click", () => switchLiftChart(lift, use));
+    hide.addEventListener("click", () => {
+      try { const hidden = JSON.parse(localStorage.getItem(CHART_HIDE_KEY) || "{}"); hidden[lift] = true; localStorage.setItem(CHART_HIDE_KEY, JSON.stringify(hidden)); } catch (e) { /* storage can be unavailable */ }
+      draft.exercises.filter((e) => liftOf(e.template_id) === lift).forEach(refreshCard);
+    });
+    note.append("Your " + LIFT_LABELS[lift] + " chart has enough data. ", use, " · ", hide);
+    box.append(note);
+  }
+  function chartReadyHidden(lift) {
+    try { return !!JSON.parse(localStorage.getItem(CHART_HIDE_KEY) || "{}")[lift]; } catch (e) { return false; }
+  }
+  // Switching re-reads the lift's e1RM and pinned TS through its own chart, then re-plans the sets that aren't ticked
+  // or typed by hand, the same as any other weight change. An e1RM from one chart with percentages from another would
+  // inflate or deflate every weight.
+  async function switchLiftChart(lift, button) {
+    if (draft.frozenSave) return;
+    button.disabled = true;
+    try {
+      await api("/rpe-chart-choices/" + lift, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ use: "lift" }) });
+      await loadReference();
+      await Promise.all(draft.exercises.filter((e) => liftOf(e.template_id) === lift).map((e) => loadState(e)));
+    } catch (err) {
+      button.disabled = false;
+      button.after(el("span", "chart-error", " " + err.message));
+    }
   }
 
   // Keep the e1RM tile current as sets change, without rebuilding the card.
@@ -1055,7 +1119,7 @@
     for (const s of ex.sets) {
       const cell = setE1Cells.get(s);
       if (!cell) continue;
-      const e1 = setE1rm(s);
+      const e1 = setE1rm(s, ex);
       cell.textContent = e1 ? String(Math.round(e1)) : "";
     }
     const tv = card.querySelector(".e1v");
@@ -1093,7 +1157,7 @@
     const s = ex.sets[index];
     const base = baseFor(ex, index), reps = parseInt(s.tRepsMax ?? s.reps, 10), rpe = parseFloat(s.rpe);
     if (!base || !(reps > 0) || isNaN(rpe)) return null;
-    const pct = pctFor(rpe, reps);
+    const pct = pctFor(rpe, reps, ex.template_id);
     return pct ? plannedKg(base * pct, ex.ref) : null;
   }
 
@@ -1203,6 +1267,10 @@
     try {
       const [table, list] = await Promise.all([api("/rpe-table"), api("/exercise-refs")]);
       rpeTable = new Map(table.rows.map((r) => [r[0] + "|" + r[1], r[2]]));
+      const lifts = {};
+      for (const [lift, c] of Object.entries(table.lifts || {}))
+        lifts[lift] = { ...c, map: new Map(c.rows.map((r) => [r[0] + "|" + r[1], r[2]])) };
+      liftCharts = { lifts, groups: table.groups || {} };
       refs = Object.fromEntries(list.map((r) => [r.exercise_template_id, r]));
     } catch (err) { /* weights simply stay as they are */ }
   }
@@ -2460,7 +2528,7 @@
 
       const e1Cell = el("span", "setE1");
       setE1Cells.set(s, e1Cell);
-      const e1 = setE1rm(s); e1Cell.textContent = e1 ? String(Math.round(e1)) : "";
+      const e1 = setE1rm(s, ex); e1Cell.textContent = e1 ? String(Math.round(e1)) : "";
       e1Cell.title = "e1RM from this set's weight, reps and RPE (lb)";
       const stressCell = el("span", "set-stress", "—");
       setStressCells.set(s, stressCell);
@@ -2808,7 +2876,8 @@
     const invalidRpe = document.querySelector('.rpeinput[aria-invalid="true"]');
     if (invalidRpe) { invalidRpe.reportValidity(); throw new Error("Correct the highlighted RPE before saving (4–10 in steps of 0.5)."); }
     // Checking ticked sets and assembling the save live in static/save-payload.js.
-    return SavePayload.build(draft, { unit, pct: (rpe, reps) => pctFor(rpe, reps),
+    return SavePayload.build(draft, { unit, pct: (rpe, reps, ex) => pctFor(rpe, reps, ex.template_id),
+      chartOf: (ex) => chartOf(ex.template_id),
       evidence: (s, pct) => SessionCapture.evidence(s, pct), now: () => new Date() });
   }
 

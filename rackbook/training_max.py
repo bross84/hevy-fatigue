@@ -16,9 +16,11 @@ from .exercise_state import LB_PER_KG, e1rm_lb
 PctLookup = Callable[[float, int], "float | None"]
 
 
-def ts_rows_from_entry(entry: dict[str, Any], pct: PctLookup) -> list[dict[str, Any]]:
+def ts_rows_from_entry(entry: dict[str, Any], pct: PctLookup,
+                       pct_for: "Callable[[dict[str, Any]], PctLookup] | None" = None) -> list[dict[str, Any]]:
     """
     The TS of each exercise in a logged workout (weights in lb): its weight, reps, RPE and e1RM from the RPE table.
+    pct_for, when given, picks the chart for each exercise (a main lift's own chart); otherwise pct is used for all.
     Raises ValueError, naming the exercise, if a marked set can't give an e1RM or an exercise has two.
     """
     rows = []
@@ -37,7 +39,7 @@ def ts_rows_from_entry(entry: dict[str, Any], pct: PctLookup) -> list[dict[str, 
         if not kg or not reps or rpe is None:
             raise ValueError(f"{name}: the TS set needs a weight, reps and an RPE.")
         weight = float(kg) * LB_PER_KG   # the e1RM sheet works in lb
-        e1rm = e1rm_lb(weight, int(reps), float(rpe), pct)
+        e1rm = e1rm_lb(weight, int(reps), float(rpe), pct_for(exercise) if pct_for else pct)
         if e1rm is None:
             raise ValueError(f"{name}: the RPE table has no value for the TS set ({reps} reps at RPE {rpe}).")
         rows.append({

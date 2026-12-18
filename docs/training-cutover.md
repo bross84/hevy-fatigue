@@ -1366,3 +1366,14 @@ readiness card and pattern table draw, and the Vol-Fatigue card shows the last 4
 No schema, route or dependency change. After a release, confirm `/static/exercise-text.js?v=1` is served, the
 Exercises list shows its "last trained" labels and pattern chips, an exercise's detail shows its trend tags, and the
 dashboard's "Up next" card lists the planned sets. Rollback is the previous image.
+
+## Per-lift RPE charts (2026-12-17, pending; #188)
+
+Schema: new Rackbook table `rpe_chart_choices`, created on startup; nothing existing changes. Route: new `PUT
+/training/rpe-chart-choices/{lift}`; `GET /training/rpe-table` gains `lifts` and `groups`. Saves may carry an
+optional per-exercise `rpe_chart`; shared-chart saves are byte-identical to before. After a release, open RPE
+Charts: each main lift shows "Plans … weights with" and, with enough data, "Use it". Every lift stays on the shared
+chart until switched. Rollback is the previous image: it ignores the new table, and its lifts plan with the shared
+chart. Let any save still retrying finish before rolling back, since a retried save that named a lift chart would no
+longer match its frozen copy.
+

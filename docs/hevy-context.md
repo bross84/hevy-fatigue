@@ -2706,3 +2706,35 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
 
 Tests: `rackbook/tests/test_program_setup.py`, `rackbook/tests/test_program_setup_ui.cjs`,
 `tests/test_coaching_program.py`.
+
+## Per-lift RPE charts you can switch to (2026-12-17, local; #188)
+
+Squat, bench and deadlift can each plan with a chart built from their own sets instead of the shared chart (the
+user's CSV table, still the default and the only chart for every other movement). Decisions are on issue #188.
+
+- **The lift chart.** `rackbook/lift_charts.py`. The straight line a lift's rated sets from the last 182 days fit
+  (the same fit the RPE Charts page shows: share of the max = 1 - slope x (reps to failure - 1)), smoothed rather than
+  cell averages so one off day moves it a little. It covers a true RPE 10 single up to the easiest effort those sets
+  reach; past that the shared chart fills in. Which movements belong to a lift is the existing Microcycles-page
+  assignment. Ready once those sets pass the estimated-cells gate (15 sets, 3 workouts, efforts 4 reps apart); it keeps
+  updating as sets come in, with no approval.
+- **The switch.** One time per lift, kept until changed: Rackbook table `rpe_chart_choices` (lift, switched_at),
+  created by `lift_charts.ensure_schema` from `init_db`. `PUT /training/rpe-chart-choices/{lift}` with
+  `{"use": "lift" | "shared"}`; switching to a lift chart that isn't ready is refused (409). A switched lift whose last
+  182 days stop passing the gate plans with the shared chart until they pass again.
+- **Where it applies.** `GET /training/rpe-table` now also returns each lift's chart, readiness and choice, and which
+  templates belong to a lift. The Log page plans weights, LSe1RM and set e1RMs with the movement's chart; the e1RM tile
+  (`/hevy/exercise-state`) and a newly saved TS's e1RM use it too. Progress, and the pinned TS that `/training-max`
+  returns, use it from 182 days before the switch on (the saved TS row is not rewritten); older sessions and TSs and
+  frozen trial records keep the shared chart, so an e1RM from one chart is never combined with another chart's
+  percentages. Switching on the Log page re-reads the e1RM and TS before re-planning. The fatigue trial keeps the
+  shared chart.
+- **What a save records.** An exercise planned with a lift chart carries `rpe_chart` in the frozen request; the TS's
+  e1RM uses that named chart. Shared-chart exercises leave the field out, so their payloads and hashes are as before.
+- **Screens.** RPE Charts: a "Plans bench weights with" card above each main lift's table. Once the lift chart is
+  ready it opens with a sentence worked out from the numbers ("Right now it matches the shared chart up to 5 reps and
+  is 1–2 points lighter at 8–10 reps") and a shared / lift / difference table at RPE 8 for 1, 3, 5, 8 and 10 reps, then
+  "Shared chart | Bench chart" buttons; once switched, the switch date, and the table's colour bands compare the sets
+  with the lift chart instead of the shared one. Log: each main lift's card names the chart after its e1RM
+  source ("Pinned TS · Dec 14 · Bench chart") and shows the same ready note with Use it and Hide (Hide is per device).
+  Switching on the Log page re-plans the unticked, untyped sets.

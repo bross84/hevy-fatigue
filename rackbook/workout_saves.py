@@ -14,6 +14,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from .database import get_db, get_rpe_percentage
+from . import lift_charts
 from . import mesocycles, set_log, training_max, soreness, fatigue_trial, stress_service, session_review, session_advice
 from . import motivation
 from . import session_rpe
@@ -217,6 +218,8 @@ def prepare(entry):
     # Keep pre-upgrade frozen requests byte-equivalent for identity/hash checks.
     # An absent prescription remains absent, including on legacy retries.
     for exercise in payload['exercises']:
+        if exercise.get('rpe_chart') is None:
+            exercise.pop('rpe_chart', None)  # Shared-chart exercises keep their exact pre-#188 hash.
         for s in exercise['sets']:
             if s.get('review') is None:
                 s.pop('review', None)
@@ -242,7 +245,8 @@ def prepare(entry):
             session_advice.validate_links(conn,entry.advisory_links,entry.client_workout_id,entry.start_time)
         completed = mesocycles.validate_save(entry.planned_session, entry.start_time) if entry.planned_session else None
         body = build_hevy_workout(payload)
-        rows = training_max.ts_rows_from_entry(payload, get_rpe_percentage)
+        charts = lift_charts.load()
+        rows = training_max.ts_rows_from_entry(payload, charts.shared_pct, lambda ex: charts.named(ex.get('rpe_chart')))
     except mesocycles.PlanError as exc:
         rejection = (exc.status, str(exc))
     except session_advice.AdviceError as exc:

@@ -312,6 +312,7 @@ class SaveRecoveryTests(unittest.TestCase):
         old_payload.pop('checkin_required')
         old_payload.pop('session_rpe')  # #199: a blank session RPE is omitted from the frozen payload
         for ex in old_payload['exercises']:
+            ex.pop('rpe_chart')  # #188: a shared-chart exercise omits its chart from the frozen payload
             for s in ex['sets']:
                 s.pop('target_rpe')
                 s.pop('review')
