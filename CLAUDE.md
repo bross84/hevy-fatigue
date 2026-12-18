@@ -62,13 +62,19 @@ source-project edits. Keep old database/key rollback material intact.
 
 Do not commit or push: the host context reserves commits for Brian's review.
 Use conventional logical commits if that restriction is explicitly lifted.
-When authorized to commit and push, Claude uses `dev` and Codex uses `codex-dev`, so
-the two never push to the same branch. Ask Brian before creating another branch.
+Each computer or tool has its own staging branch, so no two ever push to the same branch:
+Claude on the desktop (DESKTOP-HOME) uses `dev`, Claude on the laptop (BRIANR_FIMMTECH)
+uses `laptop-dev`, and Codex uses `codex-dev`. Check `$env:COMPUTERNAME` to tell which
+computer this is; on an unknown computer, ask Brian. Ask Brian before creating any other
+branch. Each staging branch reaches `main` only through a pull request; after a merge into
+`main`, pull `main` into the staging branch before starting new work there.
 Where Claude works: a new Claude chat opens in the main folder, which sits on `main`.
-Claude must not edit there. Before the first edit, switch to the separate `dev` folder,
-`.claude/worktrees/dev`, confirm it is on `dev` (`git branch --show-current`), and make
-every edit, test run and preview from that folder (`dev` cannot be opened in the main
-folder because git already has it open in the `dev` folder). Codex keeps to its own `codex-dev` folder.
+Claude must not edit there. Before the first edit, switch to this computer's staging folder,
+`.claude/worktrees/dev` on the desktop or `.claude/worktrees/laptop-dev` on the laptop,
+confirm it is on the matching branch (`git branch --show-current`), and make every edit,
+test run and preview from that folder (a branch cannot be opened in the main folder while
+git has it open in its own folder). The laptop has no Docker: use tools.preview_app there
+and report the Docker check as not run. Codex keeps to its own `codex-dev` folder.
 
 ## Agent skills
 
