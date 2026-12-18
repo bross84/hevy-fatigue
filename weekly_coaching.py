@@ -12,6 +12,7 @@ from uuid import UUID, NAMESPACE_URL, uuid5
 from pydantic import BaseModel, Field
 from database import CoachingConversation, CoachingTurn
 from rackbook.config import database_path
+from rackbook import program_setup
 import coaching
 import coaching_compact
 import coaching_digest
@@ -136,7 +137,8 @@ def prepare(db,data,monitoring,digest=False):
         evidence=coaching.build_report(db,monitoring_context=monitoring,digest=True)
         evidence['week_context']=coaching_digest.week_digest(context)
         try:
-            coaching.messages(dict(evidence=evidence, turns=[]), ' ' * coaching.MAX_MESSAGE_CHARS, live=live, lookups=True)
+            coaching.messages(dict(evidence=evidence, turns=[]), ' ' * coaching.MAX_MESSAGE_CHARS, live=live, lookups=True,
+                              program=program_setup.reserve_facts())
         except coaching.ContextBudgetError as exc:
             raise ValueError('The weekly digest still exceeds the review budget. '
                              'No AI review was sent and no training records were changed.') from exc
@@ -146,13 +148,15 @@ def prepare(db,data,monitoring,digest=False):
     first_message = ' ' * coaching.MAX_MESSAGE_CHARS
     try:
         overhead = sum(len(m['content']) for m in coaching.messages(
-            dict(evidence={}, turns=[]), first_message, live=live)) - len(coaching.encode({}))
+            dict(evidence={}, turns=[]), first_message, live=live,
+            program=program_setup.reserve_facts())) - len(coaching.encode({}))
         budget = min(coaching.MAX_CONTEXT_CHARS, coaching.MAX_CONTEXT_CHARS + coaching.MAX_REPLY_CHARS - overhead)
         evidence=coaching.build_report(db,monitoring_context=monitoring,context_limit=budget,
                                       encode_report=lambda report: compact_report(report, context),
                                       protected_workouts={w['workout_id'] for w in context['actual_workouts']},
                                       protected_plan_id=data.plan_id)
-        coaching.messages(dict(evidence=evidence, turns=[]), first_message, live=live)
+        coaching.messages(dict(evidence=evidence, turns=[]), first_message, live=live,
+                          program=program_setup.reserve_facts())
     except coaching.ContextBudgetError as exc:
         raise ValueError('The complete weekly evidence still exceeds the review budget after deduplication. '
                          'No AI review was sent and no training records were changed.') from exc

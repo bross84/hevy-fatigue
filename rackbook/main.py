@@ -50,6 +50,7 @@ from . import session_advice
 from . import stress_index
 from . import stress_service
 from . import mesocycles
+from . import program_setup
 from . import plan_proposals
 from . import plan_changes
 from . import weekly_call
@@ -864,6 +865,30 @@ def _plan_call(fn, *args):
         return fn(*args)
     except mesocycles.PlanError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc))
+
+
+def _setup_call(fn, *args):
+    try:
+        return fn(*args)
+    except program_setup.SetupError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc))
+
+
+@app.get('/api/program-setup', response_model=program_setup.SetupView)
+def read_program_setup():
+    """The athlete's program setup (null until saved) and where they are in its loop."""
+    return program_setup.read()
+
+
+@app.put('/api/program-setup', response_model=program_setup.SetupView)
+def save_program_setup(data: program_setup.SetupInput):
+    return _setup_call(program_setup.save, data)
+
+
+@app.put('/api/program-setup/anchor', response_model=program_setup.SetupView)
+def answer_program_position(data: program_setup.Anchor):
+    """Where are you now? for a new cycle, without changing the rest of the setup."""
+    return _setup_call(program_setup.set_anchor, data)
 
 
 @app.get('/api/mesocycles', response_model=list[mesocycles.PlanView])

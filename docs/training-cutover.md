@@ -693,6 +693,18 @@ Retry. The card still shows one action and one sentence. There is no schema
 change. Turning the switch off returns new daily notes to the old path, and saved
 ones keep the evidence they were frozen with.
 
+Athlete notes (#295): the coach now also reads the athlete's own notes on
+plans, planned movements and logged movements. No schema change. Rollback is
+the previous image.
+
+Program setup (#316, first half): a new rackbook table `program_setup`, created
+on startup, and `/training/api/program-setup` (read, save) plus
+`/training/api/program-setup/anchor`. The Microcycles page shows a Program setup
+card and the AI Coach tab points to it until a setup is saved. Once saved, the
+coach is told it on every message; with nothing saved, requests are unchanged.
+Rollback is the previous image: older builds ignore the table, which can be left
+in place.
+
 If a daily interpretation remains pending for five minutes, reload its dashboard
 card or saved AI Coach conversation and use Retry. The saved check-in and
 evidence are reused. The Coach conversation can retry a check-in from an earlier

@@ -58,6 +58,27 @@ class OutlineTests(TestCase):
         self.assertEqual([dict(exercise_template_id='ex1', title='Lift 1', sets='3x5 @8')], first['days'][0]['planned'])
         self.assertEqual(['pending', 'pending'], [d['state'] for d in outline[1]['days']])
 
+    def test_the_athletes_movement_and_microcycle_notes_reach_the_outline_cut_at_their_caps(self):
+        noted = plan('p5', 'KBR1.5', 2, active=True)
+        noted['document']['notes'] = 'Cycle 1 micro 5:  squat RE. ' + 'z' * 2000
+        noted['document']['weeks'][0]['sessions'][0]['exercises'][0]['notes'] = 'Squat  DE\n8x2'
+        noted['document']['weeks'][0]['sessions'][1]['exercises'][0]['notes'] = 'w' * 900
+        outline = digest.plan_outline([noted], [])[0]
+        self.assertTrue(outline['athlete_note'].startswith('Cycle 1 micro 5: squat RE. z'))
+        self.assertEqual(digest.PLAN_NOTE_CHARS, len(outline['athlete_note']))
+        self.assertEqual('Squat DE 8x2', outline['days'][0]['planned'][0]['athlete_note'])
+        self.assertEqual(digest.NOTE_CHARS, len(outline['days'][1]['planned'][0]['athlete_note']))
+        self.assertNotIn('athlete_note', digest.plan_outline([plan('p6', 'KBR1.6', 1)], [])[0])
+
+    def test_a_note_typed_while_logging_reaches_the_session_lines(self):
+        session = dict(id='s1', date='2026-12-13', title='KBR1.5.3', source='local_exact',
+                       athlete_notes={'sq': 'ME single'}, sets=[
+            dict(exercise_id='sq', title='Squat', weight_kg=150.0, reps=1, actual_rpe=9, role='top_set', conditioning=False),
+            dict(exercise_id='row', title='Row', weight_kg=60.0, reps=8, actual_rpe=8, role='working', conditioning=False)])
+        squat, row = digest.session_lines(session)['movements']
+        self.assertEqual('ME single', squat['athlete_note'])
+        self.assertNotIn('athlete_note', row)
+
     def test_the_outline_is_limited(self):
         plans = [plan(f'p{i}', f'Plan {i}', 1) for i in range(10)]
         self.assertEqual(digest.PLANS, len(digest.plan_outline(plans, [])))

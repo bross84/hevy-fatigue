@@ -23,6 +23,7 @@ PLAN_LIMIT = 12            # plans listed by current_block, active and newest fi
 SESSION_LIMIT = 20         # most sessions recent_sessions will return
 DAYS_LIMIT = 183           # about six months, the same window as the training report
 NOTE_CHARS = 300
+PLAN_NOTE_CHARS = 2000     # a microcycle's own note in plan_document
 FIELD_CHARS = 120
 
 
@@ -52,9 +53,9 @@ def _scalars(source, skip=()):
     return out
 
 
-def _note(value):
+def _note(value, limit=NOTE_CHARS):
     text = ' '.join(str(value).split()) if value else ''
-    return text[:NOTE_CHARS] or None
+    return text[:limit] or None
 
 
 def _error(message):
@@ -118,7 +119,15 @@ def _by_exercise(session):
     for s in session['sets']:
         group = groups.setdefault(s['exercise_id'], dict(exercise_id=s['exercise_id'], title=s['title'], sets=[]))
         group['sets'].append(s)
-    return [dict(exercise_id=g['exercise_id'], title=g['title'], sets=_logged_sets(g['sets'])) for g in groups.values()]
+    notes = session.get('athlete_notes') or {}
+    out = []
+    for g in groups.values():
+        item = dict(exercise_id=g['exercise_id'], title=g['title'], sets=_logged_sets(g['sets']))
+        note = _note(notes.get(g['exercise_id']))
+        if note:
+            item['athlete_note'] = note
+        out.append(item)
+    return out
 
 
 def _session_view(session):
@@ -167,8 +176,10 @@ def build_tools(open_session, *, today=None, cutoff=None):
                                         exercises=[e.get('title') for e in session.get('exercises', []) if isinstance(e, dict)])
                         break
         return dict(today=str(now()), plans=listed, next_day=next_day,
-                    notes='Plans are the weekly microcycles, active first then most recently updated. Use the plan_id with '
-                          'microcycle or plan_document. next_day is the next unfinished day of the active plan, or null.')
+                    notes='Each plan is one microcycle, active first then most recently updated. A microcycle ends when '
+                          'its last day is done, however many calendar days that takes; week is its number within the '
+                          'cycle. Use the plan_id with microcycle or plan_document. next_day is the next unfinished day '
+                          'of the active plan, or null.')
 
     def microcycle(plan_id):
         row = _plan_row(plan_id) if isinstance(plan_id, str) and plan_id else None
@@ -217,11 +228,16 @@ def build_tools(open_session, *, today=None, cutoff=None):
             sessions.append(dict(day=number, id=session.get('id'), name=session.get('name'),
                                  state=_day_state(session.get('id'), done),
                                  exercises=[_planned_exercise(e) for e in session.get('exercises', []) if isinstance(e, dict)]))
-        return dict(plan_id=plan_id, revision=row['revision'], active=bool(row['active']), archived=bool(row['archived']),
-                    name=document.get('name'), program_name=document.get('program_name'), cycle=document.get('cycle'),
-                    week=document.get('week'), sessions=sessions,
+        out = dict(plan_id=plan_id, revision=row['revision'], active=bool(row['active']), archived=bool(row['archived']),
+                   name=document.get('name'), program_name=document.get('program_name'), cycle=document.get('cycle'),
+                   week=document.get('week'))
+        note = _note(document.get('notes'), PLAN_NOTE_CHARS)
+        if note:
+            out['athlete_note'] = note
+        return dict(out, sessions=sessions,
                     notes='The saved plan as it stands now: each exercise with its planned sets (reps, rpe and any '
-                          'weight the plan fixes). A change is made only when the athlete accepts a proposal.')
+                          'weight the plan fixes). week is the microcycle number within its cycle. A change is made '
+                          'only when the athlete accepts a proposal.')
 
     def recent_sessions(limit=5, days=60, exercise_id=None):
         limit, problem = _int_between(limit, 1, SESSION_LIMIT, 'limit')
@@ -247,23 +263,25 @@ def build_tools(open_session, *, today=None, cutoff=None):
     return [
         coaching_agent.Tool(
             'current_block',
-            "The athlete's current training block: each plan (one microcycle, usually a week) with its program, cycle, "
-            'week, how many days are trained, skipped or pending, and the next unfinished day. Start here to find plan ids.',
+            "The athlete's current training block: each plan (one microcycle, of any length) with its program, cycle, "
+            'microcycle number (week), how many days are trained, skipped or pending, and the next unfinished day. Start '
+            'here to find plan ids.',
             object_schema({}), current_block, label='Checking the current block…'),
         coaching_agent.Tool(
             'microcycle',
             'One microcycle day by day: what was planned, what was actually logged (weights, reps, RPE), and which days '
             "were skipped, with the athlete's own note if they wrote one.",
             object_schema(plan_id_property, ['plan_id']), microcycle,
-            label=lambda a: 'Looking at the week ' + str(a.get('plan_id', ''))[:40] + '…'),
+            label=lambda a: 'Looking at the microcycle ' + str(a.get('plan_id', ''))[:40] + '…'),
         coaching_agent.Tool(
             'plan_document',
-            "A plan's full prescription as saved: every day, movement and planned set. Use it to carry a week forward "
-            'exactly or to see what a change would touch.',
+            "A plan's full prescription as saved: every day, movement and planned set, with the athlete's own notes. "
+            'Use it to carry a microcycle forward exactly or to see what a change would touch.',
             object_schema(plan_id_property, ['plan_id']), plan_document, label='Reading the saved plan…'),
         coaching_agent.Tool(
             'recent_sessions',
-            'The latest logged sessions with exact sets, weights and RPEs, newest last. Optionally one movement only.',
+            'The latest logged sessions with exact sets, weights and RPEs and any note the athlete typed on a movement '
+            'while logging, newest last. Optionally one movement only.',
             object_schema({
                 'limit': {'type': 'integer', 'description': f'Sessions to return, 1 to {SESSION_LIMIT}. Default 5.'},
                 'days': {'type': 'integer', 'description': f'How far back to look, 1 to {DAYS_LIMIT}. Default 60.'},

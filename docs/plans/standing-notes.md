@@ -1,6 +1,7 @@
 # Standing notes: things the coach should always know
 
-Status: plan only (2026-12-14). Nothing here is built. Related: #249 (the coach has no memory between chats),
+Status: dropped (2026-12-17). Only step 1 was built (the athlete's notes on plans and logged movements reach the
+coach, #295). How the main lifts rotate is now the program setup on the Microcycles page (#316), not free text. Related: #249 (the coach has no memory between chats),
 the coach-tools plan (`docs/plans/coach-tools.md`), the no-tags decision of 2026-11-08 (below).
 
 ## The problem in plain terms

@@ -5,6 +5,8 @@
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/draft-transfer.js?v=3"></script>
+  <script src="/training/static/program-setup.js?v=11"></script>
+  <link rel="stylesheet" href="/training/static/program-setup.css?v=10" />
   <link rel="icon" type="image/png" sizes="192x192" href="/training/static/icon-192.png" />
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/training/manifest.webmanifest"><link rel="apple-touch-icon" href="/training/static/apple-touch-icon.png">
@@ -41,8 +43,9 @@ dialog {color:var(--text);background:var(--card);border:1px solid var(--line);bo
 </style><link rel="stylesheet" href="/training/static/theme.css?v=3" />  <script src="/training/static/app-menu.js?v=5"></script>
 </head><body><main>
 <header class="app-header"><div class="page-heading"><div class="page-title"><span class="eyebrow">Hevy-Fatigue</span><h1>Microcycles</h1></div></div><nav class="app-nav" aria-label="Pages" data-app-menu="shell"></nav></header>
-<p class="muted">A microcycle is one week of workouts. Train at your own pace: The next workout waits until you finish and save the current one.</p>
+<p class="muted">A microcycle is one round of your training days, however many calendar days it takes. Train at your own pace: The next workout waits until you finish and save the current one.</p>
 <div id="status" role="status"></div>
+<section id="program-setup" class="card program-setup" aria-label="Program setup"></section>
 <div class="row editor-tools"><h2 class="grow">Your microcycles</h2><button id="newPlan" type="button">+ New microcycle</button></div>
 <div id="library" class="library"></div>
 <details id="completedPlans" hidden><summary id="completedPlansSummary">Completed microcycles</summary><div id="completedLibrary" class="library"></div></details>
@@ -349,6 +352,16 @@ $('editor').addEventListener('submit',e=>{e.preventDefault();save();});
 $('usePlan').addEventListener('click',async()=>{if((dirty||!plan.id)&&!await save())return;try{plan=await api('/api/mesocycles/'+encodeURIComponent(plan.id)+'/activate',{method:'POST'});await refreshPlans();message('Active microcycle set. Its next workout is ready on the Log page.');}catch(e){message(e.message);}});
 $('closeExercisePicker').addEventListener('click',()=>$('exercisePicker').close());$('exerciseSearch').addEventListener('input',renderExercises);
 $('syncExercises').addEventListener('click',async()=>{const b=$('syncExercises');b.disabled=true;try{await api('/exercises/sync',{method:'POST'});await loadPicker();}catch(e){$('pickerStatus').textContent=e.message;}finally{b.disabled=false;}});
+// Program setup (program-setup.js) searches the same exercise library in place, ranked like the search window.
+let programLibrary=null;
+function programMovements(){
+ if(!programLibrary)programLibrary=Promise.allSettled([api('/exercises'),api('/hevy/workouts?page=1&page_size=10')]).then(([list,history])=>{
+  if(list.status==='rejected'){programLibrary=null;throw list.reason;}
+  return {catalog:list.value,recent:history.status==='fulfilled'?history.value.workouts:[]};
+ });
+ return programLibrary;
+}
+ProgramSetup.mount($('program-setup'),{api,message,library:programMovements,find:(lib,query)=>sortedExerciseMatches(lib.catalog,lib.recent,query),catalog:()=>programMovements().then(lib=>lib.catalog)});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 // A link such as ?plan=<id> from an AI Coach card opens that plan, unless unsaved edits were restored.
 refreshPlans().then(()=>{const wanted=new URLSearchParams(location.search).get('plan'),target=wanted&&plans.find(p=>p.id===wanted);if(target&&!dirty)openPlan(target);else if(wanted&&!target)message('That microcycle is no longer available.');}).catch(e=>message(e.message));
