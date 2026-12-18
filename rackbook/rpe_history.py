@@ -8,7 +8,7 @@ import re
 
 from .database import get_db
 from . import hevy_links, rpe_assignments, set_log
-from . import rpe_observed
+from . import rpe_observed, tested_maxes
 BRIDGE = re.compile(r"^\s*bs[\s-]*bridge(?=$|[\d\s._:-])", re.IGNORECASE)
 
 
@@ -150,8 +150,9 @@ def list_lifts():
 
 def build_group(key, chart):
     rows = chart_sets()[key]
-    built = rpe_observed.build_observed(rows, [], chart)
+    tested = tested_maxes.rows()
+    built = rpe_observed.build_observed(rows, [], chart, tested)
     # A pooled chart cannot compare its variant-specific references to one movement's saved TS.
-    built["fit"] = rpe_observed.fit_curve(rows, [], chart)
+    built["fit"] = rpe_observed.fit_curve(rows, [], chart, tested)
     return {"exercise_template_id": "group:" + key, "title": rpe_assignments.LABELS[key],
             "sources": sources(rows), **built}

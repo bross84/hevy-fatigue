@@ -6,6 +6,8 @@ straight line its rated sets from the last WINDOW_DAYS fit (the slope shown on t
 rpe_observed): share of the max = 1 - slope x (reps to failure - 1), with reps to failure = reps + 10 - RPE. It covers
 efforts from a true RPE 10 single up to the easiest effort those sets reached; beyond that the shared chart fills in.
 It is ready once those sets pass the same data gate as the page's estimated cells, and it keeps updating as sets come in.
+Once those sets also cover both sides of the knot (rpe_observed.KNOT, 4 reps to failure), the line bends there with a
+slope of its own on each side (#189), and a tested max pins its own day's workout (tested_maxes).
 
 A lift uses its own chart only after the user switches it once (a row in rpe_chart_choices); switching back removes
 the row. Which movements belong to a lift comes from the Microcycles page assignments (rpe_assignments).
@@ -20,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Literal
 
 from .database import get_db
-from . import rpe_assignments, rpe_observed
+from . import rpe_assignments, rpe_observed, tested_maxes
 
 Lift = Literal["squat", "bench", "deadlift"]
 LIFTS: tuple[str, ...] = ("squat", "bench", "deadlift")
@@ -46,20 +48,36 @@ def _when(text: str | None) -> datetime | None:
     return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
 
 
-def fit_lift(rows: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
-    """The lift's own chart from its rated sets in the last WINDOW_DAYS. Pure: no database."""
+_FITS: dict[tuple, dict[str, Any]] = {}   # the same sets and tested maxes give the same chart: skip refitting them
+
+
+def fit_lift(rows: list[dict[str, Any]], now: datetime, tested: list[dict[str, Any]] | tuple = ()) -> dict[str, Any]:
+    """The lift's own chart from its rated sets in the last WINDOW_DAYS. Pure apart from a small cache."""
     cutoff = now - timedelta(days=WINDOW_DAYS)
     recent = [r for r in rows if (stamp := _when(r.get("workout_start"))) is not None and stamp >= cutoff]
     use = rpe_observed._usable(recent)
+    anchors = rpe_observed.anchors_for(use, tested)
+    key = (tuple((u["session"], u["weight"], u["k"], u["workout"]) for u in use), tuple(sorted(anchors.items())))
+    if key in _FITS:
+        return _FITS[key]
     ks = [u["k"] for u in use]
     gate = {"sets": len(use), "min_sets": rpe_observed.MIN_SETS,
             "workouts": len({u["workout"] for u in use}), "min_workouts": rpe_observed.MIN_WORKOUTS,
             "k_span": (max(ks) - min(ks)) if ks else 0.0, "min_k_span": rpe_observed.MIN_K_SPAN}
-    fitted = rpe_observed._fit_slope(rpe_observed._by_workout(use))
+    workouts = rpe_observed._by_workout(use)
+    fitted = rpe_observed._fit_slope(workouts, anchors)
     passed = (gate["sets"] >= gate["min_sets"] and gate["workouts"] >= gate["min_workouts"]
               and gate["k_span"] >= gate["min_k_span"])
-    return {"ready": bool(passed and fitted), "slope": fitted[1] if fitted else None,
-            "max_k": max(ks) if ks else None, "gate": gate, "window_days": WINDOW_DAYS}
+    bend_gate = rpe_observed.bend_gate(use)
+    bent = rpe_observed._fit_bend(workouts, anchors) if passed and fitted and bend_gate["passed"] else None
+    result = {"ready": bool(passed and fitted), "slope": fitted[1] if fitted else None,
+              "bend": {"knot": rpe_observed.KNOT, "low": bent[1], "high": bent[2]} if bent else None,
+              "bend_gate": bend_gate, "tested_sessions": len(anchors),
+              "max_k": max(ks) if ks else None, "gate": gate, "window_days": WINDOW_DAYS}
+    if len(_FITS) > 32:
+        _FITS.clear()
+    _FITS[key] = result
+    return result
 
 
 def line_pct(fit: dict[str, Any], rpe: float, reps: int) -> float | None:
@@ -69,7 +87,8 @@ def line_pct(fit: dict[str, Any], rpe: float, reps: int) -> float | None:
     k = reps + 10 - float(rpe)
     if k < 1 or k > fit["max_k"]:
         return None
-    value = 1 - fit["slope"] * (k - 1)
+    bend = fit.get("bend")
+    value = rpe_observed._share(k, bend["low"], bend["high"]) if bend else rpe_observed._share(k, fit["slope"])
     return round(value, 4) if value > 0 else None
 
 
@@ -77,8 +96,9 @@ class Charts:
     """Everything needed to pick the chart for a movement, read once per request."""
 
     def __init__(self, shared: dict[tuple[float, int], float], groups: dict[str, str | None],
-                 choices: dict[str, str], lift_rows: Callable[[str], list[dict[str, Any]]], now: datetime):
-        self.shared, self.groups, self.choices, self.now = shared, groups, choices, now
+                 choices: dict[str, str], lift_rows: Callable[[str], list[dict[str, Any]]], now: datetime,
+                 tested: list[dict[str, Any]] | tuple = ()):
+        self.shared, self.groups, self.choices, self.now, self.tested = shared, groups, choices, now, tested
         self._lift_rows, self._fits = lift_rows, {}
 
     def shared_pct(self, rpe: float, reps: int) -> float | None:
@@ -86,7 +106,7 @@ class Charts:
 
     def fit(self, lift: str) -> dict[str, Any]:
         if lift not in self._fits:
-            self._fits[lift] = fit_lift(self._lift_rows(lift), self.now)
+            self._fits[lift] = fit_lift(self._lift_rows(lift), self.now, self.tested)
         return self._fits[lift]
 
     def lift_of(self, template_id: str | None) -> str | None:
@@ -130,7 +150,8 @@ class Charts:
                  if (value := line_pct(fit, rpe, reps)) is not None]
         return {"lift": lift, "chosen": lift in self.choices, "ready": fit["ready"],
                 "in_use": "lift" if self.uses_own(lift) else "shared",
-                "switched_at": self.choices.get(lift), "slope": fit["slope"], "max_k": fit["max_k"],
+                "switched_at": self.choices.get(lift), "slope": fit["slope"], "bend": fit["bend"],
+                "bend_gate": fit["bend_gate"], "tested_sessions": fit["tested_sessions"], "max_k": fit["max_k"],
                 "gate": fit["gate"], "window_days": WINDOW_DAYS, "rows": cells}
 
 
@@ -141,6 +162,7 @@ def load(now: datetime | None = None) -> Charts:
                   for r in conn.execute("SELECT rpe, reps, percentage FROM rpe_chart")}
         choices = {r["lift"]: r["switched_at"] for r in conn.execute("SELECT lift, switched_at FROM rpe_chart_choices")}
         groups = {template: value["group"] for template, value in rpe_assignments.read(conn).items()}
+        tested = tested_maxes.read(conn)
     cache: dict[str, list[dict[str, Any]]] = {}
 
     def lift_rows(lift: str) -> list[dict[str, Any]]:
@@ -149,7 +171,7 @@ def load(now: datetime | None = None) -> Charts:
             cache.update(rpe_history.chart_sets())
         return cache.get(lift, [])
 
-    return Charts(shared, groups, choices, lift_rows, now)
+    return Charts(shared, groups, choices, lift_rows, now, tested)
 
 
 def choose(lift: str, use: Literal["lift", "shared"], now: datetime | None = None) -> dict[str, Any]:

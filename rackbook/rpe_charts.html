@@ -83,6 +83,16 @@
     .compare .up { color: var(--warn); }
     .compare .down { color: var(--accent); }
     .verdict { font-size: 14px; margin: 0 0 8px; }
+    .tested h2 { font-size: 15px; font-weight: 500; margin: 0 0 6px; }
+    .tested .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+    .tested .row .what { color: var(--muted); }
+    .tested .row .w { margin-left: auto; font-variant-numeric: tabular-nums; }
+    .tested .row .unused { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+    .tested button { font: inherit; font-size: 14px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); cursor: pointer; }
+    .tested .add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    .tested .add input, .tested .add select { font: inherit; font-size: 14px; min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+    .tested .add input[type="number"] { width: 96px; }
+    .tested .err { color: var(--danger); font-size: 13px; margin: 6px 0 0; }
     .error { background: var(--danger-bg); color: var(--danger); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
     .empty { text-align: center; color: var(--muted); padding: 28px 8px; }
 
@@ -122,6 +132,8 @@
   const LIFT_KEY = "training.rpeCharts.lift", SHOW_KEY = "training.rpeCharts.showTable";
   const LB_PER_KG = 2.20462;
   let lifts = [], table = new Map(), current = null, loadId = 0, showTable = false, liftInfo = {}, lastData = null;
+  let liftGroups = {}, testedMaxes = [], undoMax = null;   // tested maxes (#189)
+  const UNIT_KEY = "training.rpeCharts.maxUnit";
   const LABELS = { squat: "Squat", bench: "Bench", deadlift: "Deadlift", general: "General" };
 
   function el(tag, cls, text) {
@@ -138,7 +150,7 @@
   async function api(path, options) {
     const res = await fetch(trainingUrl(path), options);
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.detail || "Something went wrong (" + res.status + ").");
+    if (!res.ok) throw new Error((Array.isArray(body.detail) ? body.detail.map((d) => d.msg).join(" ") : body.detail) || "Something went wrong (" + res.status + ").");
     return body;
   }
   const pct = (f) => (f * 100).toFixed(1);
@@ -203,6 +215,15 @@
     return { table: t, gaps };
   }
 
+  // Where the line bends (#189), or what it still needs to bend.
+  function bendText(bend, gate) {
+    const pts = (v) => (v * 100).toFixed(1);
+    if (bend) return "Bends at " + bend.knot + " reps to failure (4 @10, 3 @9, 2 @8): " + pts(bend.low) + " points per rep up to there, " + pts(bend.high) + " after.";
+    if (!gate) return "";
+    return "One straight line for now. A bend at " + gate.knot + " reps to failure needs " + gate.min_sets + " sets from " + gate.min_workouts +
+      " workouts on each side (now " + gate.low_sets + " sets from " + gate.low_workouts + " at or below it, " + gate.high_sets + " from " + gate.high_workouts + " beyond).";
+  }
+
   function renderChoice(c) {
     const name = LABELS[c.lift], card = el("div", "card choice");
     card.append(el("h2", null, "Plans " + name.toLowerCase() + " weights with"));
@@ -226,6 +247,7 @@
       }
       card.append(seg);
     }
+    if (c.ready) card.append(el("p", "note", bendText(c.bend, c.bend_gate)));
     if (c.in_use === "lift") {
       card.append(el("p", "note", "Since " + fmtDate(c.switched_at) + ". Built from " + g.sets + " sets in " + g.workouts +
         " workouts; it keeps updating as you log. Past the easiest effort those sets reach, the shared chart fills in. The grid colours below compare your sets with the " + name + " chart."));
@@ -239,6 +261,98 @@
         g.sets + " sets, " + g.workouts + " workouts, " + (+g.k_span.toFixed(1)) + " reps apart)."));
     }
     return card;
+  }
+
+  // Tested maxes (#189): a real 1RM pins its own day's workout of that movement in the fits, nothing else.
+  const fmtWeight = (kg, unit) => unit === "kg" ? (Math.round(kg * 10) / 10) + " kg" : Math.round(kg * LB_PER_KG) + " lb";
+  const localDate = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const fmtDay = (day) => fmtDate(day + "T12:00:00");
+
+  function renderTested(lift, data) {
+    const name = LABELS[lift], card = el("div", "card tested");
+    let unit = "lb";
+    try { unit = localStorage.getItem(UNIT_KEY) === "kg" ? "kg" : "lb"; } catch (e) { /* storage can be unavailable */ }
+    card.append(el("h2", null, "Tested maxes"));
+    if (undoMax && liftGroups[undoMax.exercise_template_id] === lift) {
+      const row = el("div", "row"), undo = el("button", null, "Undo");
+      undo.type = "button";
+      undo.addEventListener("click", () => addTested(undoMax, undo, card));
+      row.append(el("span", "what", "Removed " + fmtWeight(undoMax.weight_kg, unit) + " from " + fmtDay(undoMax.tested_on) + "."), undo);
+      card.append(row);
+    }
+    for (const m of testedMaxes.filter((m) => liftGroups[m.exercise_template_id] === lift)) {
+      const row = el("div", "row"), remove = el("button", null, "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => removeTested(m, remove, card));
+      row.append(el("span", null, fmtDay(m.tested_on)), el("span", "what", m.exercise_title || "Movement"), el("span", "w", fmtWeight(m.weight_kg, unit)), remove);
+      if (!m.used) row.append(el("span", "unused", "No sets of it are logged that day, so it isn't used."));
+      card.append(row);
+    }
+    const movements = data && data.sources ? data.sources : [];
+    if (!movements.length) {
+      card.append(el("p", "note", "Log rated sets of a " + name.toLowerCase() + " movement first; a tested max pins that day's workout."));
+      return card;
+    }
+    const add = el("div", "add");
+    const day = el("input"); day.type = "date"; day.value = localDate(); day.max = localDate(); day.setAttribute("aria-label", "Day tested");
+    const move = el("select"); move.setAttribute("aria-label", "Movement");
+    for (const m of movements) { const o = el("option", null, m.title); o.value = m.exercise_template_id; move.append(o); }
+    const weight = el("input"); weight.type = "number"; weight.min = "0"; weight.step = "0.5"; weight.inputMode = "decimal"; weight.placeholder = "Weight"; weight.setAttribute("aria-label", "Weight lifted");
+    const units = el("select"); units.setAttribute("aria-label", "Unit");
+    for (const u of ["lb", "kg"]) { const o = el("option", null, u); o.value = u; o.selected = u === unit; units.append(o); }
+    units.addEventListener("change", () => { try { localStorage.setItem(UNIT_KEY, units.value); } catch (e) { /* storage can be unavailable */ } });
+    const save = el("button", null, "Add max"); save.type = "button";
+    const err = el("p", "err");
+    const clear = () => { err.textContent = ""; };
+    day.addEventListener("input", clear); weight.addEventListener("input", clear);
+    save.addEventListener("click", () => {
+      const value = parseFloat(weight.value);
+      if (!(value > 0)) { err.textContent = "Enter the weight you lifted."; return; }
+      if (!day.value) { err.textContent = "Pick the day you tested it."; return; }
+      if (day.value > localDate()) { err.textContent = "A tested max can't be dated in the future."; return; }
+      const option = move.options[move.selectedIndex];
+      addTested({ exercise_template_id: move.value, exercise_title: option ? option.textContent : null, tested_on: day.value,
+        weight_kg: units.value === "kg" ? value : value / LB_PER_KG }, save, card, err);
+    });
+    add.append(day, move, weight, units, save);
+    card.append(add, err);
+    card.append(el("p", "note", "A real 1RM from a meet or the gym. For that day's workout, the movement's max is set to it instead of being worked out from RPE ratings. Other workouts, your TS and your TM are untouched."));
+    return card;
+  }
+
+  async function refreshTested() {
+    const [rows, maxes] = await Promise.all([api("/rpe-table"), api("/tested-maxes")]);
+    liftInfo = rows.lifts || {};
+    liftGroups = rows.groups || {};
+    testedMaxes = maxes;
+    await select(current);
+  }
+
+  async function addTested(m, button, card, err) {
+    button.disabled = true;
+    try {
+      await api("/tested-maxes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        exercise_template_id: m.exercise_template_id, exercise_title: m.exercise_title, tested_on: m.tested_on, weight_kg: m.weight_kg }) });
+      undoMax = null;
+      showError("");
+      await refreshTested();
+    } catch (e) {
+      button.disabled = false;
+      if (err) err.textContent = e.message; else showError(e.message);
+    }
+  }
+
+  async function removeTested(m, button) {
+    button.disabled = true;
+    try {
+      await api("/tested-maxes/" + m.id, { method: "DELETE" });
+      undoMax = m;
+      showError("");
+      await refreshTested();
+    } catch (e) {
+      button.disabled = false;
+      showError(e.message);
+    }
   }
 
   async function choose(lift, use, button) {
@@ -258,6 +372,7 @@
     view.replaceChildren();
     lastData = data;
     if (liftInfo[current]) view.append(renderChoice(liftInfo[current]));
+    if (liftInfo[current]) view.append(renderTested(current, data));
     const card = el("div", "card");
     const sum = el("p", "sum");
     if (data.referenceOnly) {
@@ -386,7 +501,12 @@
     }
     const slope = (fit.slope * 100).toFixed(2), tableSlope = fit.table_slope != null ? (fit.table_slope * 100).toFixed(2) : null;
     const big = el("p", "big");
-    big.append("Your sets lose ", el("b", null, slope + " points"), " of your max per extra rep to failure");
+    if (fit.bend) {
+      big.append("Your sets lose ", el("b", null, (fit.bend.low * 100).toFixed(2) + " points"), " of your max per extra rep to failure up to " + fit.bend.knot +
+        " reps to failure, then ", el("b", null, (fit.bend.high * 100).toFixed(2)), " per rep beyond");
+    } else {
+      big.append("Your sets lose ", el("b", null, slope + " points"), " of your max per extra rep to failure");
+    }
     if (tableSlope != null) big.append(" (the table in use: " + tableSlope + ")");
     big.append(".");
     card.append(big);
@@ -399,7 +519,7 @@
     for (const ss of fit.sessions) {
       const row = el("tr");
       const lb = Math.round(ss.e1rm_lb), kg = Math.round(ss.e1rm_lb / LB_PER_KG);
-      row.append(el("td", null, fmtDate(ss.workout_start)), el("td", null, ss.exercise_title || "–"), el("td", null, lb + " lb · " + kg + " kg"));
+      row.append(el("td", null, fmtDate(ss.workout_start)), el("td", null, ss.exercise_title || "–"), el("td", null, lb + " lb · " + kg + " kg" + (ss.tested ? " · tested max" : "")));
       if (compareTs && ss.table_e1rm_lb != null) {
         const gap = ss.e1rm_lb - ss.table_e1rm_lb;
         row.append(el("td", null, Math.round(ss.table_e1rm_lb) + " lb"), el("td", null, (gap >= 0 ? "+" : "−") + Math.abs(Math.round(gap)) + " lb"));
@@ -410,8 +530,9 @@
     }
     card.append(t);
     card.append(el("p", "note", "Fitted on " + fit.sets_fitted + " sets in " + fit.informative_sessions + (fit.informative_sessions === 1 ? " movement-session" : " movement-sessions") + ", typically within " + (fit.rms_error * 100).toFixed(1) + "% of the line. " +
-      "Every movement and workout has its own strength reference. These are fitted estimates for those sessions, not tested maxes or today's max. All qualifying sets count, including marked TS sets. " +
-      "It assumes a straight line from a true RPE 10 single at 100%, and one workout is a rough guide: the slope firms up as sessions with a spread of reps and RPEs come in."));
+      "Every movement and workout has its own strength reference. These are fitted estimates for those sessions, not today's max; a workout marked tested max uses the max you entered. All qualifying sets count, including marked TS sets. " +
+      "It starts from a true RPE 10 single at 100%. " + (fit.bend ? "It bends at " + fit.bend.knot + " reps to failure because both sides have enough sets. " : "It stays a straight line until both sides of 4 reps to failure have enough sets to bend it. ") +
+      "One workout is a rough guide: the slopes firm up as sessions with a spread of reps and RPEs come in."));
     return card;
   }
 
@@ -449,10 +570,12 @@
 
   async function init() {
     try {
-      const [list, rows] = await Promise.all([api("/rpe-observed"), api("/rpe-table")]);
+      const [list, rows, maxes] = await Promise.all([api("/rpe-observed"), api("/rpe-table"), api("/tested-maxes")]);
       lifts = list;
       table = new Map(rows.rows.map(([rpe, reps, f]) => [rpe + "|" + reps, f]));
       liftInfo = rows.lifts || {};
+      liftGroups = rows.groups || {};
+      testedMaxes = maxes;
     } catch (err) { showError(err.message); return; }
     let saved = null;
     try { saved = localStorage.getItem(LIFT_KEY); showTable = localStorage.getItem(SHOW_KEY) === "1"; } catch (e) { /* storage can be unavailable */ }

@@ -482,6 +482,8 @@ def init_db() -> None:
         program_setup.ensure_schema(conn)
         from . import lift_charts
         lift_charts.ensure_schema(conn)
+        from . import tested_maxes
+        tested_maxes.ensure_schema(conn)
 
 
 _DATA_DIR = os.path.join(os.path.dirname(__file__), "data")

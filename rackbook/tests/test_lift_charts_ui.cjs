@@ -67,6 +67,16 @@ assert.equal(verdict(gaps([2.1, 2.9, 3.7, 4.8, 5.6])), 'Right now it is 2–6 po
 assert.equal(verdict(gaps([0.3, -0.4, 0.9, 0.1, null])), 'Right now it matches the shared chart, within 1 point at every rep count.');
 assert.equal(verdict(gaps([1.5, -2.2, 0.1, 0.2, 0.3])), 'Right now it differs from the shared chart by up to 2 points, heavier at some rep counts and lighter at others.');
 assert.equal(verdict(gaps([null, null, null, null, null])), '');
+// Where the line bends (#189), or what it still needs.
+const bendSrc = page.slice(page.indexOf('  function bendText('), page.indexOf('  function renderChoice('));
+const bendText = new Function(bendSrc + '; return bendText;')();
+assert.equal(bendText({ knot: 4, low: 0.04, high: 0.025 }, null), 'Bends at 4 reps to failure (4 @10, 3 @9, 2 @8): 4.0 points per rep up to there, 2.5 after.');
+assert.equal(bendText(null, { knot: 4, min_sets: 5, min_workouts: 2, low_sets: 3, low_workouts: 3, high_sets: 75, high_workouts: 22 }),
+  'One straight line for now. A bend at 4 reps to failure needs 5 sets from 2 workouts on each side (now 3 sets from 3 at or below it, 75 from 22 beyond).');
+// Tested maxes: one card per main lift, sent to the tested-max routes, with undo instead of a confirm.
+assert.match(page, /if \(liftInfo\[current\]\) view\.append\(renderTested\(current, data\)\)/);
+assert.match(page, /api\("\/tested-maxes\/" \+ m\.id, \{ method: "DELETE" \}\)/);
+assert.doesNotMatch(page, /confirm\(/);
 // The grid compares your sets with the chart in use: the lift's own once switched.
 assert.match(page, /info && info\.in_use === "lift" \? ownChart\(info\) : null/);
 assert.match(page, /if \(liftInfo\[current\]\) view\.append\(renderChoice\(liftInfo\[current\]\)\)/);

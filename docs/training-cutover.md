@@ -1377,3 +1377,11 @@ chart until switched. Rollback is the previous image: it ignores the new table, 
 chart. Let any save still retrying finish before rolling back, since a retried save that named a lift chart would no
 longer match its frozen copy.
 
+## Bent lift charts and tested maxes (2026-12-18, pending; #189)
+
+Schema: new Rackbook table `tested_maxes`, created on startup; nothing existing changes. Routes: new `GET` and `POST
+/training/tested-maxes` and `DELETE /training/tested-maxes/{id}`; `GET /training/rpe-table` lift entries and the
+fitted curve in `/training/rpe-observed/...` gain `bend`, `bend_gate` and `tested_sessions`. Saves and frozen
+payloads are unchanged. After a release, open RPE Charts: each main lift's card says where its line bends or what it
+still needs, and the Tested maxes card is empty until one is added. Rollback is the previous image: it ignores the new
+table and fits straight lines again.

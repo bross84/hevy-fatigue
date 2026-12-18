@@ -2738,3 +2738,23 @@ user's CSV table, still the default and the only chart for every other movement)
   with the lift chart instead of the shared one. Log: each main lift's card names the chart after its e1RM
   source ("Pinned TS · Dec 14 · Bench chart") and shows the same ready note with Use it and Hide (Hide is per device).
   Switching on the Log page re-plans the unticked, untyped sets.
+
+## Bent lift charts and tested maxes (2026-12-18, local; #189)
+
+- **The bend.** A lift chart (and the RPE Charts page's fitted curve) may bend at 4 reps to failure (`rpe_observed.KNOT`:
+  4 @10, 3 @9, 2 @8): one slope from the RPE 10 single to the knot, another beyond, both fitted from the sets with no
+  shape forced (a flatter top fits as readily as the RTS-style steeper one). It bends only when the sets have at least 5
+  sets from 2 workouts on each side (at or below the knot, and beyond); otherwise it stays one straight line, as before.
+  On the 2026-12-18 data copy no lift bends yet: each has only 2–3 sets at or below the knot in its last 182 days.
+- **Tested maxes.** Rackbook table `tested_maxes` (movement, local training day, weight in kg), created by
+  `tested_maxes.ensure_schema` from `init_db`. `GET`/`POST /training/tested-maxes`, `DELETE
+  /training/tested-maxes/{id}`. A tested max pins the e1RM of that movement's workout on that local day in every RPE fit
+  (lift charts, the page's cells, estimates and fitted curve) instead of working it out from the ratings, which also
+  lets a workout at a single effort count. It never re-scales other workouts and never changes a TS, TM, saved record
+  or planned weight directly; planning only changes through the refitted lift chart. A day with no logged sets of the
+  movement is kept but unused, and the page says so. Future days, weights over 600 kg and movements without a chart
+  assignment are refused.
+- **Screens.** RPE Charts: the lift card adds where the line bends, or what it still needs to bend; a "Tested maxes"
+  card under it lists each main lift's maxes (day, movement, weight in the chosen lb/kg) with Remove and an Undo line,
+  and an add row (day, movement from that lift's logged movements, weight, unit). The fitted-curve card shows both
+  slopes and marks workouts pinned by a tested max.

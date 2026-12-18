@@ -2,7 +2,7 @@ import json
 import logging
 import os
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Literal
 
 import httpx
@@ -44,6 +44,7 @@ from . import rpe_observed
 from . import rpe_history
 from . import rpe_assignments
 from . import lift_charts
+from . import tested_maxes
 from . import set_log
 from . import hevy_links
 from . import session_review
@@ -572,6 +573,23 @@ class LiftDataGate(BaseModel):
     min_k_span: float
 
 
+class LiftBend(BaseModel):
+    knot: float  # reps to failure where the line bends (4: 4 @10, 3 @9, 2 @8)
+    low: float  # share of the max lost per extra rep to failure up to the knot
+    high: float  # the same beyond it
+
+
+class BendGate(BaseModel):
+    knot: float
+    min_sets: int
+    min_workouts: int
+    low_sets: int  # sets at or below the knot
+    low_workouts: int
+    high_sets: int  # sets beyond it
+    high_workouts: int
+    passed: bool
+
+
 class LiftChart(BaseModel):
     lift: lift_charts.Lift
     chosen: bool  # the user switched this lift to its own chart
@@ -579,6 +597,9 @@ class LiftChart(BaseModel):
     in_use: Literal["lift", "shared"]  # the chart its movements plan with today
     switched_at: str | None = None
     slope: float | None = None  # share of the max lost per extra rep to failure
+    bend: LiftBend | None = None  # set once both sides of the knot have enough sets (#189); else one straight line
+    bend_gate: BendGate | None = None
+    tested_sessions: int = 0  # workouts in the window pinned by a tested max
     max_k: float | None = None  # the easiest effort (reps to failure) its sets reach; beyond it the shared chart fills in
     gate: LiftDataGate
     window_days: int
@@ -1122,6 +1143,44 @@ def put_lift_chart_choice(lift: lift_charts.Lift, data: LiftChartChoice):
         raise HTTPException(409, detail=str(exc)) from exc
 
 
+class TestedMax(BaseModel):
+    id: int
+    exercise_template_id: str
+    exercise_title: str | None = None
+    tested_on: str  # YYYY-MM-DD, the local training day
+    weight_kg: float
+    created_at: str
+    used: bool  # logged sets of that movement that day: only then does it pin that workout's e1RM
+
+
+class TestedMaxInput(BaseModel):
+    exercise_template_id: str = Field(min_length=1)
+    exercise_title: str | None = Field(default=None, max_length=200)
+    tested_on: date
+    weight_kg: float = Field(gt=0)
+
+
+@app.get("/tested-maxes", response_model=list[TestedMax])
+def list_tested_maxes():
+    """Dated real 1RMs (#189). Each pins its own day's workout of that movement in the RPE fits, nothing else."""
+    return tested_maxes.list_all()
+
+
+@app.post("/tested-maxes", response_model=TestedMax, status_code=201)
+def add_tested_max(data: TestedMaxInput):
+    try:
+        return tested_maxes.add(data.exercise_template_id, data.exercise_title, data.tested_on, data.weight_kg)
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+
+
+@app.delete("/tested-maxes/{max_id}", status_code=204)
+def delete_tested_max(max_id: int):
+    if not tested_maxes.remove(max_id):
+        raise HTTPException(404, detail="That tested max is already gone.")
+    return Response(status_code=204)
+
+
 class ObservedLift(BaseModel):
     key: rpe_assignments.ChartGroup
     title: str  # chart group label
@@ -1162,6 +1221,7 @@ class FitSession(BaseModel):
     e1rm_lb: float  # the e1RM that workout's sets point to along the fitted curve
     table_e1rm_lb: float | None = None  # the e1RM the TS gave from the table in use
     sets: int
+    tested: bool = False  # a tested max set this workout's e1RM (#189)
 
 
 class CurveFit(BaseModel):
@@ -1171,6 +1231,9 @@ class CurveFit(BaseModel):
     informative_sessions: int  # workouts with sets at two or more different k: the ones that pin the slope
     sets_fitted: int
     sessions: list[FitSession]
+    bend: LiftBend | None = None  # the two slopes, once both sides of the knot have enough sets (#189)
+    bend_gate: BendGate | None = None
+    tested_sessions: int = 0
 
 
 class RpeSource(BaseModel):
@@ -1232,8 +1295,9 @@ def get_observed_table(exercise_template_id: str):
     """The RPE table your own sets of this movement describe so far, next to the table in use."""
     sets = set_log.for_exercise(exercise_template_id)
     history = training_max.history(exercise_template_id)
-    built = rpe_observed.build_observed(sets, history, get_rpe_percentage)
-    built["fit"] = rpe_observed.fit_curve(sets, history, get_rpe_percentage)
+    tested = tested_maxes.rows()
+    built = rpe_observed.build_observed(sets, history, get_rpe_percentage, tested)
+    built["fit"] = rpe_observed.fit_curve(sets, history, get_rpe_percentage, tested)
     title = next((s["exercise_title"] for s in sets if s["exercise_title"]), None)
     return {"exercise_template_id": exercise_template_id, "title": title, **built}
 
