@@ -6,8 +6,9 @@ the plans and which days are done, the last few sessions as exact sets, a line p
 check-ins and the stress/progress summaries. Everything else is one lookup away (see coach_tools.py).
 
 Sets are written the way the athlete reads them: weight in kg x reps @RPE ("120x3@8"). Warm-ups and
-conditioning are left out and counted. Words the athlete wrote (a skipped day's note) keep the field name
-`athlete_note`, so the coach can tell them from the app's own data.
+conditioning are left out and counted. Words the athlete wrote (a skipped day's note, a movement's or a
+microcycle's note in a plan, a note typed on a movement while logging) keep the field name `athlete_note`, so
+the coach can tell them from the app's own data.
 """
 MODE = 'digest'
 VERSION = 'training-digest-v1'
@@ -26,6 +27,7 @@ PRIOR_CHARS = 800
 OPENING_TURNS = 2
 OPENING_CHARS = 1500
 NOTE_CHARS = 300
+PLAN_NOTE_CHARS = 600       # a microcycle's own note, where the athlete may describe its intent
 
 # Limitations that only describe sections the digest does not carry; the digest adds its own.
 _DROPPED_LIMITATIONS = ('Detail caps:', 'Prior review excerpts:', 'known_movements lists up to')
@@ -76,9 +78,9 @@ def _planned_text(sets):
     return ', '.join(parts)
 
 
-def _note(value):
+def _note(value, limit=NOTE_CHARS):
     text = ' '.join(str(value).split()) if value else ''
-    return text[:NOTE_CHARS] or None
+    return text[:limit] or None
 
 
 def _sessions_of(document):
@@ -94,10 +96,18 @@ def _state(row):
     return 'trained' if row.get('hevy_workout_id') else 'marked'
 
 
+def _planned_movement(exercise):
+    out = dict(exercise_template_id=exercise.get('exercise_template_id'), title=exercise.get('title'),
+               sets=_planned_text(exercise.get('sets')))
+    note = _note(exercise.get('notes') or exercise.get('note'))
+    if note:
+        out['athlete_note'] = note
+    return out
+
+
 def _planned_day(number_, session, row):
     day = dict(day=number_, name=session.get('name') or f'Day {number_}', state=_state(row), planned=[
-        dict(exercise_template_id=e.get('exercise_template_id'), title=e.get('title'), sets=_planned_text(e.get('sets')))
-        for e in session.get('exercises', []) if isinstance(e, dict)])
+        _planned_movement(e) for e in session.get('exercises', []) if isinstance(e, dict)])
     if day['state'] == 'skipped' and row.get('note'):
         day['athlete_note'] = _note(row['note'])
     return day
@@ -113,10 +123,14 @@ def plan_outline(plans, completions, *, limit=PLANS):
         if plan.get('archived'):
             continue
         document = plan.get('document') or {}
-        outline.append(dict(plan_id=plan.get('id'), name=document.get('name'), cycle=document.get('cycle'),
-                            week=document.get('week'), active=bool(plan.get('active')), revision=plan.get('revision'),
-                            days=[_planned_day(i, s, done.get((plan.get('id'), s.get('id'))))
-                                  for i, s in enumerate(_sessions_of(document), 1)]))
+        item = dict(plan_id=plan.get('id'), name=document.get('name'), cycle=document.get('cycle'),
+                    week=document.get('week'), active=bool(plan.get('active')), revision=plan.get('revision'))
+        note = _note(document.get('notes'), PLAN_NOTE_CHARS)
+        if note:
+            item['athlete_note'] = note
+        item['days'] = [_planned_day(i, s, done.get((plan.get('id'), s.get('id'))))
+                        for i, s in enumerate(_sessions_of(document), 1)]
+        outline.append(item)
         if len(outline) >= limit:
             break
     return outline
@@ -132,6 +146,11 @@ def session_lines(session):
         group = groups.setdefault(s.get('exercise_id'), dict(exercise_id=s.get('exercise_id'), title=s.get('title'), sets=[]))
         group['sets'].append(set_text(s.get('weight_kg'), s.get('reps'), s.get('actual_rpe'),
                                       ' TS' if s.get('role') == 'top_set' else ''))
+    notes = session.get('athlete_notes') or {}
+    for group in groups.values():
+        note = _note(notes.get(group['exercise_id']))
+        if note:
+            group['athlete_note'] = note
     out = dict(id=session.get('id'), date=session.get('date'), title=session.get('title'), source=session.get('source'),
                movements=list(groups.values()))
     if skipped:

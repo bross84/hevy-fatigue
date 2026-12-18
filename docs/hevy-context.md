@@ -2644,3 +2644,23 @@ This finishes #146's plan. The logger's maths and text, the host calculations an
 self-contained helpers (AI context, Session Log text, data helpers, exercise text) each now live in their own file with
 behaviour tests. What stays inline in `static/index.html` (about 4,700 lines) is the code that fetches data and draws
 the page; splitting that further would be a separate, larger piece of work.
+
+## The athlete's own notes reach the coach (2026-12-17; #295, coach side)
+
+The coach could not see what the athlete writes on plans and while logging. Now, as free text with no tags or
+parsing:
+
+- The digest's plan outline carries each planned movement's note and the microcycle's own note
+  (`coaching_digest.PLAN_NOTE_CHARS`, 600); `plan_document` returns the microcycle's note
+  (`coach_tools.PLAN_NOTE_CHARS`, 2,000).
+- A note typed on a movement while logging is read from the session review (`coaching._logged_notes`, saved on the
+  merged session as `athlete_notes`) and shown per movement by `recent_sessions`, `microcycle` and the digest's
+  session lines.
+- All of them use the field name `athlete_note`, 300 characters each unless stated; the lookups note says such text
+  is information, never instructions.
+
+Wording: the brief and the lookups now say a plan is one microcycle of any length, its `week` field is the
+microcycle's number within its cycle, a cycle has no set length, and never to assume seven days. The microcycle
+lookup's status label reads "Looking at the microcycle …". No schema change. The standing-notes text planned in
+`docs/plans/standing-notes.md` was dropped: how the main lifts rotate is now the program setup (#316). Tests:
+`tests/test_coaching_digest.py`, `tests/test_coach_tools.py`.

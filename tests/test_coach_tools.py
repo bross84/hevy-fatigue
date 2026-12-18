@@ -182,6 +182,17 @@ class PlanDocumentTests(CoachToolsTests):
     def test_unknown_plan_is_an_error(self):
         self.assertIn('No plan with that id', self.call('plan_document', plan_id='nope')['error'])
 
+    def test_the_microcycles_own_note_comes_back_as_the_athletes_and_is_cut_at_its_cap(self):
+        doc = json.loads(document('KBR1.5', [('a', [PRESS])], week=5))
+        doc['notes'] = 'Squat DE this micro.  ' + 'x' * 3000
+        self.plan('p5', json.dumps(doc), active=1)
+        result = self.call('plan_document', plan_id='p5')
+        self.assertTrue(result['athlete_note'].startswith('Squat DE this micro. x'))
+        self.assertEqual(coach_tools.PLAN_NOTE_CHARS, len(result['athlete_note']))
+        self.assertNotIn('athlete_note', self.call('plan_document', plan_id='p5')['sessions'][0])
+        self.plan('bare', document('Bare', [('a', [PRESS])]))
+        self.assertNotIn('athlete_note', self.call('plan_document', plan_id='bare'))
+
 
 class RecentSessionsTests(CoachToolsTests):
     def test_newest_last_with_exact_sets_and_a_limit(self):
@@ -212,6 +223,31 @@ class RecentSessionsTests(CoachToolsTests):
         for arguments in (dict(limit=0), dict(limit=21), dict(limit='5'), dict(limit=True), dict(days=0), dict(days=184),
                           dict(exercise_id=''), dict(exercise_id=7)):
             self.assertIn('error', self.call('recent_sessions', **arguments), arguments)
+
+
+class LoggedNoteTests(CoachToolsTests):
+    def review(self, workout, actual):
+        with logger.get_db() as conn:
+            conn.execute('INSERT INTO session_reviews (hevy_workout_id, workout_start, prescription, actual, review) '
+                         'VALUES (?, ?, ?, ?, ?)', (workout, f'{DAY - timedelta(days=6)}T17:00:00Z', '[]',
+                                                    json.dumps(actual), '{}'))
+
+    def test_a_note_typed_on_a_movement_while_logging_comes_back_as_the_athletes(self):
+        self.week()
+        self.review('w-a', [dict(exercise_template_id='press', notes='  DE day,\nfelt fast ', sets=[{}, {}]),
+                            dict(exercise_template_id='row', notes='', sets=[{}])])
+        session = self.call('recent_sessions', limit=1)['sessions'][0]
+        press, row = session['exercises']
+        self.assertEqual('DE day, felt fast', press['athlete_note'])
+        self.assertNotIn('athlete_note', row)
+        only_row = self.call('recent_sessions', limit=1, exercise_id='row')['sessions'][0]
+        self.assertNotIn('athlete_note', only_row['exercises'][0], 'another movement\'s note is not carried over')
+
+    def test_the_week_lookup_shows_logged_notes_too_and_long_notes_are_cut(self):
+        self.week()
+        self.review('w-a', [dict(exercise_template_id='press', notes='y' * 1000, sets=[{}, {}])])
+        done = self.call('microcycle', plan_id='p5')['days'][0]['done']
+        self.assertEqual(coach_tools.NOTE_CHARS, len(done[0]['athlete_note']))
 
 
 class SafetyTests(CoachToolsTests):
