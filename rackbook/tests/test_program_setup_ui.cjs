@@ -270,4 +270,18 @@ assert.match(page, /draft:programDraft\}\);/);
 assert.match(source, /if \(deps\.draft\) box\.append\(renderDescribe\(\)\)/);
 assert.match(source, /undoable\('describe', 'Filled in from your description\.', \(\) => \{ draft = Object\.assign\(fromDraft\(result, catalog\), \{starter: 'described'\}\)/);
 
-console.log('Program setup styles, starters, grid editing, loop position, Block phases, Custom rows, save checks, summary, page wiring and no popups passed.');
+// The movement search has no list (#334): the best match fills in grey after the typed text, the arrows step
+// through the others, and nothing drops below the box.
+assert.deepEqual(plain(P.typeahead('squ', 'Squat, Low Bar w/ Belt')), {typed: 'squ', rest: 'at, Low Bar w/ Belt'});
+assert.deepEqual(plain(P.typeahead('low bar', 'Squat, Low Bar w/ Belt')), {typed: 'low bar', rest: ' → Squat, Low Bar w/ Belt'});
+assert.deepEqual(plain(P.typeahead('low ', 'Squat, Low Bar w/ Belt')), {typed: 'low ', rest: '→ Squat, Low Bar w/ Belt'});
+assert.deepEqual(plain(P.typeahead('', 'Bench Press')), {typed: '', rest: 'Bench Press'}, 'Down before typing shows a setup movement');
+assert.deepEqual(plain(P.typeahead('zzz', undefined)), {typed: 'zzz', rest: ''});
+assert.doesNotMatch(source, /ps-results?\b|ps-result-note/, 'no match list under the box');
+assert.match(source, /if \(e\.key === 'ArrowDown'\) \{ e\.preventDefault\(\); step\(1\); \}/);
+assert.match(source, /if \(e\.key === 'Enter'\) \{ e\.preventDefault\(\); if \(hits\[at\]\) pick\(hits\[at\]\); \}/);
+const css = fs.readFileSync(path.join(__dirname, '..', 'static', 'program-setup.css'), 'utf8');
+assert.doesNotMatch(css, /\.ps-results?\b/, 'no list styles left');
+assert.match(css, /\.ps-search \{position:relative;[^}]*height:26px;[^}]*overflow:hidden\}/, 'the search box stays one line');
+
+console.log('Program setup styles, starters, grid editing, loop position, Block phases, Custom rows, save checks, summary, page wiring, type-ahead search and no popups passed.');

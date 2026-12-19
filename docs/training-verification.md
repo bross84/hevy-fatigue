@@ -2562,3 +2562,15 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
 - `tests/test_static_revalidate.py`: the page and every `/static/` file it loads return `no-cache`; an unchanged
   file returns 304. Fails without the change.
 - Dev container (port 8136): CSS and scripts return `cache-control: no-cache`; a repeat with the ETag returns 304.
+
+## Program setup movement search release evidence (2026-12-19, local; #334)
+
+- `node rackbook/tests/test_program_setup_ui.cjs`: the grey fill-in completes a prefix match and follows an arrow
+  for a mid-name match; before typing, Down shows a setup movement; no match list or list styles remain; the box
+  stays one line. All `.cjs` tests pass. Python suites at baseline (7 known `test_host_lifespan` failures; missing
+  `pywebpush`, #300).
+- Dev container (data copy, port 8136), Conjugate Westside starter: the + box opened in place with the row height
+  unchanged (45px before and after); "squ" filled in "Squat, Low Bar w/ Belt" with "1/20"; "low bar" showed
+  "→ Squat, Low Bar w/ Belt" with "1/6"; Down stepped to the next match and Enter added it to that box; before
+  typing, Down showed "Squat (Barbell)" and hid the placeholder. Nothing saved. Not checked: physical phone,
+  deployed data.

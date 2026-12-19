@@ -34,8 +34,6 @@
 .ps-tag {font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
 .ps-table .ps-day {padding-left:0;font-size:13px;font-weight:650;color:var(--muted);line-height:26px}
 .ps-table .ps-corner {border-top:0}
-/* Inside the table the matches push the lines below down instead of floating, so nothing gets cut off. */
-.ps-table .ps-results {position:static;width:100%;box-shadow:none;margin-top:3px}
 .program-setup .ps-rowname {min-height:28px;padding:2px 6px;border:0;background:transparent;font-weight:650;font-size:14px;text-decoration:underline dotted var(--muted);text-underline-offset:3px}
 /* Each box holds its movements as chips, then its own +: click a chip to swap it in that box, × to take it out. */
 .ps-cell {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
@@ -46,13 +44,15 @@
 .program-setup .ps-plus {min-height:26px;min-width:30px;padding:0 8px;border:1px dashed var(--line);border-radius:6px;background:transparent;color:var(--accent);font-size:15px;font-weight:650;line-height:1}
 .ps-cell .ps-search {flex:1 1 100%}
 .program-setup .ps-table .ps-x {min-height:22px;min-width:22px;padding:0;border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1}
-/* In-place movement search: the input sits where its control was, matches drop just under it. */
-.ps-search {position:relative;flex:0 1 240px;min-width:0}
-.program-setup .ps-search input {min-height:28px;width:100%;padding:3px 8px;font-size:13px;border-radius:7px}
-.ps-results {position:absolute;left:0;top:calc(100% + 2px);z-index:4;width:max(100%,240px);max-height:260px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.18);text-align:left}
-.program-setup .ps-results .ps-result {display:block;width:100%;min-height:30px;padding:4px 10px;border:0;border-radius:0;background:transparent;text-align:left;font-size:13px;font-weight:500}
-.ps-results .ps-result:hover,.ps-results .ps-result:focus-visible {background:var(--accent-soft)}
-.ps-result-note {padding:6px 10px;font-size:12px;color:var(--muted)}
+/* In-place movement search (#334): no list. The input sits where its control was, the best match fills in grey
+   behind the typed text and the count sits at the right, so the box stays one line and the row never grows. */
+.ps-search {position:relative;flex:0 1 240px;min-width:0;height:26px;border:1px solid var(--line);border-radius:7px;background:var(--card);overflow:hidden}
+.ps-search:focus-within {border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.program-setup .ps-search input {position:relative;z-index:1;display:block;width:100%;height:24px;min-height:0;margin:0;padding:0 46px 0 8px;border:0;border-radius:0;background:transparent;box-shadow:none;outline:none;font:inherit;font-size:13px;line-height:24px;letter-spacing:normal}
+.ps-ghost {position:absolute;inset:0 46px 0 0;padding:0 0 0 8px;font-size:13px;line-height:24px;letter-spacing:normal;white-space:pre;overflow:hidden;text-overflow:ellipsis;color:var(--muted);pointer-events:none}
+.ps-typed {color:transparent}
+.ps-search.filled input::placeholder {color:transparent}
+.ps-count {position:absolute;right:8px;top:0;z-index:1;font-size:11px;line-height:24px;color:var(--muted);pointer-events:none}
 .program-setup .ps-rename {min-height:28px;width:100%;padding:2px 6px;font-size:14px;border-radius:6px}
 .ps-undo {font-size:13px;color:var(--muted)}
 .program-setup .ps-link {min-height:0;padding:0 2px;border:0;background:transparent;color:var(--accent);font-size:13px;font-weight:650;text-decoration:underline}

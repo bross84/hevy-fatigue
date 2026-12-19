@@ -210,6 +210,16 @@
     for (const micro of setup.loop) for (const row of Object.keys(micro)) delete micro[row][liftId];
   }
 
+  // The grey fill-in for the movement search (#334): the typed text, then the rest of the match. When the match
+  // starts with what was typed, the rest completes the word; otherwise it follows an arrow.
+  const MAX_HITS = 20;
+  function typeahead(query, title) {
+    if (!title) return {typed: query, rest: ''};
+    if (!query.trim()) return {typed: query, rest: title};
+    if (title.toLowerCase().startsWith(query.toLowerCase())) return {typed: query, rest: title.slice(query.length)};
+    return {typed: query, rest: (/\s$/.test(query) ? '' : ' ') + '→ ' + title};
+  }
+
   // ---- Boxes: the movements one day gets for one kind of work, in one loop microcycle ----
   function cellLifts(setup, grid, row, day) {
     const cells = (setup.loop[grid - 1] || {})[row] || {};
@@ -595,7 +605,8 @@
       return next;
     }
 
-    // In-place movement search: an input where the clicked control was, matches listed right under it.
+    // In-place movement search (#334): an input where the clicked control was and no list. The best match fills in
+    // grey inside the box, Up/Down steps through the others, Enter takes it, Escape cancels; the row never grows.
     let focusTarget = null;
     function focusPending() { if (focusTarget) { const t = focusTarget; focusTarget = null; t.focus({preventScroll: true}); } }
     function openSearch(key, target) {
@@ -605,11 +616,14 @@
     }
     function closeSearch() { if (searching) { searching = null; render(); } }
     function searchBox(placeholder) {
-      const wrap = el('div', 'ps-search'), input = el('input'), list = el('div', 'ps-results');
-      input.type = 'search'; input.placeholder = placeholder; input.setAttribute('aria-label', placeholder);
-      wrap.append(input, list);
+      const wrap = el('div', 'ps-search'), ghost = el('span', 'ps-ghost'), input = el('input'), count = el('span', 'ps-count');
+      input.type = 'text'; input.placeholder = placeholder; input.autocomplete = 'off'; input.spellcheck = false;
+      input.setAttribute('aria-label', placeholder);
+      ghost.setAttribute('aria-hidden', 'true');
+      count.setAttribute('aria-live', 'polite');
+      wrap.append(ghost, input, count);
       const s = searching, exclude = new Set(cellLifts(draft, s.grid, s.row, s.day).map(x => x.exercise_template_id));
-      let library = null, hits = [];
+      let library = null, failed = false, hits = [], at = -1;
       function pick(exercise) {
         const lift = {exercise_template_id: exercise.id, title: exercise.title};
         searching = null;
@@ -617,27 +631,43 @@
         if (why) deps.message(why);
         undo = null; render();
       }
-      // Before typing, the movements already in the setup come first: a rotation reuses them.
-      function show() {
-        list.replaceChildren();
+      // Before typing, Down steps through the movements already in the setup: a rotation reuses them.
+      function find() {
         const query = input.value.trim(), own = draft.lifts.filter(l => !l.choose && !exclude.has(l.exercise_template_id))
           .map(l => ({id: l.exercise_template_id, title: l.title}));
         if (!query) hits = own;
         else if (library) hits = deps.find(library, query).filter(e => !exclude.has(e.id));
         else hits = own.filter(e => e.title.toLowerCase().includes(query.toLowerCase()));
-        hits = hits.slice(0, 8);
-        for (const e of hits) list.append(btn(e.title, () => pick(e), 'ps-result'));
-        if (!library && query) list.append(el('div', 'ps-result-note', 'Loading your exercises…'));
-        else if (!hits.length) list.append(el('div', 'ps-result-note', query ? 'No matches.' : 'Type to search your exercises.'));
+        hits = hits.slice(0, MAX_HITS);
+        at = query && hits.length ? 0 : -1;
+        draw();
       }
-      input.addEventListener('input', show);
+      function draw() {
+        const query = input.value, hit = hits[at], fill = typeahead(query, hit && hit.title);
+        ghost.replaceChildren();
+        if (fill.rest) ghost.append(el('span', 'ps-typed', fill.typed), document.createTextNode(fill.rest));
+        wrap.classList.toggle('filled', !!fill.rest);
+        input.title = hit ? hit.title : '';
+        if (hit) count.textContent = hits.length > 1 ? (at + 1) + '/' + hits.length : '';
+        else if (!query.trim()) count.textContent = hits.length ? '↓' : '';
+        else count.textContent = library || failed ? 'No match' : '…';
+      }
+      function step(by) {
+        if (!hits.length) return;
+        at = at < 0 ? (by > 0 ? 0 : hits.length - 1) : (at + by + hits.length) % hits.length;
+        draw();
+      }
+      input.addEventListener('input', find);
       input.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); if (hits[0]) pick(hits[0]); }
+        if (e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+        if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+        if (e.key === 'Enter') { e.preventDefault(); if (hits[at]) pick(hits[at]); }
         if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
       });
-      deps.library().then(lib => { library = lib; if (wrap.isConnected) show(); })
-        .catch(err => { list.replaceChildren(el('div', 'ps-result-note', err.message)); });
-      show();
+      input.addEventListener('scroll', () => { ghost.scrollLeft = input.scrollLeft; });
+      deps.library().then(lib => { library = lib; if (wrap.isConnected) find(); })
+        .catch(err => { failed = true; deps.message(err.message); if (wrap.isConnected) draw(); });
+      find();
       focusTarget = input;
       return wrap;
     }
@@ -788,5 +818,5 @@
 
   root.ProgramSetup = {STYLES, STARTERS, fromStarter, replaceLift, fresh, hasWork, gridFor, lineupByDay, setDays, moveAllInto, renameRow, addRow, removeLift,
     fromDraft, cellLifts, addToCell, removeFromCell, swapInCell, duplicateMicro, removeMicroAt,
-    setDayCount, addMicro, removeMicro, suggestedGrid, problem, body, summary, mount};
+    setDayCount, addMicro, removeMicro, suggestedGrid, problem, body, summary, typeahead, mount};
 })(typeof window !== 'undefined' ? window : globalThis);
