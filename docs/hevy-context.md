@@ -2826,3 +2826,12 @@ Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `Mu
   delete and archive) moved byte-for-byte into `static/workouts.js`, a classic script in the head after
   `ai-chat.js`, keeping every function name. It has no top-level state. `static/index.html` drops from 4,717 to
   4,077 lines. Tests that read this code read the page plus `static/workouts.js`.
+
+## Dashboard Exercises and Exercise Metrics in their own file (2026-12-19, local; #315 step 4)
+
+- The Exercises tab (info box, conflicts, pending badge, override form, catalog table and its search, filter and sort
+  listeners) and the Exercise Metrics tab (list, filters, detail charts, back button) moved byte-for-byte into
+  `static/exercises.js`, keeping every function name. `pct` and `escHtml`, which every screen uses, stay in the page.
+- The file sets up its listeners when it runs, so it loads at the end of the body, after the markup and just before the
+  page script; its functions are still defined before the page script runs, as they were when hoisted.
+  `static/index.html` drops from 4,077 to 3,300 lines.

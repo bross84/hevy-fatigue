@@ -2519,3 +2519,10 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   (four now also read `static/workouts.js`). Python suites at baseline (7 known `test_host_lifespan` failures, #300;
   missing `pywebpush`). Dev container (data copy): Workouts list, a session's detail and the archive load; no new
   console errors. Not checked: physical phone, deployed data.
+
+## Dashboard Exercises file release evidence (2026-12-19, local; #315 step 4)
+
+- Moved lines match the removed lines (sorted comparison; header added, `pct` and `escHtml` kept in the page).
+  All `.cjs` tests pass with no test changes; `tests/test_local_page_assets.py` checks the load position. Python
+  suites at baseline (#300; missing `pywebpush`). Dev container (data copy): Exercises table, search and sort, and
+  Exercise Metrics list and detail work; no new console errors. Not checked: physical phone, deployed data.

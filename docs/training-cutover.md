@@ -1415,3 +1415,8 @@ work as before. Rollback is the previous image.
 
 No schema, route or save change. The dashboard also loads `/static/workouts.js?v=1`. After a release, open Workouts
 and a session's detail and confirm they work as before. Rollback is the previous image.
+
+## Dashboard Exercises file (2026-12-19, pending; #315 step 4)
+
+No schema, route or save change. The dashboard also loads `/static/exercises.js?v=1`. After a release, open Exercises
+and Exercise Metrics and confirm they work as before. Rollback is the previous image.
