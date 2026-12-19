@@ -1395,3 +1395,8 @@ fitted curve in `/training/rpe-observed/...` gain `bend`, `bend_gate` and `teste
 payloads are unchanged. After a release, open RPE Charts: each main lift's card says where its line bends or what it
 still needs, and the Tested maxes card is empty until one is added. Rollback is the previous image: it ignores the new
 table and fits straight lines again.
+
+## No-cache static files (2026-12-19, pending)
+
+No schema, route or save change. `/static/` responses now carry `Cache-Control: no-cache`. After a release, one
+normal reload picks up the new files; afterwards a reload shows each update. Rollback is the previous image.

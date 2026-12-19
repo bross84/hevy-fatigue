@@ -2490,3 +2490,9 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   served 200. Console: the known worker-script fetch message and a 422 from `/training/session-advice` on an empty
   mocked workout, both unrelated. The full set of figures was reviewed in a static mockup, light and dark.
 - Not checked: Docker build/startup (no Docker on this machine), physical phone, deployed data.
+
+## No-cache static files release evidence (2026-12-19, local)
+
+- `tests/test_static_revalidate.py`: the page and every `/static/` file it loads return `no-cache`; an unchanged
+  file returns 304. Fails without the change.
+- Dev container (port 8136): CSS and scripts return `cache-control: no-cache`; a repeat with the ETag returns 304.

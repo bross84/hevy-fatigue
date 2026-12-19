@@ -2792,3 +2792,9 @@ user's CSV table, still the default and the only chart for every other movement)
   otherwise unchanged) was chosen over a Hevy-style image on top from a mockup.
 
 Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `MuscleIcon` for the picker block.
+
+## Dashboard files always rechecked (2026-12-19, local)
+
+`/static/` files are now served with `Cache-Control: no-cache`, like the page itself: the browser asks each load
+whether a file changed and gets a 304 when not, so an update shows on the next reload without bumping `?v=`. The
+only service worker is the training one, scoped to `/training/` and network-only, so it never serves `/static/`.
