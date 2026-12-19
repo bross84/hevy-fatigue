@@ -2702,8 +2702,11 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
   Conjugate, a 5/3/1-style Custom wave) whose lifts are matched to the athlete's library by name. Each loop
   microcycle is a table with days down the side, a column per kind of work and the movements in the boxes, so
   reading across a line is one training day (2026-12-18, #322; it was a line per lift with day toggles). Editing is
-  in place with no popups: each box's + opens a search right there, listing the setup's own movements first and then
-  the exercise library ranked like the search window; clicking a movement swaps it in that box only (a starter's
+  in place with no popups: each box's + opens a search box right there with no list under it (2026-12-19, #334: the
+  list pushed the row down). Typing fills in the best match in grey inside the box, from the exercise library
+  ranked like the search window; Up/Down steps through the other matches (a count shows at the right), Enter adds
+  it and Escape cancels. Before typing, Down steps through the setup's own movements. Clicking a movement opens the
+  same box to swap it in that box only (a starter's
   dashed "Choose" movement is filled in everywhere); × takes it out of that box, and a movement no box uses leaves
   the setup. Each microcycle's header has Duplicate, which puts a copy right after it so a rotation only changes
   what rotates, and Remove; "Where are you now?" keeps pointing at the same microcycle through both. Style and

@@ -715,6 +715,10 @@ previous image; a setup saved with more than 10 movements is then refused by
 the older build until it is edited down, so roll back before saving one if in
 doubt.
 
+Program setup movement search (#334): screen only, no schema or route change.
+The + and swap boxes fill in the best match in grey instead of opening a list.
+Rollback is the previous image.
+
 If a daily interpretation remains pending for five minutes, reload its dashboard
 card or saved AI Coach conversation and use Retry. The saved check-in and
 evidence are reused. The Coach conversation can retry a check-in from an earlier
