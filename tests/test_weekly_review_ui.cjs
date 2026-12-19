@@ -129,8 +129,8 @@ const review = {
   // 9. Phone layout: the one-column grid must be able to shrink below its content. A bare "1fr" means
   // minmax(auto, 1fr), so the nowrap microcycle labels (which only ellipsize once the column is narrower
   // than they are) set a minimum width, and a long block name pushed the bar chart past the card edge.
-  const html = fs.readFileSync(path.join(__dirname, '../static/index.html'), 'utf8');
-  const phone = html.match(/@media \(max-width: 700px\) \{[^}]*\.wr-grid \{([^}]*)\}/);
+  const css = fs.readFileSync(path.join(__dirname, '../static/dashboard.css'), 'utf8');
+  const phone = css.match(/@media \(max-width: 700px\) \{[^}]*\.wr-grid \{([^}]*)\}/);
   assert.ok(phone, 'phone rule for .wr-grid not found');
   assert.match(phone[1], /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
 

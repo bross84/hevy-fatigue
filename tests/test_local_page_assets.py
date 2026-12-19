@@ -35,6 +35,13 @@ class LocalPageAssetsTest(unittest.TestCase):
         self.assertIn("/training/static/vendor/chart-4.4.0.umd.js", urls)
         self.assertTrue(any(u.startswith("/training/static/vendor/marked-") for u in urls))
 
+    def test_dashboard_styles_live_in_their_own_file(self):
+        # #315 step 1: the dashboard's styles moved out of the page; the page links them where the block was.
+        page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("<style", page)
+        self.assertIn('<link rel="stylesheet" href="/static/dashboard.css?v=1">', page.split("</head>")[0])
+        self.assertTrue((ROOT / "static" / "dashboard.css").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

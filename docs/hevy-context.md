@@ -2772,3 +2772,12 @@ user's CSV table, still the default and the only chart for every other movement)
   card under it lists each main lift's maxes (day, movement, weight in the chosen lb/kg) with Remove and an Undo line,
   and an add row (day, movement from that lift's logged movements, weight, unit). The fitted-curve card shows both
   slopes and marks workouts pinned by a tested max.
+
+## Dashboard styles in their own file (2026-12-18, local; #315 step 1)
+
+- The dashboard page's one `<style>` block (3,048 lines) moved byte-for-byte into `static/dashboard.css`. The page
+  links it with `<link rel="stylesheet" href="/static/dashboard.css?v=1">` exactly where the block was, so the order of
+  style rules is unchanged and nothing looks different. `static/index.html` drops from 8,633 to 5,584 lines.
+- Tests that checked dashboard style rules now read `static/dashboard.css`; `tests/test_local_page_assets.py` checks
+  the page has no `<style>` block and links the file in its head.
+- Next steps of #315 move each screen's script into its own file, one screen per step.
