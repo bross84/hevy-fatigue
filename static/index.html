@@ -2273,7 +2273,7 @@ async function checkTodayReadiness() {
 }
 
 function setStatus(type, msg) {
-  document.getElementById('checkin-status').innerHTML = `<div class="alert alert-${type}">${msg}</div>`;
+  document.getElementById('checkin-status').innerHTML = `<div class="alert alert-${escHtml(String(type))}">${escHtml(String(msg))}</div>`;
 }
 
 async function _handleCheckinSubmit(e) {
@@ -4361,9 +4361,9 @@ async function renderDashboardVFCard() {
     </div>
     </div>
     <div class="vf-custom-range" id="dashboard-vf-custom-range" style="display:${_dashboardVfActiveRange === 'custom' ? 'flex' : 'none'};">
-      <input type="date" id="dashboard-vf-start-date" value="${_dashboardVfCustomStart || ''}">
+      <input type="date" id="dashboard-vf-start-date" value="${escHtml(_dashboardVfCustomStart || '')}">
       <span class="vf-date-sep">to</span>
-      <input type="date" id="dashboard-vf-end-date" value="${_dashboardVfCustomEnd || ''}">
+      <input type="date" id="dashboard-vf-end-date" value="${escHtml(_dashboardVfCustomEnd || '')}">
       <button class="btn btn-primary" id="dashboard-vf-custom-apply">Apply</button>
     </div>
     <div class="vf-chart-wrap"><canvas id="dashboard-vf-chart"></canvas></div>

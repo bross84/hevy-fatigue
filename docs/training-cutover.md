@@ -1400,3 +1400,7 @@ table and fits straight lines again.
 
 No schema, route or save change. The dashboard's styles now load from `/static/dashboard.css?v=1`. After a release,
 open the dashboard and confirm it looks as before. Rollback is the previous image.
+
+## Dashboard escaping (2026-12-18, pending; #326)
+
+No schema, route or save change. Rollback is the previous image.

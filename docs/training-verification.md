@@ -2499,3 +2499,8 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
 - Docker dev container serves `/static/dashboard.css?v=1`; the dashboard renders with its styles (checked in the
   browser on the dev container's data copy).
 - Not checked: physical phone, deployed data.
+
+## Dashboard escaping release evidence (2026-12-18, local; #326)
+
+- New `tests/test_dashboard_escaping.cjs` passes; all `.cjs` tests pass. Dev container dashboard loads with the
+  check-in card and Volume · Fatigue card as before. Not checked: physical phone, deployed data.

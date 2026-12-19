@@ -2801,3 +2801,8 @@ Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `Mu
 - Tests that checked dashboard style rules now read `static/dashboard.css`; `tests/test_local_page_assets.py` checks
   the page has no `<style>` block and links the file in its head.
 - Next steps of #315 move each screen's script into its own file, one screen per step.
+
+## Dashboard text shown as text (2026-12-18, local; #326)
+
+- The check-in status line and the Volume · Fatigue custom date boxes now escape the text they insert (`escHtml`),
+  closing CodeQL alerts #1 and #21. Ordinary messages and dates look the same. Test: `tests/test_dashboard_escaping.cjs`.
