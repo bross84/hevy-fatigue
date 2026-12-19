@@ -2549,3 +2549,10 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   checks the load order. Python suites at baseline (#300; missing `pywebpush`). Dev container (data copy): check-in
   form, Hevy Sync status, Log tab list and Movement Trend search and chart work; no new console errors. Not checked:
   physical phone, deployed data.
+
+## Auto-sync once release evidence (2026-12-19, local; #328)
+
+- `node tests/test_auto_sync_once.cjs`: two triggers during the key check start one sync; the no-key, key-check
+  error, sync error and sync failure paths each clear the flag and a later trigger syncs. Each path fails on a copy
+  of the script with the reset removed.
+- Mocked preview: three triggers at once started one sync.

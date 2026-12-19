@@ -1436,3 +1436,8 @@ dashboard and confirm its cards work as before. Rollback is the previous image.
 No schema, route or save change. The dashboard also loads `/static/checkin.js?v=1`, `/static/hevy-sync.js?v=1`,
 `/static/log-tab.js?v=1` and `/static/movement-trend.js?v=1`. After a release, open the check-in form, Log, Settings'
 Hevy Sync and a Movement Trend and confirm they work as before. Rollback is the previous image.
+
+## Auto-sync once (2026-12-19, pending; #328)
+
+No schema, route or save change. After a release, open the dashboard and confirm one `POST /api/sync` per load.
+Rollback is the previous image.

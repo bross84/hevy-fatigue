@@ -55,18 +55,19 @@ function _showSyncNote(state) {
 
 async function autoSync({ force = false, first = false } = {}) {
   if (_autoSyncBusy) return;
-  if (_autoSyncKeyChecked === null) {
-    try {
-      const s = await (await fetch('/api/settings')).json();
-      _autoSyncKeyChecked = !!s.api_key_set;
-    } catch (e) { return; }
-  }
-  if (!_autoSyncKeyChecked) return;           // no Hevy key yet: nothing to sync, say nothing
-  const last = Date.parse(localStorage.getItem('hevy_last_sync_iso') || '') || 0;
-  if (!force && Date.now() - last < AUTO_SYNC_MS) { _showSyncNote(); return; }
+  // Claim the run before the first wait, so a second trigger during the key check cannot start another sync.
   _autoSyncBusy = true;
-  _showSyncNote('syncing');
   try {
+    if (_autoSyncKeyChecked === null) {
+      try {
+        const s = await (await fetch('/api/settings')).json();
+        _autoSyncKeyChecked = !!s.api_key_set;
+      } catch (e) { return; }
+    }
+    if (!_autoSyncKeyChecked) return;           // no Hevy key yet: nothing to sync, say nothing
+    const last = Date.parse(localStorage.getItem('hevy_last_sync_iso') || '') || 0;
+    if (!force && Date.now() - last < AUTO_SYNC_MS) { _showSyncNote(); return; }
+    _showSyncNote('syncing');
     const r = await fetch('/api/sync', { method: 'POST' });
     const d = await r.json().catch(() => ({}));
     if (d.status === 'already_running' || d.status === 'paused' || d.status === 'off') { _showSyncNote(); return; }
