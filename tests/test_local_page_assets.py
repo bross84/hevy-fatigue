@@ -50,10 +50,10 @@ class LocalPageAssetsTest(unittest.TestCase):
         for name in ("settings.js", "ai-chat.js", "workouts.js"):
             self.assertIn(f'<script src="/static/{name}?v=1"></script>', head)
         self.assertTrue(body.rstrip().endswith('<script src="/static/trial-backup-settings.js?v=1"></script>\n</body>\n</html>'))
-        # #315 steps 4-6: Exercises sets up its listeners when it runs, so it loads after the markup; Trends and the home cards follow, just before the
+        # #315 steps 4-7: Exercises sets up its listeners when it runs, so it loads after the markup; the other screens follow, just before the
         # page script.
-        self.assertIn('<script src="/static/exercises.js?v=1"></script>\n<script src="/static/trends.js?v=1"></script>\n<script src="/static/dashboard-cards.js?v=1"></script>\n<script>\n', body)
-        for name in ("settings.js", "ai-chat.js", "workouts.js", "exercises.js", "trends.js", "dashboard-cards.js", "trial-backup-settings.js"):
+        self.assertIn('<script src="/static/exercises.js?v=1"></script>\n<script src="/static/trends.js?v=1"></script>\n<script src="/static/dashboard-cards.js?v=1"></script>\n<script src="/static/checkin.js?v=1"></script>\n<script src="/static/hevy-sync.js?v=1"></script>\n<script src="/static/log-tab.js?v=1"></script>\n<script src="/static/movement-trend.js?v=1"></script>\n<script>\n', body)
+        for name in ("settings.js", "ai-chat.js", "workouts.js", "exercises.js", "trends.js", "dashboard-cards.js", "checkin.js", "hevy-sync.js", "log-tab.js", "movement-trend.js", "trial-backup-settings.js"):
             self.assertTrue((ROOT / "static" / name).is_file())
 
 

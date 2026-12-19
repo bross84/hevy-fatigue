@@ -2850,3 +2850,14 @@ Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `Mu
   `static/dashboard-cards.js`, keeping every function name. `REC_META` and `_fmt1`, which other screens use, stay in
   the page. The file loads after `trends.js`, just before the page script. `static/index.html` drops from 2,767 to
   2,381 lines.
+
+## Dashboard Check-in, Hevy Sync, Log tab and Movement Trend in their own files (2026-12-19, local; #315 step 7)
+
+- The last screen sections moved byte-for-byte into `static/checkin.js` (check-in form and the slider/number sync
+  helpers), `static/hevy-sync.js` (manual and full sync, auto-sync timer and status), `static/log-tab.js` (daily
+  entries list, edit, delete) and `static/movement-trend.js` (movement search, metric, window, chart), keeping every
+  function name. They load after `dashboard-cards.js`, just before the page script. `static/index.html` drops from
+  2,381 to 1,611 lines.
+- This finishes #315: the page is now its markup plus the frame script (theme, state, bottom nav, tabs, init, the
+  exercise mapping modal) and a few helpers shared by every screen (`pct`, `escHtml`, `REC_META`, `_fmt1`). Each
+  screen's code is in its own file under `static/`.

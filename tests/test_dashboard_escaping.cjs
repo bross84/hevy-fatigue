@@ -7,7 +7,11 @@ const grab = (start, end) => { const a = html.indexOf(start), b = html.indexOf(e
 const el = { innerHTML: '' };
 const ctx = { document: { getElementById: id => (assert.equal(id, 'checkin-status'), el) } };
 vm.createContext(ctx);
-vm.runInContext(grab('function escHtml(s)', '\n}\n') + '\n}\n' + grab('function setStatus(type, msg)', '\n}\n') + '\n}\n', ctx);
+// setStatus lives in static/checkin.js (#315 step 7); escHtml stays in the page.
+const checkin = fs.readFileSync('static/checkin.js', 'utf8');
+const setStatusCode = checkin.slice(checkin.indexOf('function setStatus(type, msg)'), checkin.indexOf('\n}\n', checkin.indexOf('function setStatus(type, msg)')));
+assert.ok(setStatusCode.startsWith('function setStatus(type, msg)'));
+vm.runInContext(grab('function escHtml(s)', '\n}\n') + '\n}\n' + setStatusCode + '\n}\n', ctx);
 ctx.setStatus('error', 'Error: <img src=x onerror=alert(1)> & "quoted"');
 assert.equal(el.innerHTML, '<div class="alert alert-error">Error: &lt;img src=x onerror=alert(1)&gt; &amp; &quot;quoted&quot;</div>');
 ctx.setStatus('success', '✓ Added entry for 2026-12-18 — Intensity Load: 4 | Volume Load: 5');

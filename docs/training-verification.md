@@ -2541,3 +2541,11 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   `tests/test_local_page_assets.py` checks the load position. Python suites at baseline (#300; missing `pywebpush`).
   Dev container (data copy): Training Load card, Volume · Fatigue card and its buttons, and today's workout preview
   work; no new console errors. Not checked: physical phone, deployed data.
+
+## Dashboard last screen files release evidence (2026-12-19, local; #315 step 7)
+
+- Moved lines match the removed lines (sorted comparison; only the file headers added). All `.cjs` tests pass
+  (`test_dashboard_escaping.cjs` now reads `setStatus` from `static/checkin.js`); `tests/test_local_page_assets.py`
+  checks the load order. Python suites at baseline (#300; missing `pywebpush`). Dev container (data copy): check-in
+  form, Hevy Sync status, Log tab list and Movement Trend search and chart work; no new console errors. Not checked:
+  physical phone, deployed data.
