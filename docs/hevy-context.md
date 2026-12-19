@@ -2819,3 +2819,10 @@ Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `Mu
   the body, as the inline block was, because it looks up its elements when it runs. `static/index.html` drops from
   5,584 to 4,717 lines.
 - Tests that read this code now read the new files; `tests/test_local_page_assets.py` checks the load order.
+
+## Dashboard Workouts tab in its own file (2026-12-19, local; #315 step 3)
+
+- The Workouts tab section (Session Log list, filters, paging, detail, edits, soreness, set-weight fixes, Hevy pull,
+  delete and archive) moved byte-for-byte into `static/workouts.js`, a classic script in the head after
+  `ai-chat.js`, keeping every function name. It has no top-level state. `static/index.html` drops from 4,717 to
+  4,077 lines. Tests that read this code read the page plus `static/workouts.js`.

@@ -1410,3 +1410,8 @@ No schema, route or save change. Rollback is the previous image.
 No schema, route or save change. The dashboard now also loads `/static/settings.js?v=1`, `/static/ai-chat.js?v=1`
 and `/static/trial-backup-settings.js?v=1`. After a release, open Settings and AI Coach and confirm they look and
 work as before. Rollback is the previous image.
+
+## Dashboard Workouts file (2026-12-19, pending; #315 step 3)
+
+No schema, route or save change. The dashboard also loads `/static/workouts.js?v=1`. After a release, open Workouts
+and a session's detail and confirm they work as before. Rollback is the previous image.

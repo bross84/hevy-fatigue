@@ -2512,3 +2512,10 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   `test_host_lifespan` failures (#300); `rackbook/tests` 719 run, only the missing `pywebpush` error.
 - Dev container (data copy): Settings and AI Coach tabs open and fill in, trial and Hevy backup cards load, no new
   console errors. Not checked: physical phone, deployed data.
+
+## Dashboard Workouts file release evidence (2026-12-19, local; #315 step 3)
+
+- Moved lines match the removed lines exactly (sorted comparison; only the file header added). All `.cjs` tests pass
+  (four now also read `static/workouts.js`). Python suites at baseline (7 known `test_host_lifespan` failures, #300;
+  missing `pywebpush`). Dev container (data copy): Workouts list, a session's detail and the archive load; no new
+  console errors. Not checked: physical phone, deployed data.
