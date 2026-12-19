@@ -244,4 +244,30 @@ assert.doesNotMatch(source, /ps-col-lift|ps-add-row|ps-liftname|'ps-d'|− Last 
 assert.match(source, /draft = \{style: null, lifts: \[\], loop: \[\]\}/);
 assert.doesNotMatch(source, /fresh\('(linear|dup|block|conjugate|custom)'\)/);
 assert.doesNotMatch(page, /one week of workouts/);
+// Describe your program (#323): the AI's names are matched to the library by title, the rest left to choose.
+{
+  const result = {style: 'conjugate', day_count: 4, rows: ['ME', 'DE', 'RE'], trimmed: false, loop: [
+    {ME: {'squat, safety bar, box': [1], 'Floor Press': [2]}, DE: {'Box Squat': [3]}, RE: {'Pull Up': [2, 4]}},
+    {ME: {'Deficit Deadlift': [1]}, DE: {'Box Squat': [3]}, RE: {'pull up': [2], 'Pull Up': [4]}}]};
+  const catalog = [{id: 'h-ssb', title: 'Squat, Safety Bar, Box'}, {id: 'h-pu', title: 'Pull Up'}, {id: 'h-fp', title: 'Floor Press'}];
+  const made = P.fromDraft(result, catalog);
+  assert.equal(made.style, 'conjugate');
+  assert.deepEqual(plain(made.lifts.map(l => [l.exercise_template_id, l.title, !!l.choose])),
+    [['h-ssb', 'Squat, Safety Bar, Box', false], ['h-fp', 'Floor Press', false], ['choose:box squat', 'Box Squat', true],
+     ['h-pu', 'Pull Up', false], ['choose:deficit deadlift', 'Deficit Deadlift', true]]);
+  assert.deepEqual(plain(made.loop[1].RE), {'h-pu': [2, 4]}, 'two spellings of one movement merge');
+  assert.equal(P.problem(made, null), 'Choose a movement for every dashed box.');
+  assert.equal(P.swapInCell(made, 2, 'ME', 1, 'choose:deficit deadlift', {exercise_template_id: 'h-ddl', title: 'Deadlift (Deficit)'}), '');
+  assert.equal(P.swapInCell(made, 1, 'DE', 3, 'choose:box squat', {exercise_template_id: 'h-bs', title: 'Box Squat (Barbell)'}), '');
+  assert.deepEqual(plain(made.loop.map(m => m.DE)), [{'h-bs': [3]}, {'h-bs': [3]}], 'choosing fills it in everywhere');
+  assert.equal(P.problem(made, null), '');
+  const empty = P.fromDraft({style: 'linear', day_count: 3, rows: ['Lifts'], loop: []}, []);
+  assert.deepEqual(plain(empty.loop), [{Lifts: {}}]);
+}
+// The page sends the description to the host AI route, which saves nothing; Ctrl+Enter fills in too.
+assert.match(page, /fetch\('\/api\/ai\/program-setup\/draft',\{method:'POST'/);
+assert.match(page, /draft:programDraft\}\);/);
+assert.match(source, /if \(deps\.draft\) box\.append\(renderDescribe\(\)\)/);
+assert.match(source, /undoable\('describe', 'Filled in from your description\.', \(\) => \{ draft = Object\.assign\(fromDraft\(result, catalog\), \{starter: 'described'\}\)/);
+
 console.log('Program setup styles, starters, grid editing, loop position, Block phases, Custom rows, save checks, summary, page wiring and no popups passed.');

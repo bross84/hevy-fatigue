@@ -39,3 +39,24 @@ def open_round(client, endpoint, api_key, model, messages, tool_schemas, extract
         response.close()
         raise ProviderRequestError(f'{label} error: {detail}', status)
     return response
+
+
+def complete(client, endpoint, api_key, model, messages, extract_error):
+    """Send one request for a whole reply (no streaming) and return its text, or raise ProviderRequestError."""
+    label = endpoint['label']
+    try:
+        response = client.post(
+            endpoint['url'],
+            headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'},
+            json={'model': model, 'messages': messages, 'stream': False})
+    except httpx.HTTPError as exc:
+        raise ProviderRequestError(f'{label} request failed: {exc}') from exc
+    if response.status_code >= 400:
+        raise ProviderRequestError(f'{label} error: {extract_error(response)}', response.status_code)
+    try:
+        content = response.json()['choices'][0]['message']['content']
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
+        raise ProviderRequestError(f'{label} sent a reply that could not be read.') from exc
+    if isinstance(content, list):  # some providers send the reply as text parts
+        content = ''.join(part.get('text', '') for part in content if isinstance(part, dict))
+    return content if isinstance(content, str) else ''

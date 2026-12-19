@@ -705,9 +705,12 @@ coach is told it on every message; with nothing saved, requests are unchanged.
 Rollback is the previous image: older builds ignore the table, which can be left
 in place.
 
-Program setup layout (#322): no schema change. The saved setup's format is
-unchanged, so a setup saved before still opens; the limit on movements rises
-from 10 to 40 in a setup, with at most 10 in one microcycle. Rollback is the
+Program setup layout and describe-your-program (#322, #323): no schema change.
+The saved setup's format is unchanged, so a setup saved before still opens; the
+limit on movements rises from 10 to 40 in a setup, with at most 10 in one
+microcycle. A new host route, `POST /api/ai/program-setup/draft`, sends the
+athlete's description to the AI provider saved in Settings and returns a setup
+to check; it stores nothing and needs a saved key and model. Rollback is the
 previous image; a setup saved with more than 10 movements is then refused by
 the older build until it is edited down, so roll back before saving one if in
 doubt.

@@ -66,3 +66,7 @@
 .ps-coach strong {color:var(--text)}
 .ps-actions {margin-top:8px}
 .program-setup .ps-chip .ps-x {margin-right:3px}
+/* Describe your program (#323): the AI fills in everything below from the athlete's own words. */
+.ps-describe {margin:4px 0 8px}
+.program-setup .ps-describe textarea {display:block;width:100%;max-width:820px;min-height:72px;padding:8px 10px;font:inherit;font-size:14px;line-height:1.45;border-radius:8px;resize:vertical}
+.ps-describe-line {margin-top:6px;gap:10px}

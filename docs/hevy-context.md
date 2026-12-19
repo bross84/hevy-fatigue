@@ -2709,9 +2709,17 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
   what rotates, and Remove; "Where are you now?" keeps pointing at the same microcycle through both. Style and
   starter changes, removals and Cancel offer Undo instead of a confirm box. Controls use desktop sizes, not the
   44px touch rule.
+- **Describe your program** (2026-12-18, #323). An optional box at the top of the editor: the athlete types an
+  overview of the plan and Fill in from this (or Ctrl+Enter) sends it with their exercise library's titles to `POST
+  /api/ai/program-setup/draft` (host, `program_setup_draft.py`), using the AI provider and model saved in Settings
+  in one whole-reply request (`coaching_provider.complete`). The AI answers with JSON (style, days, rows and each
+  microcycle's movements by day); the module reads it into the setup's shape with names, leaving out anything past
+  the limits and saying so. The page matches names to the library by title and leaves the rest as dashed "Choose"
+  movements. The result replaces the editor's draft unsaved, with Undo; the route stores nothing. This brings back
+  typed entry in a new form: the old week text entry (#205) stays removed.
 
 Tests: `rackbook/tests/test_program_setup.py`, `rackbook/tests/test_program_setup_ui.cjs`,
-`tests/test_coaching_program.py`.
+`tests/test_coaching_program.py`, `tests/test_program_setup_draft.py`.
 
 ## Per-lift RPE charts you can switch to (2026-12-17, local; #188)
 

@@ -97,6 +97,36 @@
     return {style, starter: key, day_count: starter.days, lifts, rows: starter.rows.slice(), loop, anchor: null};
   }
 
+  // A setup from the AI's reading of the athlete's description (#323, program_setup_draft.py): each movement name
+  // is matched to the library by title; any other stays a dashed "Choose" movement until picked.
+  function fromDraft(result, catalog) {
+    const byTitle = new Map((catalog || []).map(e => [String(e.title).toLowerCase(), e]));
+    const lifts = [], idOf = new Map();
+    const liftFor = name => {
+      const key = name.toLowerCase();
+      if (!idOf.has(key)) {
+        const found = byTitle.get(key);
+        const known = found && lifts.find(l => l.exercise_template_id === found.id);
+        const lift = known || (found ? {exercise_template_id: found.id, title: found.title}
+          : {exercise_template_id: 'choose:' + key, title: name, choose: true});
+        if (!known) lifts.push(lift);
+        idOf.set(key, lift.exercise_template_id);
+      }
+      return idOf.get(key);
+    };
+    const loop = (result.loop || []).map(micro => Object.fromEntries(result.rows.map(row => {
+      const cells = {};
+      for (const [name, days] of Object.entries(micro[row] || {})) {
+        if (!days.length) continue;
+        const id = liftFor(name);
+        cells[id] = Array.from(new Set((cells[id] || []).concat(days))).sort((x, y) => x - y);
+      }
+      return [row, cells];
+    })));
+    if (!loop.length) loop.push(Object.fromEntries(result.rows.map(r => [r, {}])));
+    return {style: result.style, day_count: result.day_count, lifts, rows: result.rows.slice(), loop, anchor: null};
+  }
+
   // Swap one movement everywhere it is used; false when the new one is already in the setup.
   function replaceLift(setup, oldId, lift) {
     if (setup.lifts.some(l => l.exercise_template_id === lift.exercise_template_id)) return false;
@@ -305,6 +335,7 @@
     let searching = null;   // {key, grid, row, day, replace}: the in-place movement search that is open
     let renaming = null;    // the Custom row name being edited in place
     let undo = null;        // {snapshot, where, text}: one step back, shown where the change was made
+    let described = '', filling = false;  // the athlete's description of their program, while editing
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
     const btn = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
     const latest = () => data && data.position.latest;
@@ -371,11 +402,46 @@
       });
     }
 
+    // The AI reads the description and fills in the whole setup, unsaved; Undo puts back what was there.
+    async function fill() {
+      const text = described.trim();
+      if (!text) return deps.message('Describe your program first.');
+      filling = true; render();
+      try {
+        let catalog = [];
+        try { catalog = await deps.catalog(); } catch (e) { /* the AI uses the names as written; choose each movement */ }
+        const result = await deps.draft(text, catalog.map(e => e.title).slice(0, 3000));
+        if (!draft) return;
+        searching = renaming = null;
+        // No starter is shown as chosen: the setup came from the description.
+        undoable('describe', 'Filled in from your description.', () => { draft = Object.assign(fromDraft(result, catalog), {starter: 'described'}); prepareAnchor(); });
+        deps.message((result.trimmed ? 'Some of your description didn’t fit the setup and was left out. ' : '')
+          + 'Check each microcycle, change anything that’s off, then save.');
+      } catch (e) { deps.message(e.message); }
+      finally { filling = false; render(); }
+    }
+
+    function renderDescribe() {
+      const wrap = el('div', 'ps-describe'), input = el('textarea');
+      input.rows = 3; input.maxLength = 4000; input.value = described;
+      input.placeholder = 'Conjugate, 4 days. Day 1 max effort lower: rotate SSB box squat, deficit deadlift and good mornings. Day 2 max effort upper: floor press, 2-board, close-grip incline. Day 3 speed squats and pulls. Day 4 speed bench. Pull-ups on the upper days.';
+      input.setAttribute('aria-label', 'Describe your program');
+      input.addEventListener('input', () => { described = input.value; });
+      input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); fill(); } });
+      const line = el('div', 'row ps-describe-line'), go = btn(filling ? 'Filling in…' : 'Fill in from this', fill);
+      go.disabled = filling || busy;
+      line.append(go);
+      const undone = undoLink('describe');
+      line.append(undone || el('span', 'muted', 'The AI fills in everything below. Nothing is saved until you press Save.'));
+      wrap.append(el('h3', 'ps-label', 'Describe your program (optional)'), input, line);
+      return wrap;
+    }
+
     function cancel() {
       if (busy) return;
       const changed = hasWork(draft) && JSON.stringify(body(draft)) !== JSON.stringify(data.setup && body(data.setup));
       const snapshot = clone(draft);
-      draft = null; searching = renaming = null;
+      draft = null; searching = renaming = null; described = '';
       undo = changed ? {snapshot, where: 'card', text: 'Changes discarded.'} : null;
       render();
     }
@@ -386,7 +452,7 @@
       busy = true; render();
       try {
         data = await deps.api('/api/program-setup', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body(draft))});
-        draft = null; searching = renaming = null; undo = null;
+        draft = null; searching = renaming = null; undo = null; described = '';
         deps.message('Program setup saved. The AI Coach uses it from your next message.');
       } catch (e) { deps.message(e.message); }
       finally { busy = false; render(); }
@@ -450,7 +516,9 @@
     function renderEditor() {
       const d = draft, preset = STYLES[d.style], l = latest();
       box.classList.remove('ps-start');
-      box.append(el('h2', null, data.setup ? 'Edit your program setup' : 'Set up your program'), el('h3', 'ps-label', 'How do you program?'));
+      box.append(el('h2', null, data.setup ? 'Edit your program setup' : 'Set up your program'));
+      if (deps.draft) box.append(renderDescribe());
+      box.append(el('h3', 'ps-label', 'How do you program?'));
       const styles = el('div', 'ps-styles');
       for (const [key, s] of Object.entries(STYLES)) {
         const b = btn(s.name, () => chooseStyle(key), key === d.style ? 'on' : '');
@@ -460,7 +528,7 @@
       box.append(styles);
       if (!preset) {
         const actions = el('div', 'row ps-actions');
-        actions.append(el('span', 'muted grow', 'Pick the one closest to how you train. Each comes with starter programs you can change.'), btn('Cancel', cancel));
+        actions.append(el('span', 'muted grow', 'Describe your program above, or pick the style closest to how you train. Each comes with starter programs you can change.'), btn('Cancel', cancel));
         box.append(actions);
         return;
       }
@@ -719,6 +787,6 @@
   }
 
   root.ProgramSetup = {STYLES, STARTERS, fromStarter, replaceLift, fresh, hasWork, gridFor, lineupByDay, setDays, moveAllInto, renameRow, addRow, removeLift,
-    cellLifts, addToCell, removeFromCell, swapInCell, duplicateMicro, removeMicroAt,
+    fromDraft, cellLifts, addToCell, removeFromCell, swapInCell, duplicateMicro, removeMicroAt,
     setDayCount, addMicro, removeMicro, suggestedGrid, problem, body, summary, mount};
 })(typeof window !== 'undefined' ? window : globalThis);

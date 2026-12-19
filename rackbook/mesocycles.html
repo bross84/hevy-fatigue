@@ -5,8 +5,8 @@
   <script src="/training/static/exercise-create.js?v=4"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/draft-transfer.js?v=3"></script>
-  <script src="/training/static/program-setup.js?v=12"></script>
-  <link rel="stylesheet" href="/training/static/program-setup.css?v=11" />
+  <script src="/training/static/program-setup.js?v=14"></script>
+  <link rel="stylesheet" href="/training/static/program-setup.css?v=12" />
   <link rel="icon" type="image/png" sizes="192x192" href="/training/static/icon-192.png" />
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="/training/manifest.webmanifest"><link rel="apple-touch-icon" href="/training/static/apple-touch-icon.png">
@@ -361,7 +361,9 @@ function programMovements(){
  });
  return programLibrary;
 }
-ProgramSetup.mount($('program-setup'),{api,message,library:programMovements,find:(lib,query)=>sortedExerciseMatches(lib.catalog,lib.recent,query),catalog:()=>programMovements().then(lib=>lib.catalog)});
+// Describe your program (#323): a host AI request, so /api/ai rather than trainingUrl; it saves nothing.
+async function programDraft(text,titles){const r=await fetch('/api/ai/program-setup/draft',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,titles})});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'The AI request failed. Try again.');return data;}
+ProgramSetup.mount($('program-setup'),{api,message,library:programMovements,find:(lib,query)=>sortedExerciseMatches(lib.catalog,lib.recent,query),catalog:()=>programMovements().then(lib=>lib.catalog),draft:programDraft});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 // A link such as ?plan=<id> from an AI Coach card opens that plan, unless unsaved edits were restored.
 refreshPlans().then(()=>{const wanted=new URLSearchParams(location.search).get('plan'),target=wanted&&plans.find(p=>p.id===wanted);if(target&&!dirty)openPlan(target);else if(wanted&&!target)message('That microcycle is no longer available.');}).catch(e=>message(e.message));
