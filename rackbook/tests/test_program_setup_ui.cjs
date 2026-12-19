@@ -82,11 +82,76 @@ assert.equal(looped.loop.length, 1);
 while (P.addMicro(looped));
 assert.equal(looped.loop.length, 24);
 
+// Boxes: a day's movements for one kind of work. Adding reuses a movement already in the setup, and a movement
+// no box uses any more leaves the setup.
+{
+  const c = P.fresh('conjugate');
+  const ssb = {exercise_template_id: 'ssb', title: 'SSB Box Squat'}, dl = {exercise_template_id: 'dl', title: 'Deadlift'};
+  assert.equal(P.addToCell(c, 1, 'ME', 1, ssb), '');
+  assert.equal(P.addToCell(c, 1, 'DE', 3, squat), '');
+  assert.equal(P.addToCell(c, 1, 'DE', 3, dl), '');
+  assert.equal(P.addToCell(c, 1, 'ME', 3, ssb), '');
+  assert.deepEqual(plain(c.loop[0].ME), {ssb: [1, 3]});
+  assert.deepEqual(plain(P.cellLifts(c, 1, 'DE', 3).map(l => l.title)), ['Deadlift', 'Squat (Barbell)'].sort().reverse().sort((a, b) => c.lifts.findIndex(l => l.title === a) - c.lifts.findIndex(l => l.title === b)));
+  assert.equal(c.lifts.length, 3);
+  P.removeFromCell(c, 1, 'ME', 3, 'ssb');
+  assert.deepEqual(plain(c.loop[0].ME), {ssb: [1]}, 'only that day comes out');
+  P.removeFromCell(c, 1, 'ME', 1, 'ssb');
+  assert.equal(c.lifts.some(l => l.exercise_template_id === 'ssb'), false, 'unused movements leave the setup');
+
+  // Duplicate copies a microcycle right after it; swapping in the copy changes that box only.
+  P.addToCell(c, 1, 'ME', 1, ssb);
+  c.anchor = {cycle: 1, micro: 4, grid: 3};
+  assert.equal(P.duplicateMicro(c, 1), true);
+  assert.equal(c.loop.length, 4);
+  assert.deepEqual(plain(c.loop[1]), plain(c.loop[0]));
+  assert.equal(c.anchor.grid, 4, 'the answer keeps pointing at the same microcycle');
+  c.loop[1].ME.ssb.push(9);
+  assert.deepEqual(plain(c.loop[0].ME.ssb), [1], 'the copy is its own');
+  c.loop[1].ME.ssb.pop();
+  const deficit = {exercise_template_id: 'ddl', title: 'Deficit Deadlift'};
+  assert.equal(P.swapInCell(c, 2, 'ME', 1, 'ssb', deficit), '');
+  assert.deepEqual(plain(c.loop[0].ME), {ssb: [1]}, 'micro 1 keeps its movement');
+  assert.deepEqual(plain(c.loop[1].ME), {ddl: [1]});
+  assert.deepEqual(plain(c.loop[1].DE), plain(c.loop[0].DE), 'the rest of the copy is unchanged');
+
+  // Remove takes out one microcycle; the answer stays on the same one, and its unused movements leave.
+  assert.equal(P.removeMicroAt(c, 2), true);
+  assert.equal(c.loop.length, 3);
+  assert.equal(c.anchor.grid, 3);
+  assert.equal(c.lifts.some(l => l.exercise_template_id === 'ddl'), false);
+  while (P.duplicateMicro(c, 1));
+  assert.equal(c.loop.length, 24);
+  assert.equal(P.removeMicroAt(c, 30), false);
+
+  // Limits: up to 40 movements in the setup, up to 10 in one microcycle; a refused change changes nothing.
+  const many = P.fresh('linear');
+  for (let i = 0; i < 10; i++) assert.equal(P.addToCell(many, 1, 'Lifts', 1, {exercise_template_id: 'm' + i, title: 'M' + i}), '');
+  const before = JSON.stringify(many);
+  assert.equal(P.addToCell(many, 1, 'Lifts', 2, {exercise_template_id: 'm10', title: 'M10'}), 'Up to 10 movements in one microcycle.');
+  assert.equal(P.swapInCell(many, 1, 'Lifts', 1, 'm0', {exercise_template_id: 'm10', title: 'M10'}), '');
+  assert.equal(P.addToCell(many, 1, 'Lifts', 2, {exercise_template_id: 'm11', title: 'M11'}), 'Up to 10 movements in one microcycle.');
+  assert.notEqual(JSON.stringify(many), before);
+  const full = P.fresh('linear');
+  for (let i = 0; i < 40; i++) { if (i % 10 === 0 && i) P.addMicro(full); P.addToCell(full, Math.floor(i / 10) + 1, 'Lifts', 1, {exercise_template_id: 'f' + i, title: 'F' + i}); }
+  assert.equal(full.lifts.length, 40);
+  P.addMicro(full);
+  const snap = JSON.stringify(full);
+  assert.equal(P.addToCell(full, 5, 'Lifts', 1, {exercise_template_id: 'f40', title: 'F40'}), 'Up to 40 movements in a program setup.');
+  assert.equal(JSON.stringify(full), snap);
+}
+// A starter's Choose movement is filled in everywhere from any one box.
+{
+  const made = P.fromStarter('conjugate', 'westside-4', []);
+  assert.equal(P.swapInCell(made, 1, 'RE', 2, 'choose:pu', {exercise_template_id: 'h-pu', title: 'Pull Up'}), '');
+  assert.deepEqual(plain(made.loop.map(m => m.RE)), [{'h-pu': [2, 4]}, {'h-pu': [2, 4]}]);
+}
+
 // Save is held until something is set, and mid-program until the athlete says where they are.
 const ready = P.fresh('linear');
 assert.equal(P.problem(ready, null), 'Add at least one movement.');
 ready.lifts.push(squat);
-assert.equal(P.problem(ready, null), 'Tick at least one box.');
+assert.equal(P.problem(ready, null), 'Add a movement to at least one day.');
 P.setDays(ready, 1, 'Lifts', 'sq', [1]);
 assert.equal(P.problem(ready, null), '');
 assert.equal(P.problem(ready, {cycle: 1, micro: 6}), 'Answer where you are now.');
@@ -127,7 +192,7 @@ assert.deepEqual(plain(novice.lifts.map(l => l.title)), ['Squat (Barbell)', 'Ben
 assert.equal(novice.lifts[4].choose, true, 'not in the library: choose it');
 assert.equal(novice.loop.length, 2);
 assert.deepEqual(plain(novice.loop[0].Lifts['h-sq']), [1, 2, 3]);
-assert.equal(P.problem(novice, null), 'Choose a movement for every column.');
+assert.equal(P.problem(novice, null), 'Choose a movement for every dashed box.');
 // Choosing the missing movement moves its boxes to it; a movement already in the grid is refused.
 assert.equal(P.replaceLift(novice, 'choose:pc', {exercise_template_id: 'h-sq', title: 'Squat (Barbell)'}), false);
 assert.equal(P.replaceLift(novice, 'choose:pc', {exercise_template_id: 'h-pc', title: 'Hang Power Clean'}), true);
@@ -168,11 +233,41 @@ assert.match(page, /<section id="program-setup"/);
 assert.match(page, /ProgramSetup\.mount\(\$\('program-setup'\),\{api,message,library:programMovements,find:\(lib,query\)=>sortedExerciseMatches\(lib\.catalog,lib\.recent,query\)/);
 assert.doesNotMatch(page, /openProgramPicker|mode==='program'/);
 assert.doesNotMatch(source, /\b(confirm|prompt|alert)\(|showModal|pickMovement/);
-// Each microcycle reads a line per lift, a column per kind of work, with + Movement as the last line.
-assert.match(source, /colgroup\.append\(el\('col', 'ps-col-lift'\)\)/);
-assert.match(source, /el\('tr', 'ps-add-row'\)/);
+// Each microcycle reads a line per day, a column per kind of work, the movements in the boxes, each box with its
+// own +; each microcycle has Duplicate and Remove in its header, and no lift-name column or day toggles remain.
+assert.match(source, /colgroup\.append\(el\('col', 'ps-col-day'\)\)/);
+assert.match(source, /for \(const day of dayNumbers\(d\.day_count\)\) \{\r?\n\s+const tr = el\('tr'\), name = el\('th', 'ps-day', 'Day ' \+ day\)/);
+assert.match(source, /btn\('\+', \(\) => openSearch\(addKey/);
+assert.match(source, /btn\('Duplicate', \(\) => edit\(\(\) => duplicateMicro\(d, grid\)\)/);
+assert.doesNotMatch(source, /ps-col-lift|ps-add-row|ps-liftname|'ps-d'|− Last microcycle/);
 // A new setup assumes no programming style: the athlete picks one first.
 assert.match(source, /draft = \{style: null, lifts: \[\], loop: \[\]\}/);
 assert.doesNotMatch(source, /fresh\('(linear|dup|block|conjugate|custom)'\)/);
 assert.doesNotMatch(page, /one week of workouts/);
+// Describe your program (#323): the AI's names are matched to the library by title, the rest left to choose.
+{
+  const result = {style: 'conjugate', day_count: 4, rows: ['ME', 'DE', 'RE'], trimmed: false, loop: [
+    {ME: {'squat, safety bar, box': [1], 'Floor Press': [2]}, DE: {'Box Squat': [3]}, RE: {'Pull Up': [2, 4]}},
+    {ME: {'Deficit Deadlift': [1]}, DE: {'Box Squat': [3]}, RE: {'pull up': [2], 'Pull Up': [4]}}]};
+  const catalog = [{id: 'h-ssb', title: 'Squat, Safety Bar, Box'}, {id: 'h-pu', title: 'Pull Up'}, {id: 'h-fp', title: 'Floor Press'}];
+  const made = P.fromDraft(result, catalog);
+  assert.equal(made.style, 'conjugate');
+  assert.deepEqual(plain(made.lifts.map(l => [l.exercise_template_id, l.title, !!l.choose])),
+    [['h-ssb', 'Squat, Safety Bar, Box', false], ['h-fp', 'Floor Press', false], ['choose:box squat', 'Box Squat', true],
+     ['h-pu', 'Pull Up', false], ['choose:deficit deadlift', 'Deficit Deadlift', true]]);
+  assert.deepEqual(plain(made.loop[1].RE), {'h-pu': [2, 4]}, 'two spellings of one movement merge');
+  assert.equal(P.problem(made, null), 'Choose a movement for every dashed box.');
+  assert.equal(P.swapInCell(made, 2, 'ME', 1, 'choose:deficit deadlift', {exercise_template_id: 'h-ddl', title: 'Deadlift (Deficit)'}), '');
+  assert.equal(P.swapInCell(made, 1, 'DE', 3, 'choose:box squat', {exercise_template_id: 'h-bs', title: 'Box Squat (Barbell)'}), '');
+  assert.deepEqual(plain(made.loop.map(m => m.DE)), [{'h-bs': [3]}, {'h-bs': [3]}], 'choosing fills it in everywhere');
+  assert.equal(P.problem(made, null), '');
+  const empty = P.fromDraft({style: 'linear', day_count: 3, rows: ['Lifts'], loop: []}, []);
+  assert.deepEqual(plain(empty.loop), [{Lifts: {}}]);
+}
+// The page sends the description to the host AI route, which saves nothing; Ctrl+Enter fills in too.
+assert.match(page, /fetch\('\/api\/ai\/program-setup\/draft',\{method:'POST'/);
+assert.match(page, /draft:programDraft\}\);/);
+assert.match(source, /if \(deps\.draft\) box\.append\(renderDescribe\(\)\)/);
+assert.match(source, /undoable\('describe', 'Filled in from your description\.', \(\) => \{ draft = Object\.assign\(fromDraft\(result, catalog\), \{starter: 'described'\}\)/);
+
 console.log('Program setup styles, starters, grid editing, loop position, Block phases, Custom rows, save checks, summary, page wiring and no popups passed.');

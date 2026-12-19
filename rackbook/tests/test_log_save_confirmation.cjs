@@ -19,7 +19,7 @@ const draft = {title:'Test <workout>', startedAt:'2026-10-21T10:00:00Z', exercis
     {done:false,type:'normal',kg:'80',reps:'5',rpe:'5'},
     {done:false,type:'failure',kg:'80',reps:'5',rpe:'5'},
     {done:false,type:'warmup',kg:'20',reps:'5',rpe:''}]}]};
-const context = vm.createContext({trainingUrl:path=>path.startsWith("/training/")?path:"/training"+path,document:{createElement:element,body:{append(e){elements.set('dialog',e);}},querySelector(){return null;}},
+const context = vm.createContext({chartOf:()=>null,liftOf:()=>null,trainingUrl:path=>path.startsWith("/training/")?path:"/training"+path,document:{createElement:element,body:{append(e){elements.set('dialog',e);}},querySelector(){return null;}},
   DraftTransfer:{install(){}},localStorage:{setItem(){}},trainingUUID:()=> '12345678-1234-4123-8123-123456789abc',
   $:get,draft,unit:'kg',sorenessPatterns:null,saving:false,
   queueStress(){},

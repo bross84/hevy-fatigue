@@ -69,6 +69,10 @@ GET /training/rpe-table
 GET /training/rpe-charts
 GET /training/rpe-observed
 GET /training/rpe-chart-assignments
+PUT /training/rpe-chart-choices/{lift}
+GET /training/tested-maxes
+POST /training/tested-maxes
+DELETE /training/tested-maxes/{max_id}
 POST /training/rpe-history/import-bs-bridge
 GET /training/rpe-observed/group/{lift}
 GET /training/rpe-observed/{exercise_template_id}

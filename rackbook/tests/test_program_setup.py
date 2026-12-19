@@ -136,6 +136,17 @@ class ProgramSetupCase(unittest.TestCase):
                 self.assertEqual(422, self.put(body).status_code)
         self.assertIsNone(self.client.get('/api/program-setup').json()['setup'])
 
+    def test_a_rotation_can_name_many_movements_but_ten_in_one_microcycle(self):
+        lifts = [{'exercise_template_id': f'v{i}', 'title': f'Variation {i}'} for i in range(40)]
+        loop = [{'ME': {f'v{m * 10 + i}': [1 + i % 4] for i in range(10)}} for m in range(4)]
+        body = {'style': 'conjugate', 'day_count': 4, 'rows': ['ME'], 'lifts': lifts, 'loop': loop}
+        self.assertEqual(200, self.put(body).status_code)
+        self.assertEqual(422, self.put(dict(body, lifts=lifts + [{'exercise_template_id': 'v40', 'title': 'One more'}])).status_code)
+        crowded = [{'ME': dict(loop[0]['ME'], v10=[3])}] + loop[1:]
+        response = self.put(dict(body, loop=crowded))
+        self.assertEqual(422, response.status_code)
+        self.assertIn('Up to 10 movements in one microcycle', response.text)
+
     def test_saving_cleans_the_grid(self):
         body = conjugate()
         body['rows'] = ['  ME ', 'DE', 'RE']

@@ -2676,7 +2676,9 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
   /training/api/program-setup/anchor` answers "Where are you now?" alone. Saved once, it stays the standard until
   edited.
 - **The setup.** A style (Linear, DUP, Block, Conjugate or Custom), the days in a microcycle (2 to 7, numbered 1 up,
-  the same as the workouts in a microcycle), up to 10 main lifts from the exercise library, the kinds of work (1 to 5
+  the same as the workouts in a microcycle), up to 40 movements from the exercise library with at most 10 in any one
+  microcycle (2026-12-18, #322: a conjugate rotation names many variations; the coach is told the latest and next
+  microcycles, so its size still follows the 10), the kinds of work (1 to 5
   rows: ME/DE/RE, Heavy/Medium/Light, the Block phases or the athlete's own names, up to 24 characters) and a loop of
   1 to 24 microcycles, each saying which day each lift gets each kind of work. Switching style starts a fresh setup;
   nothing carries over. A new setup starts with no style chosen.
@@ -2698,11 +2700,75 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
   page, and the AI Coach tab points to it; after saving, a one-line summary with Edit. Each style has starter
   programs (Linear novice A/B and upper/lower, DUP heavy/medium/light, Block volume/strength/peak, Westside-style
   Conjugate, a 5/3/1-style Custom wave) whose lifts are matched to the athlete's library by name. Each loop
-  microcycle is a table with a line per lift and a column per kind of work; day numbers toggle inside each box.
-  Editing is in place with no popups: + Movement under the lifts and a click on a lift's name open a search right
-  there, ranked like the exercise search window (most recently trained first); × removes a lift; style and starter
-  changes, removals and Cancel offer Undo instead of a confirm box. Controls use desktop sizes, not the 44px touch
-  rule.
+  microcycle is a table with days down the side, a column per kind of work and the movements in the boxes, so
+  reading across a line is one training day (2026-12-18, #322; it was a line per lift with day toggles). Editing is
+  in place with no popups: each box's + opens a search right there, listing the setup's own movements first and then
+  the exercise library ranked like the search window; clicking a movement swaps it in that box only (a starter's
+  dashed "Choose" movement is filled in everywhere); × takes it out of that box, and a movement no box uses leaves
+  the setup. Each microcycle's header has Duplicate, which puts a copy right after it so a rotation only changes
+  what rotates, and Remove; "Where are you now?" keeps pointing at the same microcycle through both. Style and
+  starter changes, removals and Cancel offer Undo instead of a confirm box. Controls use desktop sizes, not the
+  44px touch rule.
+- **Describe your program** (2026-12-18, #323). An optional box at the top of the editor: the athlete types an
+  overview of the plan and Fill in from this (or Ctrl+Enter) sends it with their exercise library's titles to `POST
+  /api/ai/program-setup/draft` (host, `program_setup_draft.py`), using the AI provider and model saved in Settings
+  in one whole-reply request (`coaching_provider.complete`). The AI answers with JSON (style, days, rows and each
+  microcycle's movements by day); the module reads it into the setup's shape with names, leaving out anything past
+  the limits and saying so. The page matches names to the library by title and leaves the rest as dashed "Choose"
+  movements. The result replaces the editor's draft unsaved, with Undo; the route stores nothing. This brings back
+  typed entry in a new form: the old week text entry (#205) stays removed.
 
 Tests: `rackbook/tests/test_program_setup.py`, `rackbook/tests/test_program_setup_ui.cjs`,
-`tests/test_coaching_program.py`.
+`tests/test_coaching_program.py`, `tests/test_program_setup_draft.py`.
+
+## Per-lift RPE charts you can switch to (2026-12-17, local; #188)
+
+Squat, bench and deadlift can each plan with a chart built from their own sets instead of the shared chart (the
+user's CSV table, still the default and the only chart for every other movement). Decisions are on issue #188.
+
+- **The lift chart.** `rackbook/lift_charts.py`. The straight line a lift's rated sets from the last 182 days fit
+  (the same fit the RPE Charts page shows: share of the max = 1 - slope x (reps to failure - 1)), smoothed rather than
+  cell averages so one off day moves it a little. It covers a true RPE 10 single up to the easiest effort those sets
+  reach; past that the shared chart fills in. Which movements belong to a lift is the existing Microcycles-page
+  assignment. Ready once those sets pass the estimated-cells gate (15 sets, 3 workouts, efforts 4 reps apart); it keeps
+  updating as sets come in, with no approval.
+- **The switch.** One time per lift, kept until changed: Rackbook table `rpe_chart_choices` (lift, switched_at),
+  created by `lift_charts.ensure_schema` from `init_db`. `PUT /training/rpe-chart-choices/{lift}` with
+  `{"use": "lift" | "shared"}`; switching to a lift chart that isn't ready is refused (409). A switched lift whose last
+  182 days stop passing the gate plans with the shared chart until they pass again.
+- **Where it applies.** `GET /training/rpe-table` now also returns each lift's chart, readiness and choice, and which
+  templates belong to a lift. The Log page plans weights, LSe1RM and set e1RMs with the movement's chart; the e1RM tile
+  (`/hevy/exercise-state`) and a newly saved TS's e1RM use it too. Progress, and the pinned TS that `/training-max`
+  returns, use it from 182 days before the switch on (the saved TS row is not rewritten); older sessions and TSs and
+  frozen trial records keep the shared chart, so an e1RM from one chart is never combined with another chart's
+  percentages. Switching on the Log page re-reads the e1RM and TS before re-planning. The fatigue trial keeps the
+  shared chart.
+- **What a save records.** An exercise planned with a lift chart carries `rpe_chart` in the frozen request; the TS's
+  e1RM uses that named chart. Shared-chart exercises leave the field out, so their payloads and hashes are as before.
+- **Screens.** RPE Charts: a "Plans bench weights with" card above each main lift's table. Once the lift chart is
+  ready it opens with a sentence worked out from the numbers ("Right now it matches the shared chart up to 5 reps and
+  is 1–2 points lighter at 8–10 reps") and a shared / lift / difference table at RPE 8 for 1, 3, 5, 8 and 10 reps, then
+  "Shared chart | Bench chart" buttons; once switched, the switch date, and the table's colour bands compare the sets
+  with the lift chart instead of the shared one. Log: each main lift's card names the chart after its e1RM
+  source ("Pinned TS · Dec 14 · Bench chart") and shows the same ready note with Use it and Hide (Hide is per device).
+  Switching on the Log page re-plans the unticked, untyped sets.
+
+## Bent lift charts and tested maxes (2026-12-18, local; #189)
+
+- **The bend.** A lift chart (and the RPE Charts page's fitted curve) may bend at 4 reps to failure (`rpe_observed.KNOT`:
+  4 @10, 3 @9, 2 @8): one slope from the RPE 10 single to the knot, another beyond, both fitted from the sets with no
+  shape forced (a flatter top fits as readily as the RTS-style steeper one). It bends only when the sets have at least 5
+  sets from 2 workouts on each side (at or below the knot, and beyond); otherwise it stays one straight line, as before.
+  On the 2026-12-18 data copy no lift bends yet: each has only 2–3 sets at or below the knot in its last 182 days.
+- **Tested maxes.** Rackbook table `tested_maxes` (movement, local training day, weight in kg), created by
+  `tested_maxes.ensure_schema` from `init_db`. `GET`/`POST /training/tested-maxes`, `DELETE
+  /training/tested-maxes/{id}`. A tested max pins the e1RM of that movement's workout on that local day in every RPE fit
+  (lift charts, the page's cells, estimates and fitted curve) instead of working it out from the ratings, which also
+  lets a workout at a single effort count. It never re-scales other workouts and never changes a TS, TM, saved record
+  or planned weight directly; planning only changes through the refitted lift chart. A day with no logged sets of the
+  movement is kept but unused, and the page says so. Future days, weights over 600 kg and movements without a chart
+  assignment are refused.
+- **Screens.** RPE Charts: the lift card adds where the line bends, or what it still needs to bend; a "Tested maxes"
+  card under it lists each main lift's maxes (day, movement, weight in the chosen lb/kg) with Remove and an Undo line,
+  and an add row (day, movement from that lift's logged movements, weight, unit). The fitted-curve card shows both
+  slopes and marks workouts pinned by a tested max.
