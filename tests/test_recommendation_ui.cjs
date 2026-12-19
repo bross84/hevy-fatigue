@@ -2,8 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const page = fs.readFileSync('static/index.html', 'utf8');
-// The Trends tab code lives in static/trends.js (#315); functions are looked up in the page or that file.
-const dashboardCode = page + '\n' + fs.readFileSync('static/trends.js', 'utf8');
+// Trend charts and home cards live in static/trends.js and static/dashboard-cards.js (#315); look in the page and both.
+const dashboardCode = page + '\n' + fs.readFileSync('static/trends.js', 'utf8') + '\n' + fs.readFileSync('static/dashboard-cards.js', 'utf8');
 const diagnostic = fs.readFileSync('static/diagnostic.html', 'utf8');
 for (const [name, html] of [['dashboard', page], ['diagnostic', diagnostic]]) {
   for (const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)) new vm.Script(match[1], {filename:name});

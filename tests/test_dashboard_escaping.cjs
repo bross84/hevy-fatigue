@@ -14,7 +14,10 @@ ctx.setStatus('success', '✓ Added entry for 2026-12-18 — Intensity Load: 4 |
 assert.equal(el.innerHTML, '<div class="alert alert-success">✓ Added entry for 2026-12-18 — Intensity Load: 4 | Volume Load: 5</div>', 'ordinary messages look the same');
 
 // Volume · Fatigue custom date boxes.
-const card = grab('async function renderDashboardVFCard()', 'const { start, end }');
+// The Volume · Fatigue card lives in static/dashboard-cards.js (#315 step 6).
+const cards = fs.readFileSync('static/dashboard-cards.js', 'utf8');
+const card = cards.slice(cards.indexOf('async function renderDashboardVFCard()'), cards.indexOf('const { start, end }'));
+assert.ok(card.startsWith('async function renderDashboardVFCard()'));
 assert.match(card, /id="dashboard-vf-start-date" value="\$\{escHtml\(_dashboardVfCustomStart \|\| ''\)\}"/);
 assert.match(card, /id="dashboard-vf-end-date" value="\$\{escHtml\(_dashboardVfCustomEnd \|\| ''\)\}"/);
 

@@ -2533,3 +2533,11 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   (`tests/test_recommendation_ui.cjs` now also reads `static/trends.js`); `tests/test_local_page_assets.py` checks the
   load position. Python suites at baseline (#300; missing `pywebpush`). Dev container (data copy): Trends charts and
   their range and signal buttons work; no new console errors. Not checked: physical phone, deployed data.
+
+## Dashboard home cards file release evidence (2026-12-19, local; #315 step 6)
+
+- Moved lines match the removed lines (sorted comparison; only the header added). All `.cjs` tests pass
+  (`test_recommendation_ui.cjs` and `test_dashboard_escaping.cjs` now also read `static/dashboard-cards.js`);
+  `tests/test_local_page_assets.py` checks the load position. Python suites at baseline (#300; missing `pywebpush`).
+  Dev container (data copy): Training Load card, Volume · Fatigue card and its buttons, and today's workout preview
+  work; no new console errors. Not checked: physical phone, deployed data.

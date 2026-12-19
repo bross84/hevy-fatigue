@@ -2842,3 +2842,11 @@ Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `Mu
   readiness caches) and the Volume · Fatigue chart helpers moved byte-for-byte into `static/trends.js`, keeping every
   function name. It loads right after `exercises.js`, just before the page script, so its functions exist before the
   page script runs. `static/index.html` drops from 3,300 to 2,767 lines.
+
+## Dashboard home cards in their own file (2026-12-19, local; #315 step 6)
+
+- The Training Load card section (today's cards and recommendation, Volume · Fatigue card with its signal, range and
+  custom-date buttons, today's workout preview, the refresh on window focus) moved byte-for-byte into
+  `static/dashboard-cards.js`, keeping every function name. `REC_META` and `_fmt1`, which other screens use, stay in
+  the page. The file loads after `trends.js`, just before the page script. `static/index.html` drops from 2,767 to
+  2,381 lines.

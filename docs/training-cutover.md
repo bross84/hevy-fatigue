@@ -1425,3 +1425,8 @@ and Exercise Metrics and confirm they work as before. Rollback is the previous i
 
 No schema, route or save change. The dashboard also loads `/static/trends.js?v=1`. After a release, open Trends and
 the dashboard charts and confirm they work as before. Rollback is the previous image.
+
+## Dashboard home cards file (2026-12-19, pending; #315 step 6)
+
+No schema, route or save change. The dashboard also loads `/static/dashboard-cards.js?v=1`. After a release, open the
+dashboard and confirm its cards work as before. Rollback is the previous image.
