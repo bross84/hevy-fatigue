@@ -705,6 +705,13 @@ coach is told it on every message; with nothing saved, requests are unchanged.
 Rollback is the previous image: older builds ignore the table, which can be left
 in place.
 
+Program setup layout (#322): no schema change. The saved setup's format is
+unchanged, so a setup saved before still opens; the limit on movements rises
+from 10 to 40 in a setup, with at most 10 in one microcycle. Rollback is the
+previous image; a setup saved with more than 10 movements is then refused by
+the older build until it is edited down, so roll back before saving one if in
+doubt.
+
 If a daily interpretation remains pending for five minutes, reload its dashboard
 card or saved AI Coach conversation and use Retry. The saved check-in and
 evidence are reused. The Coach conversation can retry a check-in from an earlier

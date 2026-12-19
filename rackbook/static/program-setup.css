@@ -17,37 +17,34 @@
 .ps-next-day b {color:var(--muted);font-weight:600}
 .ps-grids {display:flex;flex-direction:column;gap:14px}
 .ps-table-wrap {overflow-x:auto}
-/* A line per lift, a column per kind of work. Fixed layout, only as wide as its columns, never stretched:
-   a 210px lift-name column plus room for each kind of work's day letters. */
-.ps-table {table-layout:fixed;border-collapse:collapse;width:calc(210px + var(--method-cols,1) * (var(--days,4) * 28px + 40px))}
+/* A line per day, a column per kind of work, the movements in the boxes. Fixed layout, only as wide as its
+   columns, never stretched: an 80px day column plus 240px for each kind of work. */
+.ps-table {table-layout:fixed;border-collapse:collapse;width:calc(80px + var(--method-cols,1) * 240px)}
 .ps-micro-block {border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--card)}
 .ps-micro-block.next {border-color:var(--accent)}
 .ps-micro-head {display:flex;align-items:center;gap:10px;margin-bottom:8px}
-.ps-col-lift {width:210px}
-.program-setup .ps-liftname {min-height:28px;width:100%;padding:2px 4px;text-align:left;border:0;background:transparent;font-size:14px;font-weight:650;line-height:1.25;overflow-wrap:normal;word-break:normal;text-decoration:underline dotted var(--muted);text-underline-offset:3px}
-.ps-liftname.choose {color:var(--warn);border:2px dashed var(--warn);border-radius:8px;text-decoration:none}
-.program-setup .ps-add-lift {min-height:26px;padding:2px 12px;border-radius:14px;font-size:13px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-color:transparent}
+.ps-col-day {width:80px}
 .ps-starters {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 6px}
 .program-setup .ps-starters button {border-radius:16px;padding:4px 14px}
 .ps-starters button.on {background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:650}
-.ps-table th,.ps-table td {padding:8px 14px;text-align:center;border-top:1px solid var(--line);vertical-align:middle}
+.ps-table th,.ps-table td {padding:8px 14px;text-align:left;border-top:1px solid var(--line);vertical-align:top}
 .ps-table th+th,.ps-table td+td {border-left:1px solid var(--line)}
 .ps-table thead th {border-top:0;font-size:13px;line-height:1.25;vertical-align:bottom}
 .ps-micro {font-size:14px;font-weight:650;color:var(--accent)}
 .ps-tag {font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
-.ps-table .ps-lift {text-align:left;padding-left:0;font-weight:400}
+.ps-table .ps-day {padding-left:0;font-size:13px;font-weight:650;color:var(--muted);line-height:26px}
 .ps-table .ps-corner {border-top:0}
-.ps-table .ps-add-row td {text-align:left;padding-left:0}
-.ps-table .ps-add-row .ps-search {max-width:260px}
 /* Inside the table the matches push the lines below down instead of floating, so nothing gets cut off. */
 .ps-table .ps-results {position:static;width:100%;box-shadow:none;margin-top:3px}
 .program-setup .ps-rowname {min-height:28px;padding:2px 6px;border:0;background:transparent;font-weight:650;font-size:14px;text-decoration:underline dotted var(--muted);text-underline-offset:3px}
-/* Day letters live inside each box: one click turns a day on or off, right where it is. */
-.ps-days {display:grid;grid-template-columns:repeat(var(--days,4),1fr);gap:4px}
-.program-setup .ps-table .ps-d {min-height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);font-size:12px;font-weight:600}
-.program-setup .ps-table .ps-d.on {background:var(--accent);border-color:var(--accent);color:var(--card)}
-.ps-lift-head {display:flex;align-items:center;gap:4px}
-.program-setup .ps-lift-head .ps-liftname {flex:0 1 auto;width:auto;min-width:0}
+/* Each box holds its movements as chips, then its own +: click a chip to swap it in that box, × to take it out. */
+.ps-cell {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.ps-chip {display:inline-flex;align-items:center;max-width:100%;border:1px solid var(--line);border-radius:6px;background:var(--soft)}
+.program-setup .ps-chipname {min-height:26px;min-width:0;padding:2px 2px 2px 8px;border:0;background:transparent;font-size:13px;font-weight:600;line-height:1.25;text-align:left}
+.ps-chip.choose {border:2px dashed var(--warn)}
+.ps-chip.choose .ps-chipname {color:var(--warn)}
+.program-setup .ps-plus {min-height:26px;min-width:30px;padding:0 8px;border:1px dashed var(--line);border-radius:6px;background:transparent;color:var(--accent);font-size:15px;font-weight:650;line-height:1}
+.ps-cell .ps-search {flex:1 1 100%}
 .program-setup .ps-table .ps-x {min-height:22px;min-width:22px;padding:0;border:0;background:transparent;color:var(--muted);font-size:15px;line-height:1}
 /* In-place movement search: the input sits where its control was, matches drop just under it. */
 .ps-search {position:relative;flex:0 1 240px;min-width:0}
@@ -60,6 +57,7 @@
 .ps-undo {font-size:13px;color:var(--muted)}
 .program-setup .ps-link {min-height:0;padding:0 2px;border:0;background:transparent;color:var(--accent);font-size:13px;font-weight:650;text-decoration:underline}
 .program-setup .ps-small {min-height:30px;padding:3px 12px;font-size:13px}
+.program-setup .ps-quiet {color:var(--muted)}
 .ps-bar {margin:10px 0 4px}
 .ps-where,.ps-ask {margin:16px 0 8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
 .ps-where h3,.ps-ask h3 {margin-bottom:2px}
@@ -67,3 +65,4 @@
 .ps-coach {font-size:13px;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin:14px 0}
 .ps-coach strong {color:var(--text)}
 .ps-actions {margin-top:8px}
+.program-setup .ps-chip .ps-x {margin-right:3px}

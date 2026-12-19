@@ -1,34 +1,35 @@
 /* Program setup on the Microcycles page (#316): how the athlete's main lifts rotate from one microcycle to
- * the next, as a grid of tick boxes with day numbers. Saved once and kept as the standard until edited; the
+ * the next: each microcycle is a table with days down the side, the kinds of work across the top and the
+ * movements in the boxes. Saved once and kept as the standard until edited; the
  * AI Coach is told it as facts (rackbook/program_setup.py, coaching.program_block). Switching style starts a
  * fresh setup: nothing carries over. The page supplies api(), message() and the exercise search. */
 (function (root) {
   'use strict';
-  const MAX_LIFTS = 10, MAX_ROWS = 5, MAX_LOOP = 24, ROW_CHARS = 24;
+  const MAX_LIFTS = 40, MAX_MICRO_LIFTS = 10, MAX_ROWS = 5, MAX_LOOP = 24, ROW_CHARS = 24;
   const STYLES = {
     linear: {name: 'Linear', rows: ['Lifts'], dayCount: 3, loop: 1,
       about: 'The same lifts every microcycle. You add weight when the last one went well.',
-      howto: 'Click the day numbers each lift is done on.',
+      howto: 'Click + on a day to add a lift to it.',
       coach: 'The same lifts every microcycle. Add weight when the last microcycle went well; hold or back off when it didn’t.'},
     dup: {name: 'DUP', rows: ['Heavy', 'Medium', 'Light'], dayCount: 3, loop: 1,
       about: 'Daily undulating: the same lifts on different days at different rep ranges, heavy, medium and light.',
-      howto: 'Click the day number each lift is heavy, medium or light on.',
+      howto: 'Click + under heavy, medium or light on the day a lift is done that way.',
       coach: 'Each lift is trained on different days at different rep ranges (the rows). Progress each rep range on its own.'},
     block: {name: 'Block', rows: ['Volume', 'Strength', 'Peak'], dayCount: 4, loop: 6, rowTap: true,
       about: 'Every lift follows the phase of the block: volume first, then strength, then peak. Then a new block starts.',
-      howto: 'Click the day numbers for each lift. Click a phase name to move every lift in that microcycle into that phase.',
+      howto: 'Click + on the day a lift is done. Click a phase name to move every lift in that microcycle into that phase.',
       coach: 'Every lift follows the phase of its microcycle (the rows), in loop order, then the block starts again.'},
     conjugate: {name: 'Conjugate', rows: ['ME', 'DE', 'RE'], dayCount: 4, loop: 3,
       about: 'Lifts rotate through different kinds of work (for example ME, DE and RE) from one microcycle to the next.',
-      howto: 'Click the day number that lift gets that kind of work on.',
+      howto: 'Click + under ME, DE or RE on the day a lift gets that kind of work.',
       coach: 'Each lift rotates through the kinds of work in the rows from one microcycle to the next.'},
     custom: {name: 'Custom', rows: ['Main work'], dayCount: 4, loop: 1, rename: true,
       about: 'Anything else. Name the rows yourself, and set as many microcycles as your program needs.',
-      howto: 'Click a column name to rename it. Click the day numbers for each lift.',
+      howto: 'Click a column name to rename it. Click + on a day to add a lift.',
       coach: 'The rows are your own names. The coach follows the grid as set.'},
   };
   // Starter programs: common layouts to begin from, then edit. Each lift is matched to the athlete's own
-  // exercise library by its usual name; one that is not found stays a "Choose movement" column until picked.
+  // exercise library by its usual name; one that is not found stays a dashed "Choose" movement until picked.
   const LIBRARY = {
     sq: ['Squat', ['Squat (Barbell)', 'Back Squat (Barbell)', 'Squat']],
     bp: ['Bench Press', ['Bench Press (Barbell)', 'Bench Press']],
@@ -96,7 +97,7 @@
     return {style, starter: key, day_count: starter.days, lifts, rows: starter.rows.slice(), loop, anchor: null};
   }
 
-  // Swap one column's movement everywhere it is ticked; false when the new one is already a column.
+  // Swap one movement everywhere it is used; false when the new one is already in the setup.
   function replaceLift(setup, oldId, lift) {
     if (setup.lifts.some(l => l.exercise_template_id === lift.exercise_template_id)) return false;
     const index = setup.lifts.findIndex(l => l.exercise_template_id === oldId);
@@ -179,6 +180,74 @@
     for (const micro of setup.loop) for (const row of Object.keys(micro)) delete micro[row][liftId];
   }
 
+  // ---- Boxes: the movements one day gets for one kind of work, in one loop microcycle ----
+  function cellLifts(setup, grid, row, day) {
+    const cells = (setup.loop[grid - 1] || {})[row] || {};
+    return setup.lifts.filter(l => (cells[l.exercise_template_id] || []).includes(day));
+  }
+
+  function microLiftIds(setup, grid) {
+    const ids = new Set();
+    for (const cells of Object.values(setup.loop[grid - 1] || {})) for (const id of Object.keys(cells)) ids.add(id);
+    return ids;
+  }
+
+  // A movement no box uses any more leaves the setup, so its list is what is actually trained.
+  function pruneLifts(setup) {
+    const used = new Set();
+    for (const micro of setup.loop) for (const cells of Object.values(micro)) for (const id of Object.keys(cells)) used.add(id);
+    setup.lifts = setup.lifts.filter(l => used.has(l.exercise_template_id));
+  }
+
+  // Adds a movement to one box: '' when done, otherwise why not (nothing changes).
+  function addToCell(setup, grid, row, day, lift) {
+    const id = lift.exercise_template_id, known = setup.lifts.some(l => l.exercise_template_id === id);
+    if (!known && setup.lifts.length >= MAX_LIFTS) return 'Up to ' + MAX_LIFTS + ' movements in a program setup.';
+    const inMicro = microLiftIds(setup, grid);
+    if (!inMicro.has(id) && inMicro.size >= MAX_MICRO_LIFTS) return 'Up to ' + MAX_MICRO_LIFTS + ' movements in one microcycle.';
+    if (!known) setup.lifts.push({exercise_template_id: id, title: lift.title});
+    const cells = setup.loop[grid - 1][row] || (setup.loop[grid - 1][row] = {});
+    const days = cells[id] || [];
+    if (!days.includes(day)) cells[id] = days.concat(day).sort((x, y) => x - y);
+    return '';
+  }
+
+  function removeFromCell(setup, grid, row, day, liftId) {
+    const cells = setup.loop[grid - 1][row] || {};
+    const days = (cells[liftId] || []).filter(d => d !== day);
+    if (days.length) cells[liftId] = days; else delete cells[liftId];
+    pruneLifts(setup);
+  }
+
+  // Swaps one box's movement in that box only, so a copied microcycle changes just what rotates. A starter's
+  // "Choose" movement is filled in everywhere it is used. '' when done, otherwise why not (nothing changes).
+  function swapInCell(setup, grid, row, day, oldId, lift) {
+    if (oldId === lift.exercise_template_id) return '';
+    const old = setup.lifts.find(l => l.exercise_template_id === oldId);
+    if (old && old.choose && replaceLift(setup, oldId, lift)) return '';
+    const before = clone(setup);
+    removeFromCell(setup, grid, row, day, oldId);
+    const why = addToCell(setup, grid, row, day, lift);
+    if (why) Object.assign(setup, before);
+    return why;
+  }
+
+  // A copy of one loop microcycle goes right after it; "Where are you now?" keeps pointing at the same one.
+  function duplicateMicro(setup, grid) {
+    if (setup.loop.length >= MAX_LOOP || !setup.loop[grid - 1]) return false;
+    setup.loop.splice(grid, 0, clone(setup.loop[grid - 1]));
+    if (setup.anchor && setup.anchor.grid > grid) setup.anchor.grid += 1;
+    return true;
+  }
+
+  function removeMicroAt(setup, grid) {
+    if (setup.loop.length < 2 || !setup.loop[grid - 1]) return false;
+    setup.loop.splice(grid - 1, 1);
+    if (setup.anchor && setup.anchor.grid > Math.min(grid, setup.loop.length)) setup.anchor.grid -= 1;
+    pruneLifts(setup);
+    return true;
+  }
+
   function setDayCount(setup, n) {
     setup.day_count = n;
     const allowed = new Set(dayNumbers(n));
@@ -195,10 +264,7 @@
   }
 
   function removeMicro(setup) {
-    if (setup.loop.length < 2) return false;
-    setup.loop.pop();
-    if (setup.anchor && setup.anchor.grid > setup.loop.length) setup.anchor.grid = setup.loop.length;
-    return true;
+    return removeMicroAt(setup, setup.loop.length);
   }
 
   // The loop microcycle the latest saved microcycle matches, before the athlete answers.
@@ -210,8 +276,8 @@
   // What can be saved, or the reason it cannot.
   function problem(setup, latest) {
     if (!setup.lifts.length) return 'Add at least one movement.';
-    if (setup.lifts.some(l => l.choose)) return 'Choose a movement for every column.';
-    if (!setup.loop.some(m => Object.values(m).some(c => Object.keys(c).length))) return 'Tick at least one box.';
+    if (setup.lifts.some(l => l.choose)) return 'Choose a movement for every dashed box.';
+    if (!setup.loop.some(m => Object.values(m).some(c => Object.keys(c).length))) return 'Add a movement to at least one day.';
     if (latest && !setup.anchor) return 'Answer where you are now.';
     return '';
   }
@@ -232,11 +298,11 @@
   }
 
   // ---- Page ----
-  // No popups: every change happens where it was clicked. Day numbers toggle inside each box; movement search
-  // opens in place of the control that asked for it; changes that clear work offer Undo instead of asking first.
+  // No popups: every change happens where it was clicked. Each box has its own +; movement search opens in
+  // place of the control that asked for it; changes that clear work offer Undo instead of asking first.
   function mount(box, deps) {
     let data = null, draft = null, busy = false;
-    let searching = null;   // {key, grid, replace}: the in-place movement search that is open
+    let searching = null;   // {key, grid, row, day, replace}: the in-place movement search that is open
     let renaming = null;    // the Custom row name being edited in place
     let undo = null;        // {snapshot, where, text}: one step back, shown where the change was made
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -419,16 +485,18 @@
 
       const nextGrid = l ? (d.anchor ? gridFor(d, l.cycle, l.micro + 1) : null) : gridFor(d, 1, 1);
       if (d.lifts.length) box.append(renderNext(nextGrid, l));
-      box.append(el('p', 'muted', (d.lifts.length ? '' : 'Use + Movement under a microcycle to add a main lift from your exercise library. ')
-        + preset.howto + ' Click a lift’s name to swap it, or × to remove it.'
+      box.append(el('p', 'muted', preset.howto + ' Click a movement to swap it in that box only, or × to take it out.'
+        + ' Duplicate copies a microcycle, so you only change what rotates.'
         + (d.loop.length > 1 ? ' After the last microcycle, the loop starts again from the top.' : ' The same microcycle repeats every time.')));
       const grids = el('div', 'ps-grids');
       d.loop.forEach((micro, i) => grids.append(renderGrid(micro, i + 1, i + 1 === nextGrid)));
       box.append(grids);
       const bar = el('div', 'row ps-bar');
-      const more = btn('+ Microcycle', () => edit(() => addMicro(d)), 'ps-small'), less = btn('− Last microcycle', () => edit(() => removeMicro(d)), 'ps-small');
-      more.disabled = d.loop.length >= MAX_LOOP; less.disabled = d.loop.length < 2;
-      bar.append(more, less);
+      const more = btn('+ Blank microcycle', () => edit(() => addMicro(d)), 'ps-small');
+      more.disabled = d.loop.length >= MAX_LOOP;
+      bar.append(more);
+      const barUndo = undoLink('bar');
+      if (barUndo) bar.append(barUndo);
       if (preset.rename) { const r = btn('+ Column', () => edit(() => addRow(d)), 'ps-small'); r.disabled = d.rows.length >= MAX_ROWS; bar.append(r); }
       box.append(bar);
 
@@ -462,8 +530,8 @@
     // In-place movement search: an input where the clicked control was, matches listed right under it.
     let focusTarget = null;
     function focusPending() { if (focusTarget) { const t = focusTarget; focusTarget = null; t.focus({preventScroll: true}); } }
-    function openSearch(key, grid, replace) {
-      searching = {key, grid, replace: replace || null};
+    function openSearch(key, target) {
+      searching = Object.assign({key, replace: null}, target);
       renaming = null;
       render();
     }
@@ -472,22 +540,27 @@
       const wrap = el('div', 'ps-search'), input = el('input'), list = el('div', 'ps-results');
       input.type = 'search'; input.placeholder = placeholder; input.setAttribute('aria-label', placeholder);
       wrap.append(input, list);
-      const exclude = new Set(draft.lifts.map(x => x.exercise_template_id));
+      const s = searching, exclude = new Set(cellLifts(draft, s.grid, s.row, s.day).map(x => x.exercise_template_id));
       let library = null, hits = [];
       function pick(exercise) {
-        const lift = {exercise_template_id: exercise.id, title: exercise.title}, s = searching;
+        const lift = {exercise_template_id: exercise.id, title: exercise.title};
         searching = null;
-        edit(() => {
-          if (s.replace) replaceLift(draft, s.replace, lift);
-          else if (draft.lifts.length < MAX_LIFTS && !exclude.has(lift.exercise_template_id)) draft.lifts.push(lift);
-        });
+        const why = s.replace ? swapInCell(draft, s.grid, s.row, s.day, s.replace, lift) : addToCell(draft, s.grid, s.row, s.day, lift);
+        if (why) deps.message(why);
+        undo = null; render();
       }
+      // Before typing, the movements already in the setup come first: a rotation reuses them.
       function show() {
         list.replaceChildren();
-        if (!library) { list.append(el('div', 'ps-result-note', 'Loading your exercises…')); return; }
-        hits = deps.find(library, input.value).filter(e => !exclude.has(e.id)).slice(0, 8);
+        const query = input.value.trim(), own = draft.lifts.filter(l => !l.choose && !exclude.has(l.exercise_template_id))
+          .map(l => ({id: l.exercise_template_id, title: l.title}));
+        if (!query) hits = own;
+        else if (library) hits = deps.find(library, query).filter(e => !exclude.has(e.id));
+        else hits = own.filter(e => e.title.toLowerCase().includes(query.toLowerCase()));
+        hits = hits.slice(0, 8);
         for (const e of hits) list.append(btn(e.title, () => pick(e), 'ps-result'));
-        if (!hits.length) list.append(el('div', 'ps-result-note', 'No matches outside your chosen lifts.'));
+        if (!library && query) list.append(el('div', 'ps-result-note', 'Loading your exercises…'));
+        else if (!hits.length) list.append(el('div', 'ps-result-note', query ? 'No matches.' : 'Type to search your exercises.'));
       }
       input.addEventListener('input', show);
       input.addEventListener('keydown', e => {
@@ -522,17 +595,27 @@
       return input;
     }
 
-    // One table per loop microcycle: a line per lift down the side, the kinds of work (rows) across the top,
-    // and + Movement as the last line, where the new lift will appear.
+    // One table per loop microcycle: days down the side, the kinds of work across the top and the movements in
+    // the boxes, so reading across a line is one training day.
     function renderGrid(micro, grid, isNext) {
       const d = draft, preset = STYLES[d.style], wrap = el('div', 'ps-table-wrap'), table = el('table', 'ps-table');
       table.style.setProperty('--method-cols', String(d.rows.length));
-      table.style.setProperty('--days', String(d.day_count));
-      const colgroup = el('colgroup'); colgroup.append(el('col', 'ps-col-lift'));
+      const colgroup = el('colgroup'); colgroup.append(el('col', 'ps-col-day'));
       for (let i = 0; i < d.rows.length; i++) colgroup.append(el('col', 'ps-col-method'));
       const title = el('div', 'ps-micro-head');
       title.append(el('span', 'ps-micro', 'Micro ' + grid));
       if (isNext) title.append(el('span', 'ps-tag', 'next'));
+      const copy = btn('Duplicate', () => edit(() => duplicateMicro(d, grid)), 'ps-small');
+      copy.setAttribute('aria-label', 'Duplicate micro ' + grid);
+      copy.disabled = d.loop.length >= MAX_LOOP;
+      if (copy.disabled) copy.title = 'Up to ' + MAX_LOOP + ' microcycles';
+      title.append(copy);
+      if (d.loop.length > 1) {
+        const where = grid < d.loop.length ? 'grid|' + grid : 'bar';
+        const remove = btn('Remove', () => undoable(where, 'Removed micro ' + grid + '.', () => removeMicroAt(d, grid)), 'ps-small ps-quiet');
+        remove.setAttribute('aria-label', 'Remove micro ' + grid);
+        title.append(remove);
+      }
       const undone = undoLink('grid|' + grid);
       if (undone) title.append(undone);
 
@@ -554,48 +637,35 @@
       const thead = el('thead'); thead.append(head);
 
       const tbody = el('tbody');
-      for (const lift of d.lifts) {
-        const tr = el('tr'), name = el('th', 'ps-lift'), key = 'swap|' + grid + '|' + lift.exercise_template_id;
+      for (const day of dayNumbers(d.day_count)) {
+        const tr = el('tr'), name = el('th', 'ps-day', 'Day ' + day);
         name.scope = 'row';
-        if (searching && searching.key === key) {
-          name.append(searchBox(lift.choose ? 'Find ' + lift.title : 'Swap ' + lift.title));
-        } else {
-          const b = btn(lift.choose ? 'Choose ' + lift.title : lift.title, () => openSearch(key, grid, lift.exercise_template_id),
-            'ps-liftname' + (lift.choose ? ' choose' : ''));
-          b.setAttribute('aria-label', (lift.choose ? 'Choose a movement for ' : 'Swap ') + lift.title);
-          const x = btn('×', () => undoable('grid|' + grid, 'Removed ' + lift.title + '.', () => removeLift(d, lift.exercise_template_id)), 'ps-x');
-          x.setAttribute('aria-label', 'Remove ' + lift.title);
-          const inner = el('div', 'ps-lift-head');
-          inner.append(b, x);
-          name.append(inner);
-        }
         tr.append(name);
         for (const row of d.rows) {
-          const picked = (micro[row] || {})[lift.exercise_template_id] || [], td = el('td'), cellDays = el('div', 'ps-days');
-          cellDays.style.setProperty('--days', String(d.day_count));
-          for (const day of dayNumbers(d.day_count)) {
-            const on = picked.includes(day);
-            const b = btn(String(day), () => edit(() => setDays(d, grid, row, lift.exercise_template_id, on ? picked.filter(x => x !== day) : picked.concat(day))),
-              'ps-d' + (on ? ' on' : ''));
-            b.setAttribute('aria-pressed', String(on));
-            b.setAttribute('aria-label', 'Micro ' + grid + ', ' + lift.title + (d.rows.length > 1 ? ' ' + row : '') + ', day ' + day);
-            cellDays.append(b);
+          const td = el('td'), cellBox = el('div', 'ps-cell'), where = 'micro ' + grid + ', day ' + day + (d.rows.length > 1 ? ', ' + row : '');
+          for (const lift of cellLifts(d, grid, row, day)) {
+            const id = lift.exercise_template_id, key = 'swap|' + grid + '|' + row + '|' + day + '|' + id;
+            if (searching && searching.key === key) { cellBox.append(searchBox(lift.choose ? 'Find ' + lift.title : 'Swap ' + lift.title)); continue; }
+            const chip = el('div', 'ps-chip' + (lift.choose ? ' choose' : ''));
+            const b = btn(lift.choose ? 'Choose ' + lift.title : lift.title, () => openSearch(key, {grid, row, day, replace: id}), 'ps-chipname');
+            b.setAttribute('aria-label', (lift.choose ? 'Choose a movement for ' : 'Swap ') + lift.title + ', ' + where);
+            const x = btn('×', () => undoable('grid|' + grid, 'Removed ' + lift.title + ' from day ' + day + '.',
+              () => removeFromCell(d, grid, row, day, id)), 'ps-x');
+            x.setAttribute('aria-label', 'Take ' + lift.title + ' out of ' + where);
+            chip.append(b, x);
+            cellBox.append(chip);
           }
-          td.append(cellDays); tr.append(td);
+          const addKey = 'add|' + grid + '|' + row + '|' + day;
+          if (searching && searching.key === addKey) cellBox.append(searchBox('Add to day ' + day));
+          else {
+            const add = btn('+', () => openSearch(addKey, {grid, row, day}), 'ps-plus');
+            add.setAttribute('aria-label', 'Add a movement to ' + where);
+            cellBox.append(add);
+          }
+          td.append(cellBox); tr.append(td);
         }
         tbody.append(tr);
       }
-      const addRow = el('tr', 'ps-add-row'), addCell = el('td');
-      addCell.colSpan = d.rows.length + 1;
-      const addKey = 'add|' + grid;
-      if (searching && searching.key === addKey) addCell.append(searchBox('Find a movement'));
-      else {
-        const add = btn('+ Movement', () => openSearch(addKey, grid), 'ps-add-lift');
-        add.disabled = d.lifts.length >= MAX_LIFTS;
-        if (add.disabled) add.title = 'Up to ' + MAX_LIFTS + ' movements';
-        addCell.append(add);
-      }
-      addRow.append(addCell); tbody.append(addRow);
 
       table.append(colgroup, thead, tbody); wrap.append(table);
       const section = el('div', 'ps-micro-block' + (isNext ? ' next' : ''));
@@ -649,5 +719,6 @@
   }
 
   root.ProgramSetup = {STYLES, STARTERS, fromStarter, replaceLift, fresh, hasWork, gridFor, lineupByDay, setDays, moveAllInto, renameRow, addRow, removeLift,
+    cellLifts, addToCell, removeFromCell, swapInCell, duplicateMicro, removeMicroAt,
     setDayCount, addMicro, removeMicro, suggestedGrid, problem, body, summary, mount};
 })(typeof window !== 'undefined' ? window : globalThis);

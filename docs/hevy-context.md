@@ -2676,7 +2676,9 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
   /training/api/program-setup/anchor` answers "Where are you now?" alone. Saved once, it stays the standard until
   edited.
 - **The setup.** A style (Linear, DUP, Block, Conjugate or Custom), the days in a microcycle (2 to 7, numbered 1 up,
-  the same as the workouts in a microcycle), up to 10 main lifts from the exercise library, the kinds of work (1 to 5
+  the same as the workouts in a microcycle), up to 40 movements from the exercise library with at most 10 in any one
+  microcycle (2026-12-18, #322: a conjugate rotation names many variations; the coach is told the latest and next
+  microcycles, so its size still follows the 10), the kinds of work (1 to 5
   rows: ME/DE/RE, Heavy/Medium/Light, the Block phases or the athlete's own names, up to 24 characters) and a loop of
   1 to 24 microcycles, each saying which day each lift gets each kind of work. Switching style starts a fresh setup;
   nothing carries over. A new setup starts with no style chosen.
@@ -2698,11 +2700,15 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
   page, and the AI Coach tab points to it; after saving, a one-line summary with Edit. Each style has starter
   programs (Linear novice A/B and upper/lower, DUP heavy/medium/light, Block volume/strength/peak, Westside-style
   Conjugate, a 5/3/1-style Custom wave) whose lifts are matched to the athlete's library by name. Each loop
-  microcycle is a table with a line per lift and a column per kind of work; day numbers toggle inside each box.
-  Editing is in place with no popups: + Movement under the lifts and a click on a lift's name open a search right
-  there, ranked like the exercise search window (most recently trained first); × removes a lift; style and starter
-  changes, removals and Cancel offer Undo instead of a confirm box. Controls use desktop sizes, not the 44px touch
-  rule.
+  microcycle is a table with days down the side, a column per kind of work and the movements in the boxes, so
+  reading across a line is one training day (2026-12-18, #322; it was a line per lift with day toggles). Editing is
+  in place with no popups: each box's + opens a search right there, listing the setup's own movements first and then
+  the exercise library ranked like the search window; clicking a movement swaps it in that box only (a starter's
+  dashed "Choose" movement is filled in everywhere); × takes it out of that box, and a movement no box uses leaves
+  the setup. Each microcycle's header has Duplicate, which puts a copy right after it so a rotation only changes
+  what rotates, and Remove; "Where are you now?" keeps pointing at the same microcycle through both. Style and
+  starter changes, removals and Cancel offer Undo instead of a confirm box. Controls use desktop sizes, not the
+  44px touch rule.
 
 Tests: `rackbook/tests/test_program_setup.py`, `rackbook/tests/test_program_setup_ui.cjs`,
 `tests/test_coaching_program.py`.

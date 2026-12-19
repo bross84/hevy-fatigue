@@ -22,7 +22,10 @@ from .database import get_db
 
 STYLES = ('linear', 'dup', 'block', 'conjugate', 'custom')
 STYLE_NAMES = dict(linear='Linear', dup='DUP', block='Block', conjugate='Conjugate', custom='Custom')
-MAX_LIFTS = 10
+# A conjugate setup rotates many variations through the loop, but any one microcycle names only a few; the
+# coach is told the latest and next microcycles, so its size follows the per-microcycle limit.
+MAX_LIFTS = 40
+MAX_MICRO_LIFTS = 10
 MAX_ROWS = 5
 MAX_LOOP = 24
 ROW_CHARS = 24
@@ -42,7 +45,7 @@ class Lift(BaseModel):
 
 
 class Anchor(BaseModel):
-    """Microcycle `micro` of cycle `cycle` is loop microcycle `grid`; the athlete is on day `day` (1 = A) of it."""
+    """Microcycle `micro` of cycle `cycle` is loop microcycle `grid`; the athlete is on day `day` of it."""
     cycle: int = Field(ge=1, le=9999)
     micro: int = Field(ge=1, le=9999)
     grid: int = Field(ge=1, le=MAX_LOOP)
@@ -87,6 +90,8 @@ class SetupInput(BaseModel):
                     if days:
                         kept[lift_id] = sorted(set(days))
                 cleaned[row] = kept
+            if len({lift_id for kept in cleaned.values() for lift_id in kept}) > MAX_MICRO_LIFTS:
+                raise ValueError(f'Up to {MAX_MICRO_LIFTS} movements in one microcycle')
             loop.append(cleaned)
         if not any(cells for micro in loop for cells in micro.values()):
             raise ValueError('Pick a day for at least one movement')
@@ -126,7 +131,7 @@ def _stored(conn):
 
 
 def _next_day(conn, plan_id, document):
-    """The first day (1 = A) not yet trained or skipped, or None when every day is done."""
+    """The first day not yet trained or skipped, or None when every day is done."""
     sessions = [s for week in document.get('weeks', []) for s in week.get('sessions', [])]
     done = {r['session_id'] for r in conn.execute(
         'SELECT session_id FROM mesocycle_completions WHERE mesocycle_id = ?', (plan_id,))}
@@ -275,7 +280,7 @@ def reserve_facts():
     """Facts of the largest size the limits allow, for budget checks that must leave room for a later edit."""
     rows = ['x' * ROW_CHARS for _ in range(MAX_ROWS)]
     lineup = [dict(lift='x' * COACH_TITLE_CHARS, work=[dict(row=row, days=list(range(1, 8))) for row in rows])
-              for _ in range(MAX_LIFTS)]
+              for _ in range(MAX_MICRO_LIFTS)]
     microcycles = [dict(role=role, cycle=9999, micro=9999, plan_name='x' * 120, state='not saved yet',
                         grid=MAX_LOOP, lineup=lineup) for role in ('latest', 'next')]
     return dict(style='conjugate', style_name='Conjugate', day_count=7, rows=rows, loop_length=MAX_LOOP,
