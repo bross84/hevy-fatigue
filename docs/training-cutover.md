@@ -1441,3 +1441,8 @@ Hevy Sync and a Movement Trend and confirm they work as before. Rollback is the 
 
 No schema, route or save change. After a release, open the dashboard and confirm one `POST /api/sync` per load.
 Rollback is the previous image.
+
+## No-cache static files (2026-12-19, pending)
+
+No schema, route or save change. `/static/` responses now carry `Cache-Control: no-cache`. After a release, one
+normal reload picks up the new files; afterwards a reload shows each update. Rollback is the previous image.

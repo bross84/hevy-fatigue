@@ -2867,3 +2867,9 @@ Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `Mu
 Auto-sync marks itself running before it checks for a saved Hevy key, so page open and the tab becoming visible
 no longer start two syncs. Every way a run ends (no key, key check error, sync error or failure) clears the flag,
 so a later trigger can sync again.
+
+## Dashboard files always rechecked (2026-12-19, local)
+
+`/static/` files are now served with `Cache-Control: no-cache`, like the page itself: the browser asks each load
+whether a file changed and gets a 304 when not, so an update shows on the next reload without bumping `?v=`. The
+only service worker is the training one, scoped to `/training/` and network-only, so it never serves `/static/`.

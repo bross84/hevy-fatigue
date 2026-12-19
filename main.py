@@ -2856,8 +2856,18 @@ def movements_volume_trend(
 
 
 # --- Static files (mounted AFTER all API routes) ---
+class RevalidatedStaticFiles(StaticFiles):
+    """The page's CSS and scripts: the browser asks each load whether a file changed (a cheap 304 when not),
+    so an update shows on the next reload without anyone bumping a ?v= number."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if os.path.isdir(STATIC_DIR):
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.mount("/static", RevalidatedStaticFiles(directory=STATIC_DIR), name="static")
 if os.path.isdir(RESOURCES_DIR):
     app.mount("/resources", StaticFiles(directory=RESOURCES_DIR), name="resources")
 

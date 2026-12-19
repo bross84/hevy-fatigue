@@ -2556,3 +2556,9 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   error, sync error and sync failure paths each clear the flag and a later trigger syncs. Each path fails on a copy
   of the script with the reset removed.
 - Mocked preview: three triggers at once started one sync.
+
+## No-cache static files release evidence (2026-12-19, local)
+
+- `tests/test_static_revalidate.py`: the page and every `/static/` file it loads return `no-cache`; an unchanged
+  file returns 304. Fails without the change.
+- Dev container (port 8136): CSS and scripts return `cache-control: no-cache`; a repeat with the ETag returns 304.
