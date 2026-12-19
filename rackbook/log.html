@@ -10,6 +10,7 @@
   <script src="/training/static/save-payload.js?v=2"></script>
   <script src="/training/static/rest-beeps.js?v=2" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
+  <script src="/training/static/muscle-icon.js?v=1"></script>
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/save-recovery.js?v=5"></script>
   <script src="/training/static/session-review.js?v=4"></script>
@@ -214,8 +215,16 @@
     .sq { aspect-ratio: 1 / 1; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
           text-align: left; padding: 9px; min-height: 0; border-radius: 12px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
     .sq .t { font-size: 13px; line-height: 1.25; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
-    .sq .m { font-size: 11px; color: var(--muted); }
+    .sq .m { font-size: 11px; color: var(--muted); max-width: 58%; }
     .sq.recent { border-color: var(--accent); }
+    /* #192: muscle-group figure in the bottom-right corner (muscle-icon.js). */
+    .sq { position: relative; }
+    .sq .t { -webkit-line-clamp: 3; }
+    .sq .hevy-chip { max-width: 58%; }
+    .sq .fig { position: absolute; right: 6px; bottom: 5px; height: 44%; pointer-events: none; }
+    .sq .fig svg { display: block; height: 100%; width: auto; }
+    .mi .mi-body { fill: var(--line); }
+    .mi .mi-hi { fill: var(--accent); }
     .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
     .msg { border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: 15px; }
     .msg.error { background: var(--danger-bg); color: var(--danger); }
@@ -2740,6 +2749,7 @@
   function squareCard(e, isRecent, muscle) {
     const b = el("button", "sq" + (isRecent ? " recent" : "")); b.type = "button"; b.title = e.title;
     b.append(el("span", "t", e.title), el("span", "m", muscle || ""));
+    const icon = el("span", "fig"); icon.innerHTML = MuscleIcon.svg(muscle); b.append(icon);   // #192: drawn here, not fetched
     const hevyChip = ExerciseCreate.chip(e); if (hevyChip) b.append(hevyChip);
     b.addEventListener("click", () => {
       if (swapTarget?.choose) {
