@@ -1395,3 +1395,12 @@ fitted curve in `/training/rpe-observed/...` gain `bend`, `bend_gate` and `teste
 payloads are unchanged. After a release, open RPE Charts: each main lift's card says where its line bends or what it
 still needs, and the Tested maxes card is empty until one is added. Rollback is the previous image: it ignores the new
 table and fits straight lines again.
+
+## Dashboard styles file (2026-12-18, pending; #315 step 1)
+
+No schema, route or save change. The dashboard's styles now load from `/static/dashboard.css?v=1`. After a release,
+open the dashboard and confirm it looks as before. Rollback is the previous image.
+
+## Dashboard escaping (2026-12-18, pending; #326)
+
+No schema, route or save change. Rollback is the previous image.

@@ -31,7 +31,7 @@ for (const page of ['rackbook/stress.html', 'rackbook/trial.html']) {
 const progress = read('rackbook/progress.html');
 assert.match(progress, /\.custom-range input \{ font-size:16px; \}/, 'Progress date boxes are 16px');
 assert.match(progress, /#sessionSelect \{[^}]*font-size:16px/, 'Progress session dropdown is 16px');
-assert.match(read('static/index.html'), /\.ai-equipment-notes \{[^}]*font-size: 16px;/, 'equipment notes box is 16px');
+assert.match(read('static/dashboard.css'), /\.ai-equipment-notes \{[^}]*font-size: 16px;/, 'equipment notes box is 16px');
 
 // #122
 const log = read('rackbook/log.html');

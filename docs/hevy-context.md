@@ -2792,3 +2792,17 @@ user's CSV table, still the default and the only chart for every other movement)
   otherwise unchanged) was chosen over a Hevy-style image on top from a mockup.
 
 Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `MuscleIcon` for the picker block.
+
+## Dashboard styles in their own file (2026-12-18, local; #315 step 1)
+
+- The dashboard page's one `<style>` block (3,048 lines) moved byte-for-byte into `static/dashboard.css`. The page
+  links it with `<link rel="stylesheet" href="/static/dashboard.css?v=1">` exactly where the block was, so the order of
+  style rules is unchanged and nothing looks different. `static/index.html` drops from 8,633 to 5,584 lines.
+- Tests that checked dashboard style rules now read `static/dashboard.css`; `tests/test_local_page_assets.py` checks
+  the page has no `<style>` block and links the file in its head.
+- Next steps of #315 move each screen's script into its own file, one screen per step.
+
+## Dashboard text shown as text (2026-12-18, local; #326)
+
+- The check-in status line and the Volume · Fatigue custom date boxes now escape the text they insert (`escHtml`),
+  closing CodeQL alerts #1 and #21. Ordinary messages and dates look the same. Test: `tests/test_dashboard_escaping.cjs`.

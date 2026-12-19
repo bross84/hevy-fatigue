@@ -1,7 +1,7 @@
 // Coach tab: deleting a saved review (#227). Mocked DOM and fetch; no server or real data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const html=fs.readFileSync('static/index.html','utf8');
-const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return html.slice(a,b);};
+const html=fs.readFileSync('static/index.html','utf8'),css=fs.readFileSync('static/dashboard.css','utf8');
+const between=(start,end,text=html)=>{const a=text.indexOf(start),b=text.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return text.slice(a,b);};
 
 // Markup: one trash button beside the picker, a confirm step that starts hidden.
 const bar=between('<div class="ai-chat-bar">','</div>');
@@ -13,9 +13,9 @@ assert.match(html,/id="ai-review-delete-confirm"[^>]*hidden>/);
 assert.match(html,/Delete this review\?/);
 assert.match(html,/id="ai-review-delete-cancel"[^>]*>Keep it</);
 assert.match(html,/id="ai-review-delete-ok"[^>]*>Delete review</);
-assert.match(html,/#tab-ai \.ai-review-delete-actions \.btn \{ min-height: 44px; \}/,'phone-sized confirm buttons');
+assert.match(css,/#tab-ai \.ai-review-delete-actions \.btn \{ min-height: 44px; \}/,'phone-sized confirm buttons');
 // Phones: the picker takes its own row so the date stays readable; wider screens keep one row.
-const phone=between('/* Phones: the saved-review picker gets its own row','#tab-ai .ai-review-delete {');
+const phone=between('/* Phones: the saved-review picker gets its own row','#tab-ai .ai-review-delete {',css);
 assert.match(phone,/@media \(max-width: 640px\)/);
 assert.match(phone,/#tab-ai \.ai-chat-bar \{ flex-wrap: wrap; \}/);
 assert.match(phone,/#tab-ai \.ai-chat-bar select \{ flex: 1 0 100%; \}/);

@@ -1,0 +1,21 @@
+// Dashboard: text from the server or a date box is shown as text, never read as page markup (#326).
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
+const html = fs.readFileSync('static/index.html', 'utf8');
+const grab = (start, end) => { const a = html.indexOf(start), b = html.indexOf(end, a); assert.ok(a >= 0 && b > a, 'missing ' + start); return html.slice(a, b); };
+
+// Check-in status line.
+const el = { innerHTML: '' };
+const ctx = { document: { getElementById: id => (assert.equal(id, 'checkin-status'), el) } };
+vm.createContext(ctx);
+vm.runInContext(grab('function escHtml(s)', '\n}\n') + '\n}\n' + grab('function setStatus(type, msg)', '\n}\n') + '\n}\n', ctx);
+ctx.setStatus('error', 'Error: <img src=x onerror=alert(1)> & "quoted"');
+assert.equal(el.innerHTML, '<div class="alert alert-error">Error: &lt;img src=x onerror=alert(1)&gt; &amp; &quot;quoted&quot;</div>');
+ctx.setStatus('success', '✓ Added entry for 2026-12-18 — Intensity Load: 4 | Volume Load: 5');
+assert.equal(el.innerHTML, '<div class="alert alert-success">✓ Added entry for 2026-12-18 — Intensity Load: 4 | Volume Load: 5</div>', 'ordinary messages look the same');
+
+// Volume · Fatigue custom date boxes.
+const card = grab('async function renderDashboardVFCard()', 'const { start, end }');
+assert.match(card, /id="dashboard-vf-start-date" value="\$\{escHtml\(_dashboardVfCustomStart \|\| ''\)\}"/);
+assert.match(card, /id="dashboard-vf-end-date" value="\$\{escHtml\(_dashboardVfCustomEnd \|\| ''\)\}"/);
+
+console.log('Dashboard escaping: check-in status and Volume · Fatigue dates shown as text passed.');

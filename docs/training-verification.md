@@ -2490,3 +2490,17 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   served 200. Console: the known worker-script fetch message and a 422 from `/training/session-advice` on an empty
   mocked workout, both unrelated. The full set of figures was reviewed in a static mockup, light and dark.
 - Not checked: Docker build/startup (no Docker on this machine), physical phone, deployed data.
+
+## Dashboard styles file release evidence (2026-12-18, local; #315 step 1)
+
+- `static/dashboard.css` is byte-identical to the removed `<style>` block; the page links it in the same place.
+- All 74 `.cjs` tests pass (four now read style rules from the new file). Python: `tests` 576 run, only the 7 known
+  `test_host_lifespan` failures (#300); `rackbook/tests` 719 run, only the missing `pywebpush` error.
+- Docker dev container serves `/static/dashboard.css?v=1`; the dashboard renders with its styles (checked in the
+  browser on the dev container's data copy).
+- Not checked: physical phone, deployed data.
+
+## Dashboard escaping release evidence (2026-12-18, local; #326)
+
+- New `tests/test_dashboard_escaping.cjs` passes; all `.cjs` tests pass. Dev container dashboard loads with the
+  check-in card and Volume · Fatigue card as before. Not checked: physical phone, deployed data.
