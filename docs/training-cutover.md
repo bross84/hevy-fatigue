@@ -1446,7 +1446,16 @@ Hevy Sync and a Movement Trend and confirm they work as before. Rollback is the 
 No schema, route or save change. After a release, open the dashboard and confirm one `POST /api/sync` per load.
 Rollback is the previous image.
 
-## No-cache static files (2026-12-19, pending)
+## No-cache static files (2026-12-19, released)
 
 No schema, route or save change. `/static/` responses now carry `Cache-Control: no-cache`. After a release, one
 normal reload picks up the new files; afterwards a reload shows each update. Rollback is the previous image.
+
+Cloudflare sits in front of the public address and must pass this header through. Its Browser Cache TTL
+(Caching → Configuration) must stay **Respect Existing Headers**; its default replaces the header with
+`max-age=14400`, so browsers keep old CSS and scripts for up to 4 hours after a release. Set 2026-12-19. To
+check after a rebuild, move or Cloudflare change: on the home network,
+`(Invoke-WebRequest -Method Head http://SERVER:8125/static/hevy-sync.js).Headers['Cache-Control']` must print
+`no-cache` (the app), and in a signed-in browser the Network tab must show `cache-control: no-cache` on
+`hevy-sync.js` (through Cloudflare). A request from a shell that is not signed in gets the Cloudflare Access
+sign-in page instead, which has no `Cache-Control`.
