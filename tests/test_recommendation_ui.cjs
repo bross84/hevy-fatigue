@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const page = fs.readFileSync('static/index.html', 'utf8');
+// The Trends tab code lives in static/trends.js (#315); functions are looked up in the page or that file.
+const dashboardCode = page + '\n' + fs.readFileSync('static/trends.js', 'utf8');
 const diagnostic = fs.readFileSync('static/diagnostic.html', 'utf8');
 for (const [name, html] of [['dashboard', page], ['diagnostic', diagnostic]]) {
   for (const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)) new vm.Script(match[1], {filename:name});
@@ -33,7 +35,7 @@ const context = vm.createContext({
 // The state class and safe pattern/joint defaults run from static/dashboard-data.js (#146), under the page's names.
 vm.runInContext(fs.readFileSync('static/dashboard-data.js','utf8')+';var _stateClass=DashboardData.stateClass,_safePatternStatus=DashboardData.safePatternStatus,_safeJointAdvisory=DashboardData.safeJointAdvisory;',context);
 assert.match(page, /safeJointAdvisory: _safeJointAdvisory,/);
-for (const name of ['escHtml','_renderTodayCards','renderTodayReadinessChart']) vm.runInContext(extract(page,name),context);
+for (const name of ['escHtml','_renderTodayCards','renderTodayReadinessChart']) vm.runInContext(extract(dashboardCode,name),context);
 const fallback = {training_state:'insufficient_data',training_state_label:'Continue Training as Normal',
   training_state_detail:'Insufficient data to recommend a change.', data_sufficient:false,
   combined_score:2, smoothed_score:2};
@@ -67,7 +69,7 @@ assert.ok(element('today-readiness-trend-card').innerHTML.includes('Usual range 
 assert.ok(element('today-readiness-trend-card').innerHTML.includes('30 valid observations'));
 // The shaded range is point-specific, and missing history is never painted as zero.
 const drawings=[];
-const bands=vm.createContext({});vm.runInContext(extract(page,'_todayReadinessBandsPlugin'),bands);
+const bands=vm.createContext({});vm.runInContext(extract(dashboardCode,'_todayReadinessBandsPlugin'),bands);
 bands._todayReadinessBandsPlugin([{historical_range:{sufficient:true,lower:4,upper:9}},{historical_range:{sufficient:false}}]).beforeDatasetsDraw({
   ctx:{save(){},restore(){},fillRect(...args){drawings.push(args);}},chartArea:{left:0,right:100},
   scales:{x:{getPixelForValue:i=>i*100},y:{getPixelForValue:y=>200-y*10}}});

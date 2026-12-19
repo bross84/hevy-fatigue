@@ -2835,3 +2835,10 @@ Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `Mu
 - The file sets up its listeners when it runs, so it loads at the end of the body, after the markup and just before the
   page script; its functions are still defined before the page script runs, as they were when hoisted.
   `static/index.html` drops from 4,077 to 3,300 lines.
+
+## Dashboard Trends tab in its own file (2026-12-19, local; #315 step 5)
+
+- The Trends tab (readiness and pattern-fatigue cards and charts, their range and signal buttons, the training-load and
+  readiness caches) and the Volume · Fatigue chart helpers moved byte-for-byte into `static/trends.js`, keeping every
+  function name. It loads right after `exercises.js`, just before the page script, so its functions exist before the
+  page script runs. `static/index.html` drops from 3,300 to 2,767 lines.
