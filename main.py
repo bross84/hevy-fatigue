@@ -24,6 +24,7 @@ import coaching_agent
 import coaching_digest
 import coaching_equipment
 import coaching_provider
+import program_setup_draft
 import coaching_stream
 import exercise_metrics
 import weekly_coaching
@@ -142,6 +143,11 @@ class AIChatRequest(BaseModel):
     message: str
     history: list[AIChatMessage] = []
     model: str = ''
+
+
+class ProgramSetupDraftInput(BaseModel):
+    text: str = Field(min_length=1, max_length=program_setup_draft.MAX_TEXT_CHARS)
+    titles: list[str] = Field(default_factory=list, max_length=program_setup_draft.MAX_TITLES)
 
 
 class CoachingCreate(BaseModel):
@@ -1739,6 +1745,33 @@ def coaching_send(conversation_id: UUID, data: CoachingMessage, db: Session = De
         # An HTTP error before streaming (bad key, unknown model, no credit) carries the provider's own message.
         finish('', 'failed', coaching_stream.clip(getattr(exc,'detail',None) or 'The request to the AI provider failed.'))
         raise
+
+
+@app.post('/api/ai/program-setup/draft')
+def program_setup_draft_route(data: ProgramSetupDraftInput, db: Session = Depends(get_db)):
+    """Describe your program in words; the AI answers with a program setup to check and save (#323).
+
+    Reads and stores nothing: the result goes back to the program setup editor, unsaved."""
+    text = data.text.strip()
+    if not text:
+        raise HTTPException(422, 'Describe your program first.')
+    api_key = _get_ai_api_key(db)
+    if not api_key:
+        raise HTTPException(422, 'Set up your AI provider in Settings first.')
+    endpoint = _ai_endpoint(db)
+    if not endpoint['saved_model']:
+        raise HTTPException(422, 'Choose a model in Settings first.')
+    messages = program_setup_draft.messages(text, data.titles)
+    with httpx.Client(timeout=httpx.Timeout(90.0, connect=20.0)) as client:
+        try:
+            reply = coaching_provider.complete(client, endpoint, api_key, endpoint['saved_model'], messages,
+                                               _extract_provider_error_message)
+        except coaching_provider.ProviderRequestError as exc:
+            raise HTTPException(502, str(exc)) from exc
+    try:
+        return program_setup_draft.parse(reply)
+    except program_setup_draft.DraftError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 # ── Readiness history ─────────────────────────────────────────────────────────

@@ -16,7 +16,7 @@ const SavePayload = (() => {
   }
 
   // Ticked sets only, checked and converted; throws an Error the page shows as it is.
-  function build(draft, { unit, pct, evidence, now }) {
+  function build(draft, { unit, pct, evidence, now, chartOf = () => null }) {
     const exercises = [];
     for (const ex of draft.exercises) {
       const sets = [];
@@ -34,9 +34,11 @@ const SavePayload = (() => {
         const logged = s.arpe ?? s.rpe;
         if (s.ts && !(kg > 0 && reps > 0 && logged)) throw new Error(where + ": the TS set needs a weight, reps and an RPE.");
         sets.push({ type: s.type, weight_kg: kg, reps, rpe: !logged ? null : Number(logged), target_rpe: s.rpe ? Number(s.rpe) : null, ...(s.ts ? { ts: true } : {}),
-          ...(s.review ? {review:evidence(s, logged ? pct(Number(logged), reps) : null)} : {}) });
+          ...(s.review ? {review:evidence(s, logged ? pct(Number(logged), reps, ex) : null)} : {}) });
       }
-      if (sets.length) exercises.push({ exercise_template_id: ex.template_id, title: ex.title, notes: ex.notes, ...(ex.ref?.weightUnit ? {weight_unit:ex.ref.weightUnit} : {}), sets });
+      // A main lift planned with its own chart records which one (#188); the shared chart leaves the field out.
+      const chart = chartOf(ex);
+      if (sets.length) exercises.push({ exercise_template_id: ex.template_id, title: ex.title, notes: ex.notes, ...(ex.ref?.weightUnit ? {weight_unit:ex.ref.weightUnit} : {}), ...(chart ? {rpe_chart:chart} : {}), sets });
     }
     if (!exercises.length) throw new Error("Tap ✓ on each set you did before saving.");
     // Pattern soreness is a day-level check-in, kept whichever exercises were trained.

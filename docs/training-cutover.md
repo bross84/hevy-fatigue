@@ -705,6 +705,16 @@ coach is told it on every message; with nothing saved, requests are unchanged.
 Rollback is the previous image: older builds ignore the table, which can be left
 in place.
 
+Program setup layout and describe-your-program (#322, #323): no schema change.
+The saved setup's format is unchanged, so a setup saved before still opens; the
+limit on movements rises from 10 to 40 in a setup, with at most 10 in one
+microcycle. A new host route, `POST /api/ai/program-setup/draft`, sends the
+athlete's description to the AI provider saved in Settings and returns a setup
+to check; it stores nothing and needs a saved key and model. Rollback is the
+previous image; a setup saved with more than 10 movements is then refused by
+the older build until it is edited down, so roll back before saving one if in
+doubt.
+
 If a daily interpretation remains pending for five minutes, reload its dashboard
 card or saved AI Coach conversation and use Retry. The saved check-in and
 evidence are reused. The Coach conversation can retry a check-in from an earlier
@@ -1366,3 +1376,22 @@ readiness card and pattern table draw, and the Vol-Fatigue card shows the last 4
 No schema, route or dependency change. After a release, confirm `/static/exercise-text.js?v=1` is served, the
 Exercises list shows its "last trained" labels and pattern chips, an exercise's detail shows its trend tags, and the
 dashboard's "Up next" card lists the planned sets. Rollback is the previous image.
+
+## Per-lift RPE charts (2026-12-17, pending; #188)
+
+Schema: new Rackbook table `rpe_chart_choices`, created on startup; nothing existing changes. Route: new `PUT
+/training/rpe-chart-choices/{lift}`; `GET /training/rpe-table` gains `lifts` and `groups`. Saves may carry an
+optional per-exercise `rpe_chart`; shared-chart saves are byte-identical to before. After a release, open RPE
+Charts: each main lift shows "Plans … weights with" and, with enough data, "Use it". Every lift stays on the shared
+chart until switched. Rollback is the previous image: it ignores the new table, and its lifts plan with the shared
+chart. Let any save still retrying finish before rolling back, since a retried save that named a lift chart would no
+longer match its frozen copy.
+
+## Bent lift charts and tested maxes (2026-12-18, pending; #189)
+
+Schema: new Rackbook table `tested_maxes`, created on startup; nothing existing changes. Routes: new `GET` and `POST
+/training/tested-maxes` and `DELETE /training/tested-maxes/{id}`; `GET /training/rpe-table` lift entries and the
+fitted curve in `/training/rpe-observed/...` gain `bend`, `bend_gate` and `tested_sessions`. Saves and frozen
+payloads are unchanged. After a release, open RPE Charts: each main lift's card says where its line bends or what it
+still needs, and the Tested maxes card is empty until one is added. Rollback is the previous image: it ignores the new
+table and fits straight lines again.

@@ -2439,6 +2439,45 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   Hevy read sync into its copy. Console: only the usual 404.
 - Not checked: physical phone, deployed data.
 
+## Per-lift RPE charts release evidence (2026-12-17, local; #188)
+
+- Python: new `rackbook/tests/test_lift_charts.py` (12 tests: readiness and the 182-day window, the switch and
+  switching back, refusal without enough data, the shared chart past the lift line's range, Progress and pinned-TS
+  cutoffs, the TS using the chart a save names, the frozen-payload field). `-s rackbook/tests -t .` 705 tests, one
+  error (`pywebpush` not installed in this local Python; unrelated). `-s tests` 565 tests, only the 7 Windows-only
+  `test_host_lifespan.py` failures, which also fail on an untouched copy of the branch (#300).
+  `test_legacy_journal_payload_hash_stays_compatible` now drops the new optional field like the earlier ones.
+- Node: new `rackbook/tests/test_lift_charts_ui.cjs`; all 74 `.cjs` files pass. Six log-page slice tests gained
+  shared-chart stand-ins for the new lookups; no assertion changed.
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder and started cleanly. On its data copy (Hevy writes off): RPE
+  Charts shows the "Plans … weights with" card; squat (78 sets), bench (71) and deadlift (15) are all ready. Switching
+  bench showed the comparison (shared 82.6% vs bench 86.3% at 5 @8) and moved the e1RM tile onto the bench line (253.5
+  lb x 3 @8 -> 279.1 lb). On the Log page a loaded workout's cards read "Pinned TS · Nov 29 · Shared chart" with the
+  ready note; Use it relabels the card and re-plans after re-reading the e1RM through the new chart (a first build that
+  kept the shared-chart e1RM planned 107.5 kg instead of 102.5 kg for a repeat of 226 lb x 3 @7; fixed before release).
+  All three lifts were switched back to the shared chart and the test draft removed afterwards.
+- Not checked: physical phone, deployed data, a full save from the Log page with a lift chart (covered by tests only).
+
+## Chart comparison card, bent lift charts and tested maxes release evidence (2026-12-18, local; #188, #189)
+
+- Python: new `rackbook/tests/test_rpe_bend_tested.py` (13 tests: the bent share, the bend gate on each side, both
+  slopes recovered for a steeper and a flatter top, no bend from sets outside the 182-day window, tested maxes matched
+  by local training day under America/New_York, pinning only their own workout, letting a one-effort workout count,
+  setting the observed cells' scale, and the add/list/remove routes with their refusals). `-s rackbook/tests -t .` 718
+  tests, one error (`pywebpush` not installed locally; unrelated). `-s tests` 565 tests, only the 7 Windows-only
+  `test_host_lifespan.py` failures (#300).
+- Node: `rackbook/tests/test_lift_charts_ui.cjs` now checks the comparison sentence against the 2026-12-18 squat,
+  bench and deadlift gaps and the bend wording; all 74 `.cjs` files pass.
+- Docker: `hevy-fatigue-dev` rebuilt from the dev folder. On its data copy every rep column of the four RPE grids is
+  74 px with no text cut off. The cards read: squat "matches the shared chart up to 5 reps and is 1–2 points lighter
+  at 8–10 reps", bench "2–6 points heavier ... the gap grows with reps", deadlift "within 1 point at every rep count".
+  No lift bends yet (2–3 sets at or below 4 reps to failure each; squat: 3 from 3 workouts, 75 from 22 beyond).
+  `/training/rpe-table` answered in 0.01 s once cached. A tested max of 385 lb for Squat, Low Bar w/ Belt on Nov 29
+  was marked used, set that workout's fitted e1RM to 385 lb (was 378), counted on the squat chart and moved its 10 @8
+  gap from −2.0 to −2.7 points; Remove showed an Undo line, Undo restored it, and it was deleted afterwards, leaving the
+  card as before.
+- Not checked: physical phone, deployed data, a lift whose real data passes the bend gate (covered by tests only).
+
 ## Muscle-group icons on the exercise picker release evidence (2026-12-18, local; #192)
 
 - Node: new `rackbook/tests/test_muscle_icon.cjs`; all 54 `rackbook/tests/*.cjs` plus `tests/test_recommendation_ui.cjs`,
