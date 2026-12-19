@@ -1,7 +1,8 @@
 // Workouts tab: Session Log without session-type labels or the Verification Queue (#200).
 // Mocked DOM and fetch; no server or real data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const html=fs.readFileSync('static/index.html','utf8');
+// The Workouts tab code lives in static/workouts.js (#315); read it with the page.
+const html=fs.readFileSync('static/index.html','utf8')+'\n'+fs.readFileSync('static/workouts.js','utf8');
 const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return html.slice(a,b);};
 // The session text helpers run from their own file (#146); load it as the page does, with its names.
 const sessionText=fs.readFileSync('static/session-log-text.js','utf8');
@@ -13,7 +14,7 @@ for(const gone of ['Session Verification Queue','loadSessionVerificationQueue','
   assert.ok(!html.includes(gone),'still present: '+gone);
 
 const fns=between('// Session Log filters (#200)','function setSessionLogFilter');
-const render=between('function renderSessionLog(','\nfunction ');
+const render=between('function renderSessionLog(','\nasync function loadSessionLog()');
 const save=between('async function saveSessionLogEdit','async function _sorenessRequest');
 const context=vm.createContext({});
 vm.runInContext(sessionText+';let sessionLogFilter="all";function _fmt1(v){return Number(v).toFixed(1);}function escHtml(s){return String(s);}let sessionLogFatiguePayload=null;'+sessionHook+fns+

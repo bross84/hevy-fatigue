@@ -10,7 +10,8 @@ let fail=false,failLoad=false,calls=[];
 const context=vm.createContext({trainingUrl:path=>path.startsWith("/training/")?path:"/training"+path,document:{getElementById:get,createElement:el},fetch:async(url,options={})=>{
  calls.push([url,options]);if(fail||failLoad)throw Error('Offline');return {ok:true,json:async()=>url.endsWith('/dashboard')?{entries:[{status:'recorded'}],cohorts:[]}:({enabled:options.method==='PUT'?JSON.parse(options.body).enabled:true})};
 }});
-const script=settings.match(/<script id="trial-settings">([\s\S]*?)<\/script>/)[1].replace(/^\s*loadTrialSetting\(\);$/m,'').replace(/^\s*loadTrialHistory\(\);$/m,'');
+assert.match(settings,/<script src="\/static\/trial-backup-settings\.js\?v=1"><\/script>/,'the page loads the trial and backup script');
+const script=fs.readFileSync(path.join(root,'..','static','trial-backup-settings.js'),'utf8').replace(/^\s*loadTrialSetting\(\);$/m,'').replace(/^\s*loadTrialHistory\(\);$/m,'');
 vm.runInContext(script,context);
 (async()=>{
  failLoad=true;await context.loadTrialSetting();assert.equal(get('trialEnabled').disabled,true);assert.match(get('trialSettingStatus').textContent,/Could not load/);

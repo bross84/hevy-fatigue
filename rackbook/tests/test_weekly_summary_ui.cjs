@@ -28,7 +28,8 @@ assert.match(planProposalSource,/WeeklySummary\.strip/,'PlanProposal.plain() mus
 
 const dashboardHtml=fs.readFileSync(path.join(__dirname,'../../static/index.html'),'utf8');
 assert.match(dashboardHtml,/weekly-summary\.js/,'The Dashboard/AI Coach page must load the stripper');
-assert.match(dashboardHtml,/WeeklySummary\.strip\(PlanChange\.strip\(PlanProposal\.strip\(content\)\.text\)\.text\)\.text/,
+const dashboardChat=fs.readFileSync(path.join(__dirname,'../../static/ai-chat.js'),'utf8');
+assert.match(dashboardChat,/WeeklySummary\.strip\(PlanChange\.strip\(PlanProposal\.strip\(content\)\.text\)\.text\)\.text/,
   '_aiMarkdown must strip the weekly-summary-v1 block before handing the reply to marked.parse, so it never renders as raw JSON');
 
 console.log('Weekly summary block: stripped from chat, streaming-safe, wired into the Dashboard chat renderer and the Log page plain-text card.');

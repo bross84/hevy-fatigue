@@ -1,7 +1,8 @@
 // Workouts tab: backup chips, sync note, Delete workout and Archived workouts with Restore (ADR 0003).
 // Mocked DOM and fetch; no server or real data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const html=fs.readFileSync('static/index.html','utf8');
+// The Workouts tab code lives in static/workouts.js (#315); read it with the page.
+const html=fs.readFileSync('static/index.html','utf8')+'\n'+fs.readFileSync('static/workouts.js','utf8');
 const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,'missing '+start);return html.slice(a,b);};
 for(const name of ['deleteSavedWorkout','loadArchivedWorkouts','restoreArchivedWorkout','_renderSessionDetailBody'])
   assert.equal(html.split('function '+name+'(').length-1,1,'defined once: '+name);

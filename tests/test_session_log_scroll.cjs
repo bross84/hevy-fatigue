@@ -1,7 +1,8 @@
 // Workouts tab: older sessions load as the list nears its end, with no Load More button (#234).
 // Mocked DOM, IntersectionObserver and fetch; no server or real data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const html=fs.readFileSync('static/index.html','utf8');
+// The Workouts tab code lives in static/workouts.js (#315); read it with the page.
+const html=fs.readFileSync('static/index.html','utf8')+'\n'+fs.readFileSync('static/workouts.js','utf8');
 const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return html.slice(a,b);};
 
 const helpers=between('// Session Log filters (#200)','function setSessionLogFilter');
@@ -9,7 +10,8 @@ const helpers=between('// Session Log filters (#200)','function setSessionLogFil
 const sessionText=fs.readFileSync('static/session-log-text.js','utf8')+';const {backupChip:_sessionBackupChip,scoringChip:_sessionScoringChip,statusNote:_sessionStatusNote,detailMetric:_sessionDetailMetric,exerciseList:_sessionDetailExerciseList,lb:_lb,statCell:_statCell,setList:_sessionSetList,sorenessButton:_sessionSorenessButton}=SessionLogText.create({escHtml:s=>escHtml(s),fmt1:n=>_fmt1(n)});';
 const scroll=between('// Older sessions load as the list nears its end (#234)','function _resetSessionLogDetail');
 const render=between('function sessionRpeOptions(','\nasync function loadSessionLog');
-const loaders=between('async function loadSessionLog()','// ═══ Exercises info toggle');
+// The loaders close static/workouts.js, which is read last.
+const loaders=html.slice(html.indexOf('async function loadSessionLog()'));assert.ok(loaders.startsWith('async function loadSessionLog()'));
 assert.ok(!html.includes('<button class="btn btn-secondary" onclick="loadMoreSessionLog()">Load More</button></div>` : \'\'}'),'old Load More block still present');
 
 function setup({observer=true}={}){

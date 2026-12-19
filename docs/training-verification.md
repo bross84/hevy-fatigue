@@ -2491,6 +2491,72 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   mocked workout, both unrelated. The full set of figures was reviewed in a static mockup, light and dark.
 - Not checked: Docker build/startup (no Docker on this machine), physical phone, deployed data.
 
+## Dashboard styles file release evidence (2026-12-18, local; #315 step 1)
+
+- `static/dashboard.css` is byte-identical to the removed `<style>` block; the page links it in the same place.
+- All 74 `.cjs` tests pass (four now read style rules from the new file). Python: `tests` 576 run, only the 7 known
+  `test_host_lifespan` failures (#300); `rackbook/tests` 719 run, only the missing `pywebpush` error.
+- Docker dev container serves `/static/dashboard.css?v=1`; the dashboard renders with its styles (checked in the
+  browser on the dev container's data copy).
+- Not checked: physical phone, deployed data.
+
+## Dashboard escaping release evidence (2026-12-18, local; #326)
+
+- New `tests/test_dashboard_escaping.cjs` passes; all `.cjs` tests pass. Dev container dashboard loads with the
+  check-in card and Volume · Fatigue card as before. Not checked: physical phone, deployed data.
+
+## Dashboard Settings and AI Coach chat files release evidence (2026-12-19, local; #315 step 2)
+
+- Moved lines match the removed lines exactly (sorted line comparison; only the three file headers added).
+- All `.cjs` tests pass (five now read the new files). Python: `tests` 577 run, only the 7 known
+  `test_host_lifespan` failures (#300); `rackbook/tests` 719 run, only the missing `pywebpush` error.
+- Dev container (data copy): Settings and AI Coach tabs open and fill in, trial and Hevy backup cards load, no new
+  console errors. Not checked: physical phone, deployed data.
+
+## Dashboard Workouts file release evidence (2026-12-19, local; #315 step 3)
+
+- Moved lines match the removed lines exactly (sorted comparison; only the file header added). All `.cjs` tests pass
+  (four now also read `static/workouts.js`). Python suites at baseline (7 known `test_host_lifespan` failures, #300;
+  missing `pywebpush`). Dev container (data copy): Workouts list, a session's detail and the archive load; no new
+  console errors. Not checked: physical phone, deployed data.
+
+## Dashboard Exercises file release evidence (2026-12-19, local; #315 step 4)
+
+- Moved lines match the removed lines (sorted comparison; header added, `pct` and `escHtml` kept in the page).
+  All `.cjs` tests pass with no test changes; `tests/test_local_page_assets.py` checks the load position. Python
+  suites at baseline (#300; missing `pywebpush`). Dev container (data copy): Exercises table, search and sort, and
+  Exercise Metrics list and detail work; no new console errors. Not checked: physical phone, deployed data.
+
+## Dashboard Trends file release evidence (2026-12-19, local; #315 step 5)
+
+- Moved lines match the removed lines (sorted comparison; only the header added). All `.cjs` tests pass
+  (`tests/test_recommendation_ui.cjs` now also reads `static/trends.js`); `tests/test_local_page_assets.py` checks the
+  load position. Python suites at baseline (#300; missing `pywebpush`). Dev container (data copy): Trends charts and
+  their range and signal buttons work; no new console errors. Not checked: physical phone, deployed data.
+
+## Dashboard home cards file release evidence (2026-12-19, local; #315 step 6)
+
+- Moved lines match the removed lines (sorted comparison; only the header added). All `.cjs` tests pass
+  (`test_recommendation_ui.cjs` and `test_dashboard_escaping.cjs` now also read `static/dashboard-cards.js`);
+  `tests/test_local_page_assets.py` checks the load position. Python suites at baseline (#300; missing `pywebpush`).
+  Dev container (data copy): Training Load card, Volume · Fatigue card and its buttons, and today's workout preview
+  work; no new console errors. Not checked: physical phone, deployed data.
+
+## Dashboard last screen files release evidence (2026-12-19, local; #315 step 7)
+
+- Moved lines match the removed lines (sorted comparison; only the file headers added). All `.cjs` tests pass
+  (`test_dashboard_escaping.cjs` now reads `setStatus` from `static/checkin.js`); `tests/test_local_page_assets.py`
+  checks the load order. Python suites at baseline (#300; missing `pywebpush`). Dev container (data copy): check-in
+  form, Hevy Sync status, Log tab list and Movement Trend search and chart work; no new console errors. Not checked:
+  physical phone, deployed data.
+
+## Auto-sync once release evidence (2026-12-19, local; #328)
+
+- `node tests/test_auto_sync_once.cjs`: two triggers during the key check start one sync; the no-key, key-check
+  error, sync error and sync failure paths each clear the flag and a later trigger syncs. Each path fails on a copy
+  of the script with the reset removed.
+- Mocked preview: three triggers at once started one sync.
+
 ## No-cache static files release evidence (2026-12-19, local)
 
 - `tests/test_static_revalidate.py`: the page and every `/static/` file it loads return `no-cache`; an unchanged

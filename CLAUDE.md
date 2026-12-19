@@ -76,6 +76,12 @@ test run and preview from that folder (a branch cannot be opened in the main fol
 git has it open in its own folder). The laptop has no Docker: use tools.preview_app there
 and report the Docker check as not run. Codex keeps to its own `codex-dev` folder.
 
+Naming the chat (Claude only; Codex skips this): as soon as a chat's work is tied to a
+GitHub issue, rename the chat with the session-title tool to the issue number and a short
+plain description, for example "#327 Muscle figure on workout cards". When no issue applies,
+use a short description alone. If the work moves to a different issue, or a new issue is
+opened for it, rename the chat again. Keep any name Brian chose unless Brian asks for a change.
+
 ## Agent skills
 
 ### Issue tracker

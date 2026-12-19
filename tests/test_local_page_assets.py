@@ -35,6 +35,27 @@ class LocalPageAssetsTest(unittest.TestCase):
         self.assertIn("/training/static/vendor/chart-4.4.0.umd.js", urls)
         self.assertTrue(any(u.startswith("/training/static/vendor/marked-") for u in urls))
 
+    def test_dashboard_styles_live_in_their_own_file(self):
+        # #315 step 1: the dashboard's styles moved out of the page; the page links them where the block was.
+        page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("<style", page)
+        self.assertIn('<link rel="stylesheet" href="/static/dashboard.css?v=1">', page.split("</head>")[0])
+        self.assertTrue((ROOT / "static" / "dashboard.css").is_file())
+
+    def test_settings_and_ai_chat_scripts_load_in_order(self):
+        # #315 steps 2-3: Settings, AI Coach chat and Workouts load before the page script (their functions are page-wide);
+        # the trial and Hevy backup cards load last, after the elements they look up.
+        page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        head, body = page.split("</head>")
+        for name in ("settings.js", "ai-chat.js", "workouts.js"):
+            self.assertIn(f'<script src="/static/{name}?v=1"></script>', head)
+        self.assertTrue(body.rstrip().endswith('<script src="/static/trial-backup-settings.js?v=1"></script>\n</body>\n</html>'))
+        # #315 steps 4-7: Exercises sets up its listeners when it runs, so it loads after the markup; the other screens follow, just before the
+        # page script.
+        self.assertIn('<script src="/static/exercises.js?v=1"></script>\n<script src="/static/trends.js?v=1"></script>\n<script src="/static/dashboard-cards.js?v=1"></script>\n<script src="/static/checkin.js?v=1"></script>\n<script src="/static/hevy-sync.js?v=1"></script>\n<script src="/static/log-tab.js?v=1"></script>\n<script src="/static/movement-trend.js?v=1"></script>\n<script>\n', body)
+        for name in ("settings.js", "ai-chat.js", "workouts.js", "exercises.js", "trends.js", "dashboard-cards.js", "checkin.js", "hevy-sync.js", "log-tab.js", "movement-trend.js", "trial-backup-settings.js"):
+            self.assertTrue((ROOT / "static" / name).is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

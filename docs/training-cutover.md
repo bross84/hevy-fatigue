@@ -1396,6 +1396,52 @@ payloads are unchanged. After a release, open RPE Charts: each main lift's card 
 still needs, and the Tested maxes card is empty until one is added. Rollback is the previous image: it ignores the new
 table and fits straight lines again.
 
+## Dashboard styles file (2026-12-18, pending; #315 step 1)
+
+No schema, route or save change. The dashboard's styles now load from `/static/dashboard.css?v=1`. After a release,
+open the dashboard and confirm it looks as before. Rollback is the previous image.
+
+## Dashboard escaping (2026-12-18, pending; #326)
+
+No schema, route or save change. Rollback is the previous image.
+
+## Dashboard Settings and AI Coach chat files (2026-12-19, pending; #315 step 2)
+
+No schema, route or save change. The dashboard now also loads `/static/settings.js?v=1`, `/static/ai-chat.js?v=1`
+and `/static/trial-backup-settings.js?v=1`. After a release, open Settings and AI Coach and confirm they look and
+work as before. Rollback is the previous image.
+
+## Dashboard Workouts file (2026-12-19, pending; #315 step 3)
+
+No schema, route or save change. The dashboard also loads `/static/workouts.js?v=1`. After a release, open Workouts
+and a session's detail and confirm they work as before. Rollback is the previous image.
+
+## Dashboard Exercises file (2026-12-19, pending; #315 step 4)
+
+No schema, route or save change. The dashboard also loads `/static/exercises.js?v=1`. After a release, open Exercises
+and Exercise Metrics and confirm they work as before. Rollback is the previous image.
+
+## Dashboard Trends file (2026-12-19, pending; #315 step 5)
+
+No schema, route or save change. The dashboard also loads `/static/trends.js?v=1`. After a release, open Trends and
+the dashboard charts and confirm they work as before. Rollback is the previous image.
+
+## Dashboard home cards file (2026-12-19, pending; #315 step 6)
+
+No schema, route or save change. The dashboard also loads `/static/dashboard-cards.js?v=1`. After a release, open the
+dashboard and confirm its cards work as before. Rollback is the previous image.
+
+## Dashboard last screen files (2026-12-19, pending; #315 step 7)
+
+No schema, route or save change. The dashboard also loads `/static/checkin.js?v=1`, `/static/hevy-sync.js?v=1`,
+`/static/log-tab.js?v=1` and `/static/movement-trend.js?v=1`. After a release, open the check-in form, Log, Settings'
+Hevy Sync and a Movement Trend and confirm they work as before. Rollback is the previous image.
+
+## Auto-sync once (2026-12-19, pending; #328)
+
+No schema, route or save change. After a release, open the dashboard and confirm one `POST /api/sync` per load.
+Rollback is the previous image.
+
 ## No-cache static files (2026-12-19, pending)
 
 No schema, route or save change. `/static/` responses now carry `Cache-Control: no-cache`. After a release, one

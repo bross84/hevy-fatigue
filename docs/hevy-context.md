@@ -2793,6 +2793,81 @@ user's CSV table, still the default and the only chart for every other movement)
 
 Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `MuscleIcon` for the picker block.
 
+## Dashboard styles in their own file (2026-12-18, local; #315 step 1)
+
+- The dashboard page's one `<style>` block (3,048 lines) moved byte-for-byte into `static/dashboard.css`. The page
+  links it with `<link rel="stylesheet" href="/static/dashboard.css?v=1">` exactly where the block was, so the order of
+  style rules is unchanged and nothing looks different. `static/index.html` drops from 8,633 to 5,584 lines.
+- Tests that checked dashboard style rules now read `static/dashboard.css`; `tests/test_local_page_assets.py` checks
+  the page has no `<style>` block and links the file in its head.
+- Next steps of #315 move each screen's script into its own file, one screen per step.
+
+## Dashboard text shown as text (2026-12-18, local; #326)
+
+- The check-in status line and the Volume · Fatigue custom date boxes now escape the text they insert (`escHtml`),
+  closing CodeQL alerts #1 and #21. Ordinary messages and dates look the same. Test: `tests/test_dashboard_escaping.cjs`.
+
+## Dashboard Settings and AI Coach chat in their own files (2026-12-19, local; #315 step 2)
+
+- The page's Settings section moved byte-for-byte into three files, keeping every function name:
+  `static/settings.js` (setup banner, Hevy key, AI provider form, coach equipment, program setup pointer),
+  `static/ai-chat.js` (AI Coach chat: reviews, saved conversations, delete, context preview and space meter, sending)
+  and `static/trial-backup-settings.js` (the former inline `<script id="trial-settings">`: model trial switch and
+  history, Hevy backup mode).
+- `settings.js` and `ai-chat.js` are classic scripts in the head, before the page script, so their functions stay
+  page-wide like before; they only touch page state when called. `trial-backup-settings.js` stays the last thing in
+  the body, as the inline block was, because it looks up its elements when it runs. `static/index.html` drops from
+  5,584 to 4,717 lines.
+- Tests that read this code now read the new files; `tests/test_local_page_assets.py` checks the load order.
+
+## Dashboard Workouts tab in its own file (2026-12-19, local; #315 step 3)
+
+- The Workouts tab section (Session Log list, filters, paging, detail, edits, soreness, set-weight fixes, Hevy pull,
+  delete and archive) moved byte-for-byte into `static/workouts.js`, a classic script in the head after
+  `ai-chat.js`, keeping every function name. It has no top-level state. `static/index.html` drops from 4,717 to
+  4,077 lines. Tests that read this code read the page plus `static/workouts.js`.
+
+## Dashboard Exercises and Exercise Metrics in their own file (2026-12-19, local; #315 step 4)
+
+- The Exercises tab (info box, conflicts, pending badge, override form, catalog table and its search, filter and sort
+  listeners) and the Exercise Metrics tab (list, filters, detail charts, back button) moved byte-for-byte into
+  `static/exercises.js`, keeping every function name. `pct` and `escHtml`, which every screen uses, stay in the page.
+- The file sets up its listeners when it runs, so it loads at the end of the body, after the markup and just before the
+  page script; its functions are still defined before the page script runs, as they were when hoisted.
+  `static/index.html` drops from 4,077 to 3,300 lines.
+
+## Dashboard Trends tab in its own file (2026-12-19, local; #315 step 5)
+
+- The Trends tab (readiness and pattern-fatigue cards and charts, their range and signal buttons, the training-load and
+  readiness caches) and the Volume · Fatigue chart helpers moved byte-for-byte into `static/trends.js`, keeping every
+  function name. It loads right after `exercises.js`, just before the page script, so its functions exist before the
+  page script runs. `static/index.html` drops from 3,300 to 2,767 lines.
+
+## Dashboard home cards in their own file (2026-12-19, local; #315 step 6)
+
+- The Training Load card section (today's cards and recommendation, Volume · Fatigue card with its signal, range and
+  custom-date buttons, today's workout preview, the refresh on window focus) moved byte-for-byte into
+  `static/dashboard-cards.js`, keeping every function name. `REC_META` and `_fmt1`, which other screens use, stay in
+  the page. The file loads after `trends.js`, just before the page script. `static/index.html` drops from 2,767 to
+  2,381 lines.
+
+## Dashboard Check-in, Hevy Sync, Log tab and Movement Trend in their own files (2026-12-19, local; #315 step 7)
+
+- The last screen sections moved byte-for-byte into `static/checkin.js` (check-in form and the slider/number sync
+  helpers), `static/hevy-sync.js` (manual and full sync, auto-sync timer and status), `static/log-tab.js` (daily
+  entries list, edit, delete) and `static/movement-trend.js` (movement search, metric, window, chart), keeping every
+  function name. They load after `dashboard-cards.js`, just before the page script. `static/index.html` drops from
+  2,381 to 1,611 lines.
+- This finishes #315: the page is now its markup plus the frame script (theme, state, bottom nav, tabs, init, the
+  exercise mapping modal) and a few helpers shared by every screen (`pct`, `escHtml`, `REC_META`, `_fmt1`). Each
+  screen's code is in its own file under `static/`.
+
+## Auto-sync starts once (2026-12-19, local; #328)
+
+Auto-sync marks itself running before it checks for a saved Hevy key, so page open and the tab becoming visible
+no longer start two syncs. Every way a run ends (no key, key check error, sync error or failure) clears the flag,
+so a later trigger can sync again.
+
 ## Dashboard files always rechecked (2026-12-19, local)
 
 `/static/` files are now served with `Cache-Control: no-cache`, like the page itself: the browser asks each load

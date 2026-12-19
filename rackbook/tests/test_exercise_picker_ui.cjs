@@ -11,7 +11,7 @@ for (const page of ['log.html', 'mesocycles.html']) {
   assert(html.includes('exercise-create.js?v=4') && html.includes('exercise-create.css?v=4'), page + ' loads the new dialog');
   assert(html.includes('ExerciseCreate.chip(') && html.includes('ExerciseCreate.notice('), page + ' shows the chip and the note');
 }
-const index = fs.readFileSync(path.join(__dirname, '..', '..', 'static', 'index.html'), 'utf8');
+const index = fs.readFileSync(path.join(__dirname, '..', '..', 'static', 'workouts.js'), 'utf8');
 assert(index.includes('Waiting for the new exercise'), 'workout detail shows the waiting note');
 
 function element(tag) { return { tag, children: [], text: '', className: '', attrs: {}, listeners: {},

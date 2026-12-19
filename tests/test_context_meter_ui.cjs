@@ -1,7 +1,8 @@
 // AI Coach: conversation space meter. Mocked DOM; no server or real data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const html=fs.readFileSync('static/index.html','utf8');
-const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return html.slice(a,b);};
+const html=fs.readFileSync('static/index.html','utf8'),css=fs.readFileSync('static/dashboard.css','utf8');
+const chat=fs.readFileSync('static/ai-chat.js','utf8');
+const between=(start,end)=>{const a=chat.indexOf(start),b=chat.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return chat.slice(a,b);};
 
 // Markup: hidden until a conversation reports its size, directly above the message box.
 const meterAt=html.indexOf('id="ai-context-meter"'),noteAt=html.indexOf('id="ai-context-note"'),inputAt=html.indexOf('<div class="ai-chat-input-row">');
@@ -9,9 +10,9 @@ assert.ok(meterAt>0&&meterAt<noteAt&&noteAt<inputAt,'meter and note sit above th
 assert.match(html,/id="ai-context-meter" hidden>/);
 assert.match(html,/id="ai-context-note" hidden>/);
 // The flex layout must not override hidden.
-assert.ok(html.includes('.ai-context-meter[hidden], .ai-context-note[hidden] { display: none; }'),'hidden wins over display: flex');
+assert.ok(css.includes('.ai-context-meter[hidden], .ai-context-note[hidden] { display: none; }'),'hidden wins over display: flex');
 // The flex layout must not override hidden.
-assert.match(html,/\.ai-context-meter\[hidden\], \.ai-context-note\[hidden\] \{ display: none; \}/);
+assert.match(css,/\.ai-context-meter\[hidden\], \.ai-context-note\[hidden\] \{ display: none; \}/);
 assert.match(html,/role="progressbar" aria-label="Conversation space used"/);
 assert.match(between('function renderTrainingReview','async function selectTrainingReview'),/renderAIContextMeter\(view\.context_usage\);/);
 
