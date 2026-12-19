@@ -1,7 +1,8 @@
 // AI Coach: conversation space meter. Mocked DOM; no server or real data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync('static/index.html','utf8'),css=fs.readFileSync('static/dashboard.css','utf8');
-const between=(start,end)=>{const a=html.indexOf(start),b=html.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return html.slice(a,b);};
+const chat=fs.readFileSync('static/ai-chat.js','utf8');
+const between=(start,end)=>{const a=chat.indexOf(start),b=chat.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return chat.slice(a,b);};
 
 // Markup: hidden until a conversation reports its size, directly above the message box.
 const meterAt=html.indexOf('id="ai-context-meter"'),noteAt=html.indexOf('id="ai-context-note"'),inputAt=html.indexOf('<div class="ai-chat-input-row">');

@@ -1,8 +1,10 @@
-/* Settings > Hevy backup (ADR 0003, Phase 3), run against the real script block in static/index.html. */
+/* Settings > Hevy backup (ADR 0003, Phase 3), run against the real script in static/trial-backup-settings.js. */
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../static/index.html'),'utf8');
-const start=html.indexOf('const HEVY_BACKUP_MODES='),end=html.indexOf('loadHevyBackup();',start);
-assert.ok(start>0&&end>start,'the Hevy backup script block is in the page');
+const code=fs.readFileSync(path.join(__dirname,'../static/trial-backup-settings.js'),'utf8');
+const start=code.indexOf('const HEVY_BACKUP_MODES='),end=code.indexOf('loadHevyBackup();',start);
+assert.ok(start>0&&end>start,'the Hevy backup script is in its file');
+assert.match(html,/<script src="\/static\/trial-backup-settings\.js\?v=1"><\/script>\n<\/body>/,'the page loads it last');
 assert.match(html,/<div class="card-title">Hevy backup<\/div>/);
 assert.ok(html.indexOf('settings-card-backup')<html.indexOf('settings-card-sync'),'the card sits before Hevy Sync');
 function element(tag){return {tag,children:[],attrs:{},events:{},style:{},dataset:{},textContent:'',className:'',
@@ -13,7 +15,7 @@ const calls=[];let answer;
 const context=vm.createContext({document:{createElement:element,getElementById:id=>els[id]},trainingUrl:p=>'/training'+p,
   fetch:async(url,options)=>{calls.push([options?.method||'GET',url,options?.body]);const a=typeof answer==='function'?answer():answer;
     return {ok:!(a.code>=400),status:a.code||200,json:async()=>a.body}}});
-vm.runInContext(html.slice(start,end)+';this.api={render:renderHevyBackup,load:loadHevyBackup,set:setHevyBackupMode}',context);
+vm.runInContext(code.slice(start,end)+';this.api={render:renderHevyBackup,load:loadHevyBackup,set:setHevyBackupMode}',context);
 const flush=()=>new Promise(r=>setImmediate(r));
 const labels=()=>els.hevyBackupModes.children.map(b=>b.textContent),pressed=()=>els.hevyBackupModes.children.filter(b=>b.attrs['aria-pressed']==='true').map(b=>b.textContent);
 const counts=()=>els.hevyBackupCounts.children.map(c=>[c.children[0].textContent,c.children[1]||c.children[0]]);

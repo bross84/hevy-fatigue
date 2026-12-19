@@ -1404,3 +1404,9 @@ open the dashboard and confirm it looks as before. Rollback is the previous imag
 ## Dashboard escaping (2026-12-18, pending; #326)
 
 No schema, route or save change. Rollback is the previous image.
+
+## Dashboard Settings and AI Coach chat files (2026-12-19, pending; #315 step 2)
+
+No schema, route or save change. The dashboard now also loads `/static/settings.js?v=1`, `/static/ai-chat.js?v=1`
+and `/static/trial-backup-settings.js?v=1`. After a release, open Settings and AI Coach and confirm they look and
+work as before. Rollback is the previous image.

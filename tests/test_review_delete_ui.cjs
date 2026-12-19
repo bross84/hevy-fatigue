@@ -1,6 +1,7 @@
 // Coach tab: deleting a saved review (#227). Mocked DOM and fetch; no server or real data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync('static/index.html','utf8'),css=fs.readFileSync('static/dashboard.css','utf8');
+const chat=fs.readFileSync('static/ai-chat.js','utf8');
 const between=(start,end,text=html)=>{const a=text.indexOf(start),b=text.indexOf(end,a);assert.ok(a>=0&&b>a,'missing '+start);return text.slice(a,b);};
 
 // Markup: one trash button beside the picker, a confirm step that starts hidden.
@@ -20,7 +21,7 @@ assert.match(phone,/@media \(max-width: 640px\)/);
 assert.match(phone,/#tab-ai \.ai-chat-bar \{ flex-wrap: wrap; \}/);
 assert.match(phone,/#tab-ai \.ai-chat-bar select \{ flex: 1 0 100%; \}/);
 assert.match(phone,/#tab-ai \.ai-chat-bar #ai-training-review \{ flex: 1 1 auto; \}/);
-const streaming=between('function _setAIChatStreaming','function canRetryDailyInterpretation');
+const streaming=between('function _setAIChatStreaming','function canRetryDailyInterpretation',chat);
 assert.match(streaming,/deleteBtn\.disabled = aiChatStreaming \|\| aiReviewLoading \|\| !document\.getElementById\('ai-conversation-select'\)\?\.value/);
 
 // Behaviour.
@@ -44,8 +45,8 @@ const context=vm.createContext({URLSearchParams,
   loadCoachingConversations:async()=>{loads++;els['ai-conversation-select'].value='r2';},
 });
 vm.runInContext('let aiChatStreaming=false,aiReviewLoading=false,aiConversation={id:"r1"},aiChatHistory=[1];'+
-  between('async function coachingJSON','function renderTrainingReview')+
-  between('// Deleting a saved review (#227)','async function loadCoachingConversations')+
+  between('async function coachingJSON','function renderTrainingReview',chat)+
+  between('// Deleting a saved review (#227)','async function loadCoachingConversations',chat)+
   ';this.state=()=>({aiConversation,aiChatHistory});this.setBusy=v=>{aiChatStreaming=v;};',context);
 const sel=els['ai-conversation-select'],panel=els['ai-review-delete-confirm'],trigger=els['ai-review-delete'];
 

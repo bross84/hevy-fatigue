@@ -2806,3 +2806,16 @@ Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `Mu
 
 - The check-in status line and the Volume · Fatigue custom date boxes now escape the text they insert (`escHtml`),
   closing CodeQL alerts #1 and #21. Ordinary messages and dates look the same. Test: `tests/test_dashboard_escaping.cjs`.
+
+## Dashboard Settings and AI Coach chat in their own files (2026-12-19, local; #315 step 2)
+
+- The page's Settings section moved byte-for-byte into three files, keeping every function name:
+  `static/settings.js` (setup banner, Hevy key, AI provider form, coach equipment, program setup pointer),
+  `static/ai-chat.js` (AI Coach chat: reviews, saved conversations, delete, context preview and space meter, sending)
+  and `static/trial-backup-settings.js` (the former inline `<script id="trial-settings">`: model trial switch and
+  history, Hevy backup mode).
+- `settings.js` and `ai-chat.js` are classic scripts in the head, before the page script, so their functions stay
+  page-wide like before; they only touch page state when called. `trial-backup-settings.js` stays the last thing in
+  the body, as the inline block was, because it looks up its elements when it runs. `static/index.html` drops from
+  5,584 to 4,717 lines.
+- Tests that read this code now read the new files; `tests/test_local_page_assets.py` checks the load order.

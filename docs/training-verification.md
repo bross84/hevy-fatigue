@@ -2504,3 +2504,11 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
 
 - New `tests/test_dashboard_escaping.cjs` passes; all `.cjs` tests pass. Dev container dashboard loads with the
   check-in card and Volume · Fatigue card as before. Not checked: physical phone, deployed data.
+
+## Dashboard Settings and AI Coach chat files release evidence (2026-12-19, local; #315 step 2)
+
+- Moved lines match the removed lines exactly (sorted line comparison; only the three file headers added).
+- All `.cjs` tests pass (five now read the new files). Python: `tests` 577 run, only the 7 known
+  `test_host_lifespan` failures (#300); `rackbook/tests` 719 run, only the missing `pywebpush` error.
+- Dev container (data copy): Settings and AI Coach tabs open and fill in, trial and Hevy backup cards load, no new
+  console errors. Not checked: physical phone, deployed data.

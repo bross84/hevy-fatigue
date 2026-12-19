@@ -42,6 +42,17 @@ class LocalPageAssetsTest(unittest.TestCase):
         self.assertIn('<link rel="stylesheet" href="/static/dashboard.css?v=1">', page.split("</head>")[0])
         self.assertTrue((ROOT / "static" / "dashboard.css").is_file())
 
+    def test_settings_and_ai_chat_scripts_load_in_order(self):
+        # #315 step 2: Settings and AI Coach chat load before the page script (their functions are page-wide);
+        # the trial and Hevy backup cards load last, after the elements they look up.
+        page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        head, body = page.split("</head>")
+        for name in ("settings.js", "ai-chat.js"):
+            self.assertIn(f'<script src="/static/{name}?v=1"></script>', head)
+        self.assertTrue(body.rstrip().endswith('<script src="/static/trial-backup-settings.js?v=1"></script>\n</body>\n</html>'))
+        for name in ("settings.js", "ai-chat.js", "trial-backup-settings.js"):
+            self.assertTrue((ROOT / "static" / name).is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
