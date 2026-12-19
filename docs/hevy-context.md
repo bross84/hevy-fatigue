@@ -2861,3 +2861,9 @@ Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `Mu
 - This finishes #315: the page is now its markup plus the frame script (theme, state, bottom nav, tabs, init, the
   exercise mapping modal) and a few helpers shared by every screen (`pct`, `escHtml`, `REC_META`, `_fmt1`). Each
   screen's code is in its own file under `static/`.
+
+## Auto-sync starts once (2026-12-19, local; #328)
+
+Auto-sync marks itself running before it checks for a saved Hevy key, so page open and the tab becoming visible
+no longer start two syncs. Every way a run ends (no key, key check error, sync error or failure) clears the flag,
+so a later trigger can sync again.
