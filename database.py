@@ -146,6 +146,19 @@ class ExerciseMapping(Base):
     pct_upper_push: Mapped[float] = mapped_column(Float, default=0.0)
     pct_upper_pull: Mapped[float] = mapped_column(Float, default=0.0)
     pct_arms: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")      # biceps/triceps isolation (#253)
+    # Muscle-group split (#342), next to the pattern split above: optional per exercise, percentages
+    # sum to 1.0 when filled in, or stay all 0.0 (blank) so recoverable volume falls back to Hevy's
+    # own stored muscles. See muscle_groups.py for the shared set-credit rule and fallback mapping.
+    pct_m_quads: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    pct_m_glutes: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    pct_m_hamstrings: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    pct_m_chest: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    pct_m_lats: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    pct_m_back: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    pct_m_shoulders: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    pct_m_biceps: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    pct_m_triceps: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    pct_m_calves: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
     # Classification metadata
     source: Mapped[str] = mapped_column(String, default='auto')        # 'auto' or 'user'
     is_reviewed: Mapped[bool] = mapped_column(Boolean, default=False)   # has user confirmed this?
@@ -273,6 +286,12 @@ def init_db():
         if "pct_arms" not in mapping_columns:
             conn.execute(text("ALTER TABLE exercise_mappings ADD COLUMN pct_arms FLOAT NOT NULL DEFAULT 0.0"))
             conn.commit()
+        # Muscle-group split (#342): additive columns; existing rows keep 0 (blank, falls back to Hevy muscles).
+        for muscle_col in ("pct_m_quads", "pct_m_glutes", "pct_m_hamstrings", "pct_m_chest", "pct_m_lats",
+                           "pct_m_back", "pct_m_shoulders", "pct_m_biceps", "pct_m_triceps", "pct_m_calves"):
+            if muscle_col not in mapping_columns:
+                conn.execute(text(f"ALTER TABLE exercise_mappings ADD COLUMN {muscle_col} FLOAT NOT NULL DEFAULT 0.0"))
+                conn.commit()
         readiness_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(daily_readiness)")).fetchall()}
         if "sore_arms" not in readiness_columns:
             conn.execute(text("ALTER TABLE daily_readiness ADD COLUMN sore_arms INTEGER"))

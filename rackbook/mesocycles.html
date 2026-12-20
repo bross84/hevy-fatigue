@@ -27,6 +27,8 @@ a {color:var(--accent)} h2 {font-size:19px;margin:0} h3 {font-size:16px;margin:0
 .movement {padding:14px;background:var(--soft);border:1px solid var(--line);border-radius:12px;margin:12px 0} .movement .row {margin-bottom:10px}
 .movement .grow {overflow-wrap:anywhere} .movement-actions {display:flex;flex-wrap:wrap;gap:6px}
 .movement-trends {display:flex;flex-wrap:wrap;column-gap:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+.split-note {margin-top:4px;font-size:13px;color:var(--muted)} .split-note a {font-weight:600;text-decoration:underline}
+.split-note.warn {color:var(--danger,#a32d2d)} .split-note.warn a {color:inherit}
 .weight-settings {margin:12px 0}.weight-settings .row {align-items:flex-end;margin-bottom:0}
 .weight-settings select,.weight-settings button {max-width:100%}.source-controls {display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .set-tools {align-items:flex-end}.set-tools input {width:7.5rem}
@@ -249,8 +251,45 @@ function loadMovementTrends(rows) {
  }
 }
 
+const muscleSplitRequests = new Map();
+
+function loadMuscleSplitStatus(rows) {
+ // No note at all when standalone (no host registered): the route then returns {} for every title.
+ const titles = [...new Set(rows.map(([title]) => title))].filter(title => !muscleSplitRequests.has(title.toLowerCase()));
+ if (titles.length) {
+   const request = api('/api/muscle-split-status', {
+     method: 'POST',
+     headers: {'Content-Type': 'application/json'},
+     body: JSON.stringify({titles}),
+   }).catch(() => {
+     for (const title of titles) muscleSplitRequests.delete(title.toLowerCase());
+     return {};
+   });
+   for (const title of titles) muscleSplitRequests.set(title.toLowerCase(), request.then(data => data[title.toLowerCase()]));
+ }
+ for (const [title, row] of rows) {
+   muscleSplitRequests.get(title.toLowerCase()).then(status => {
+     if (!row.isConnected) return;
+     row.replaceChildren();
+     row.classList.remove('warn');
+     if (status === 'set' || !status) return;  // 'set', or no host registered: no note
+     const link = el('a', null, status === 'fallback' ? "using Hevy's muscle list" : 'No muscles mapped');
+     link.href = '/?openMapping=' + encodeURIComponent(title) + '#exercises';
+     link.target = '_blank';
+     link.rel = 'noopener';
+     if (status === 'fallback') {
+       row.append('No muscle split — ', link);
+     } else {
+       row.classList.add('warn');
+       row.append(link);
+     }
+   }).catch(() => {});
+ }
+}
+
 function renderSession(focusReplacement=-1){const box=$('sessionEditor'),s=session();box.replaceChildren();if(!s){box.append(el('p','empty','No days yet. Add a day to start planning.'),button('Add first day',addDay));return;}const done=completed(s);let replacementFocus;
  const trendRows = [];
+ const splitNoteRows = [];
  const titleRow=el('div','row editor-tools day-name-tools');titleRow.append(nameField('Day name',s.name,v=>s.name=v),button('Duplicate day',()=>{if(plan.weeks[wi].sessions.length>=14)return message('A week can have up to 14 workouts.');const copy=cloneSession(s);copy.name+=' copy';plan.weeks[wi].sessions.push(copy);si=plan.weeks[wi].sessions.length-1;remember();renderEditor();}));box.append(titleRow);
  const tools=el('div','row editor-tools');const remove=button('Remove day',removeDay,'danger');remove.disabled=done;if(done)remove.title='Completed days retain their history';tools.append(remove);box.append(tools);
  if(done)box.append(el('p','muted','Completed workout: duplicate it to make a new session. Its original prescription stays intact.'));
@@ -263,7 +302,9 @@ function renderSession(focusReplacement=-1){const box=$('sessionEditor'),s=sessi
  const heading = el('div','grow');
  const trends = el('div','movement-trends muted','Loading trends…');
  trendRows.push([ex.exercise_template_id, trends]);
- heading.append(el('h3',null,ex.title), trends);
+ const splitNote = el('div','split-note');
+ splitNoteRows.push([ex.title, splitNote]);
+ heading.append(el('h3',null,ex.title), trends, splitNote);
  head.append(heading,actions);card.append(head,rpeAssignmentField(ex),weightSettings(s,ex),...planSetEditor(ex,done));
  const note=el('label',null,'Movement notes'),text=el('textarea');text.rows=1;text.value=ex.notes;text.maxLength=2000;text.addEventListener('input',()=>{ex.notes=text.value;remember();});note.append(text);card.append(note);if(done)card.querySelectorAll('input,textarea,select,button').forEach(control=>control.disabled=true);fields.append(card);});
  const addMovement=button('+ Movement',()=>openPicker(s));addMovement.disabled=done;fields.append(addMovement);box.append(fields,el('p','muted','Leave weight blank to plan from the movement’s current e1RM/TM and target RPE when you load the workout. Fixed weights override automatic loading. TS takes effect only after a checked set is saved.'));
@@ -271,6 +312,7 @@ function renderSession(focusReplacement=-1){const box=$('sessionEditor'),s=sessi
  // Completed prescriptions are immutable; naming fields must also respect this.
  titleRow.querySelector('input').disabled=done;titleRow.querySelector('input').readOnly=!!(plan.program_name||'').trim();
  loadMovementTrends(trendRows);
+ loadMuscleSplitStatus(splitNoteRows);
  replacementFocus?.focus();
 }
 // On a phone the plan cards fill the screen and the editor opens below them, so take you to it.

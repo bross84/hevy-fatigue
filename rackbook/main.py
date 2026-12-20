@@ -864,6 +864,18 @@ def movement_fatigue(exercise_template_id: str):
     return fatigue.load(exercise_template_id, now=datetime.now(timezone.utc))
 
 
+class MuscleSplitStatusRequest(BaseModel):
+    titles: list[str]
+
+
+@app.post("/api/muscle-split-status", response_model=dict[str, str])
+def muscle_split_status(payload: MuscleSplitStatusRequest):
+    """Muscle-split status ('set'/'fallback'/'unmapped') for the given exercise titles, keyed by
+    title lowercased (#342). Powers the microcycle-setup missing-split note; empty with no host
+    registered (standalone logging), so the builder shows no note at all."""
+    return host_reader.muscle_split_status(payload.titles)
+
+
 def _local_exercise_history(template_id):
     """Hevy-only history for an exercise record key, from the dashboard's imported data. No Hevy call (ADR 0003,
     Phase 3); this app's own saved sets are merged in by the callers."""

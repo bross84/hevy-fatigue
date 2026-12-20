@@ -515,6 +515,9 @@ async function saveMapping() {
     exercise_id:     editingExerciseId,
     canonical_name:  canonicalInput ? canonicalInput.value : '',
   };
+  for (const [key, column] of Object.entries(MUSCLE_COLUMN_MAP)) {
+    payload[column] = +document.getElementById(`mv-m-${key}`).value / 100;
+  }
 
   const mappingKey = String(editingId);
 

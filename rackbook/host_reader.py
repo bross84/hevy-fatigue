@@ -103,3 +103,17 @@ def hevy_only_history(template_id: str) -> list[dict[str, Any]]:
         return []
     linked = _linked_hevy_ids()
     return [dict(r, exercise_template_id=template_id) for r in rows if r.get('workout_id') not in linked]
+
+
+def muscle_split_status(titles: list[str]) -> dict[str, str]:
+    """{'title lowercased': 'set'|'fallback'|'unmapped'} from the host's exercise mapping
+    cards (#342), for the microcycle-setup missing-split note. Empty with no host registered
+    (standalone logging), so the caller shows no note at all."""
+    if _provider is None:
+        return {}
+    try:
+        return _provider.mapping_status(titles)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).error('Could not read muscle-split status from the dashboard data')
+        return {}

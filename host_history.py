@@ -11,7 +11,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from database import SessionLocal, WorkoutLog, WorkoutSession
+from sqlalchemy import func
+
+from database import ExerciseMapping, SessionLocal, WorkoutLog, WorkoutSession
+import muscle_groups
 
 LB_PER_KG = 2.20462
 
@@ -78,3 +81,23 @@ def exercise_history(hevy_ids):
                  'workout_start_time': _iso(s.start_time, _day_start(s)), 'workout_end_time': _iso(s.end_time),
                  'exercise_template_id': r.exercise_id, 'set_type': 'normal',
                  'weight_kg': _kg(r.weight_lbs), 'reps': r.reps, 'rpe': _rpe(r)} for r, s in found]
+
+
+def mapping_status(titles):
+    """{'title lowercased': 'set'|'fallback'|'unmapped'} muscle-split status for these exercise
+    titles (#342), from the host's exercise mapping cards. Used by the microcycle-setup
+    missing-split note; logging never imports exercise_mappings/muscle_groups directly."""
+    wanted = {(t or '').strip().lower() for t in titles if t and t.strip()}
+    if not wanted:
+        return {}
+    with SessionLocal() as db:
+        mappings = db.query(ExerciseMapping).filter(func.lower(ExerciseMapping.exercise_title).in_(wanted)).all()
+    mapping_by_title = {(m.exercise_title or '').strip().lower(): m for m in mappings}
+    hevy_muscles = muscle_groups.hevy_muscle_lookup_by_title(list(wanted))
+    out = {}
+    for title_lc in wanted:
+        mapping = mapping_by_title.get(title_lc)
+        pcts = muscle_groups.pcts_from_mapping(mapping)
+        primary, others = hevy_muscles.get(title_lc, (None, []))
+        out[title_lc] = muscle_groups.classify_split(pcts, primary, others)
+    return out

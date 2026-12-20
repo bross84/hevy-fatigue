@@ -24,7 +24,7 @@
 <script src="/static/workouts.js?v=1"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
-<link rel="stylesheet" href="/static/dashboard.css?v=1">
+<link rel="stylesheet" href="/static/dashboard.css?v=2">
 </head>
 <body class="host-workspace">
 
@@ -637,6 +637,23 @@
 
     <div class="pct-feedback" id="pct-feedback"></div>
 
+    <hr class="muscle-split-sep">
+    <div class="muscle-split-title">Muscle Split <span style="color:var(--muted);font-weight:400;">(optional — powers Recoverable Volume)</span></div>
+    <div class="muscle-split-hint">Leave blank to use this exercise's stored Hevy muscles instead.</div>
+    <div class="muscle-grid">
+      <div class="muscle-row"><label for="mv-m-quads">Quads</label><input type="number" min="0" max="100" value="0" id="mv-m-quads" oninput="onMuscleNum('quads')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+      <div class="muscle-row"><label for="mv-m-chest">Chest</label><input type="number" min="0" max="100" value="0" id="mv-m-chest" oninput="onMuscleNum('chest')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+      <div class="muscle-row"><label for="mv-m-glutes">Glutes</label><input type="number" min="0" max="100" value="0" id="mv-m-glutes" oninput="onMuscleNum('glutes')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+      <div class="muscle-row"><label for="mv-m-lats">Lats</label><input type="number" min="0" max="100" value="0" id="mv-m-lats" oninput="onMuscleNum('lats')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+      <div class="muscle-row"><label for="mv-m-hamstrings">Hamstrings</label><input type="number" min="0" max="100" value="0" id="mv-m-hamstrings" oninput="onMuscleNum('hamstrings')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+      <div class="muscle-row"><label for="mv-m-back">Back</label><input type="number" min="0" max="100" value="0" id="mv-m-back" oninput="onMuscleNum('back')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+      <div class="muscle-row"><label for="mv-m-calves">Calves</label><input type="number" min="0" max="100" value="0" id="mv-m-calves" oninput="onMuscleNum('calves')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+      <div class="muscle-row"><label for="mv-m-shoulders">Shoulders</label><input type="number" min="0" max="100" value="0" id="mv-m-shoulders" oninput="onMuscleNum('shoulders')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+      <div class="muscle-row"><label for="mv-m-biceps">Biceps</label><input type="number" min="0" max="100" value="0" id="mv-m-biceps" oninput="onMuscleNum('biceps')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+      <div class="muscle-row"><label for="mv-m-triceps">Triceps</label><input type="number" min="0" max="100" value="0" id="mv-m-triceps" oninput="onMuscleNum('triceps')" class="muscle-num-input"><span class="pct-sym">%</span></div>
+    </div>
+    <div class="muscle-split-feedback" id="muscle-split-feedback"></div>
+
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn btn-primary" style="width:auto;" id="modal-save" onclick="saveMapping()">Save &amp; Mark Reviewed</button>
@@ -751,8 +768,8 @@
   </div>
 </div>
 
-<script src="/static/exercises.js?v=1"></script>
-<script src="/static/trends.js?v=1"></script>
+<script src="/static/exercises.js?v=2"></script>
+<script src="/static/trends.js?v=2"></script>
 <script src="/static/dashboard-cards.js?v=1"></script>
 <script src="/static/checkin.js?v=1"></script>
 <script src="/static/hevy-sync.js?v=1"></script>
@@ -1104,6 +1121,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   loadTrainingLoadCard();
   _updateWoPendingBadge();
   if (tabIds.has(location.hash.slice(1))) activateTab(location.hash.slice(1));
+  // A missing-split note on the microcycle setup page (#342) links here to open one exercise's
+  // mapping card directly, by title, since logging never imports exercise_mappings/muscle_groups.
+  const openMappingTitle = new URLSearchParams(location.search).get('openMapping');
+  if (openMappingTitle) {
+    activateTab('exercises');
+    (exercises.length ? Promise.resolve() : loadExercises()).then(() => {
+      const match = exercises.find(e => (e.exercise_title || '').toLowerCase() === openMappingTitle.toLowerCase());
+      if (match) openModal(match);
+      history.replaceState(null, '', location.pathname + '#exercises');
+    });
+  }
   autoSync({ first: true });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
@@ -1513,6 +1541,11 @@ function openModal(ex) {
   }
   document.getElementById('mv-canonical-name').value = ex.canonical_name || '';
   document.getElementById('mv-cond').checked = ex.is_conditioning;
+
+  for (const [key, column] of Object.entries(MUSCLE_COLUMN_MAP)) {
+    document.getElementById(`mv-m-${key}`).value = Math.round((ex[column] || 0) * 100);
+  }
+  syncMuscleModal();
   syncModal();
   document.getElementById('edit-modal').classList.add('active');
 }
@@ -1546,6 +1579,36 @@ function onNum(key) {
   syncModal();
 }
 
+// Muscle split (#342): number boxes, not sliders — ten of them would be a lot of dragging.
+const MUSCLE_COLUMN_MAP = {
+  quads: 'pct_m_quads', chest: 'pct_m_chest', glutes: 'pct_m_glutes', lats: 'pct_m_lats',
+  hamstrings: 'pct_m_hamstrings', back: 'pct_m_back', calves: 'pct_m_calves',
+  shoulders: 'pct_m_shoulders', biceps: 'pct_m_biceps', triceps: 'pct_m_triceps',
+};
+
+function _muscleTotal() {
+  return Object.keys(MUSCLE_COLUMN_MAP).reduce((sum, key) => sum + (+document.getElementById(`mv-m-${key}`).value || 0), 0);
+}
+
+function onMuscleNum(key) {
+  const input = document.getElementById(`mv-m-${key}`);
+  input.value = Math.max(0, Math.min(100, isNaN(+input.value) ? 0 : +input.value));
+  syncMuscleModal();
+  syncModal();
+}
+
+function syncMuscleModal() {
+  const total = _muscleTotal();
+  const fb = document.getElementById('muscle-split-feedback');
+  if (total === 0) {
+    fb.innerHTML = '<span class="muted">Blank — falls back to this exercise\'s stored Hevy muscles</span>';
+  } else if (total === 100) {
+    fb.innerHTML = '<span class="pct-ok">✓ Muscle split sums to 100%</span>';
+  } else {
+    fb.innerHTML = `<span class="pct-err">Muscle split sums to ${total}% — must equal 100%, or leave every box at 0</span>`;
+  }
+}
+
 function setPreset(q, po, pu, pl, exclude = false, ar = 0) {
   for (const [k, v] of [['quad',q],['post',po],['push',pu],['pull',pl],['arms',ar]]) {
     document.getElementById(`mv-${k}`).value     = v;
@@ -1574,12 +1637,15 @@ function syncModal() {
   const fb  = document.getElementById('pct-feedback');
   const btn = document.getElementById('modal-save');
 
+  const muscleTotal = _muscleTotal();
+  const muscleValid = cond || muscleTotal === 0 || muscleTotal === 100;
+
   if (cond) {
     fb.innerHTML = '<span class="pct-ok">Stress exclusion enabled for this movement</span>';
     btn.disabled = false;
   } else if (total === 100) {
     fb.innerHTML = '<span class="pct-ok">✓ Splits sum to 100%</span>';
-    btn.disabled = false;
+    btn.disabled = !muscleValid;
   } else {
     fb.innerHTML = `<span class="pct-err">Splits sum to ${total}% — must equal 100% unless stress exclusion is enabled</span>`;
     btn.disabled = true;

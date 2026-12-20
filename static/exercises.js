@@ -329,6 +329,28 @@ function patternChips(ex) {
   return chips.join('');
 }
 
+// Muscle groups (#342), in display order. Keys match the mv-m* modal fields in index.html.
+const MUSCLE_GROUP_FIELDS = [
+  ['pct_m_quads', 'Quads'], ['pct_m_glutes', 'Glutes'], ['pct_m_hamstrings', 'Hamstrings'],
+  ['pct_m_chest', 'Chest'], ['pct_m_lats', 'Lats'], ['pct_m_back', 'Back'],
+  ['pct_m_shoulders', 'Shoulders'], ['pct_m_biceps', 'Biceps'], ['pct_m_triceps', 'Triceps'],
+  ['pct_m_calves', 'Calves'],
+];
+
+function muscleChips(ex) {
+  if (ex.is_conditioning) return '';
+  if (ex.muscle_split_status === 'fallback') {
+    return '<span class="chip chip-fallback">No split · using Hevy muscles</span>';
+  }
+  if (ex.muscle_split_status === 'unmapped') {
+    return '<span class="chip chip-fallback">No muscles mapped</span>';
+  }
+  const chips = MUSCLE_GROUP_FIELDS
+    .filter(([field]) => ex[field] > 0)
+    .map(([field, label]) => `<span class="chip chip-muscle">${label} ${pct(ex[field])}</span>`);
+  return chips.join('');
+}
+
 function renderExTable() {
   const search    = document.getElementById('ex-search').value.toLowerCase();
   const unrevOnly = document.getElementById('ex-unreviewed').checked;
@@ -366,7 +388,7 @@ function renderExTable() {
   document.getElementById('ex-table-wrap').innerHTML = `<div class="table-scroll"><table>
     <thead><tr>
       <th>Exercise</th>
-      <th>Pattern</th>
+      <th>Split</th>
       <th class="col-hide">Source</th>
       <th>Status</th>
       <th></th>
@@ -375,7 +397,12 @@ function renderExTable() {
     ${filtered.map((ex, i) => `<tr>
       <td style="font-weight:500;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
           title="${escHtml(ex.exercise_title)}">${escHtml(ex.exercise_title)}</td>
-      <td>${patternChips(ex)}</td>
+      <td>
+        <div class="split-row-label">Pattern</div>
+        <div class="split-row">${patternChips(ex)}</div>
+        <div class="split-row-label">Muscle</div>
+        <div class="split-row">${muscleChips(ex)}</div>
+      </td>
       <td class="col-hide"><span class="badge badge-${ex.source}">${ex.source}</span></td>
       <td><span class="badge ${ex.is_reviewed ? 'badge-reviewed' : 'badge-unreviewed'}">
         ${ex.is_reviewed ? '✓' : '!'}</span></td>

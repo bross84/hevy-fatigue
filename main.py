@@ -31,6 +31,7 @@ import weekly_coaching
 import daily_coaching
 import database as host_database
 import joint_baseline
+import muscle_groups
 import srpe_modifier
 import training_load
 import ai_prompt
@@ -186,6 +187,18 @@ class MappingUpdate(BaseModel):
     pct_upper_push: float = Field(ge=0.0, le=1.0)
     pct_upper_pull: float = Field(ge=0.0, le=1.0)
     pct_arms: float = Field(0.0, ge=0.0, le=1.0)
+    # Muscle-group split (#342): optional, next to the pattern split above. Blank (all 0)
+    # falls back to Hevy's own stored muscles; otherwise must sum to 1.0 like the pattern split.
+    pct_m_quads: float = Field(0.0, ge=0.0, le=1.0)
+    pct_m_glutes: float = Field(0.0, ge=0.0, le=1.0)
+    pct_m_hamstrings: float = Field(0.0, ge=0.0, le=1.0)
+    pct_m_chest: float = Field(0.0, ge=0.0, le=1.0)
+    pct_m_lats: float = Field(0.0, ge=0.0, le=1.0)
+    pct_m_back: float = Field(0.0, ge=0.0, le=1.0)
+    pct_m_shoulders: float = Field(0.0, ge=0.0, le=1.0)
+    pct_m_biceps: float = Field(0.0, ge=0.0, le=1.0)
+    pct_m_triceps: float = Field(0.0, ge=0.0, le=1.0)
+    pct_m_calves: float = Field(0.0, ge=0.0, le=1.0)
     is_conditioning: bool = False
     is_reviewed: bool = True
     exercise_id: Optional[str] = None
@@ -2408,6 +2421,18 @@ def get_exercise_mappings(unreviewed: bool = False, db: Session = Depends(get_db
     canonical_rows = db.query(ExerciseCanonical.exercise_id, ExerciseCanonical.canonical_title).all()
     canonical_by_exercise_id = {r.exercise_id: r.canonical_title for r in canonical_rows}
 
+    # Muscle split (#342): one lookup of Hevy's own stored muscles for every mapping's fallback status.
+    hevy_muscles = muscle_groups.hevy_muscle_lookup_by_title([m.exercise_title for m in mappings])
+
+    def _muscle_fields(m):
+        title_lc = (m.exercise_title or "").lower()
+        pcts = muscle_groups.pcts_from_mapping(m)
+        primary, others = hevy_muscles.get(title_lc, (None, []))
+        fields = {muscle_groups.MUSCLE_COLUMNS[g]: getattr(m, muscle_groups.MUSCLE_COLUMNS[g]) or 0.0
+                  for g in muscle_groups.MUSCLE_GROUPS}
+        fields["muscle_split_status"] = muscle_groups.classify_split(pcts, primary, others)
+        return fields
+
     return [
         {
             "id": m.id,
@@ -2419,6 +2444,7 @@ def get_exercise_mappings(unreviewed: bool = False, db: Session = Depends(get_db
             "pct_upper_push": m.pct_upper_push,
             "pct_upper_pull": m.pct_upper_pull,
             "pct_arms": m.pct_arms or 0.0,
+            **_muscle_fields(m),
             "is_conditioning": m.is_conditioning,
             "source": m.source,
             "is_reviewed": m.is_reviewed,

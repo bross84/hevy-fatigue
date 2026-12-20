@@ -15,6 +15,8 @@ os.environ.update(DB_PATH=str(Path(_data.name)/'host.db'),
                   FERNET_KEY_PATH=str(Path(_data.name)/'app.key'),
                   HEVY_WRITES_ENABLED='0', HEVY_FATIGUE_DB_PATH=str(Path(_data.name)/'host.db'))
 
+from datetime import date
+
 import main
 from rackbook import main as training, hevy_client, mesocycles
 from rackbook.database import get_db
@@ -77,6 +79,15 @@ def seed():
     training_integration.request_monitoring_refresh=lambda workout_id:'pending'
     with get_db() as db:
         db.execute("INSERT INTO hevy_exercise_cache(id,title,primary_muscle) VALUES ('sq','Squat (Barbell)','quadriceps')")
+    with main.SessionLocal() as db:
+        db.add(main.ExerciseMapping(exercise_title='Squat (Barbell)', pct_quad_dom=1.0, source='auto', is_reviewed=False))
+        # A host-side WorkoutLog row too, as if imported from Hevy: the mapping card's exercise_id
+        # (needed to save a canonical name) otherwise has nothing to resolve from.
+        db.add(main.WorkoutSession(hevy_workout_id='preview-w1', workout_date=date.today(), workout_title='Mock Workout',
+                                    modality='strength', verification_status='verified', duration_minutes=40))
+        db.add(main.WorkoutLog(date=date.today(), workout_id='preview-w1', exercise_id='sq',
+                                exercise_title='Squat (Barbell)', set_number=1, weight_lbs=220.0, reps=5, rpe=8.0))
+        db.commit()
     plan=mesocycles.save_plan(mesocycles.PlanInput(name='Mock preview plan',weeks=[dict(name='Week',sessions=[
         dict(id='day-one',name='Mock Workout',exercises=[dict(exercise_template_id='sq',title='Squat (Barbell)',sets=[
             dict(reps=1,rpe=8,weight_kg=100,ts=True),dict(reps=5,rpe=5,weight_kg=80)])]),
