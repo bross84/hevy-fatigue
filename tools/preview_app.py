@@ -55,6 +55,18 @@ def preview_seed(fn):
     return fn
 
 
+def seed_mapping(db, title, **fields):
+    """Get-or-update an ExerciseMapping row by title, so preview layers that each
+    want 'their' exercise mapped (#342) don't collide inserting the same title."""
+    mapping = db.query(main.ExerciseMapping).filter_by(exercise_title=title).first()
+    if mapping is None:
+        mapping = main.ExerciseMapping(exercise_title=title)
+        db.add(mapping)
+    for key, value in fields.items():
+        setattr(mapping, key, value)
+    return mapping
+
+
 @asynccontextmanager
 async def preview_lifespan(app):
     async with _host_lifespan(app):
@@ -80,7 +92,7 @@ def seed():
     with get_db() as db:
         db.execute("INSERT INTO hevy_exercise_cache(id,title,primary_muscle) VALUES ('sq','Squat (Barbell)','quadriceps')")
     with main.SessionLocal() as db:
-        db.add(main.ExerciseMapping(exercise_title='Squat (Barbell)', pct_quad_dom=1.0, source='auto', is_reviewed=False))
+        seed_mapping(db, 'Squat (Barbell)', pct_quad_dom=1.0, source='auto', is_reviewed=False)
         # A host-side WorkoutLog row too, as if imported from Hevy: the mapping card's exercise_id
         # (needed to save a canonical name) otherwise has nothing to resolve from.
         db.add(main.WorkoutSession(hevy_workout_id='preview-w1', workout_date=date.today(), workout_title='Mock Workout',

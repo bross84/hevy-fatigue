@@ -1,8 +1,8 @@
 """Muscle split mapping card and the microcycle-setup missing-split note (#342), fully mocked.
 
 Uses tools.preview_app (host + training mounted together, Hevy mocked below the routes),
-whose seed plan ('Mock preview plan', day 'Mock Workout') plans 'Squat (Barbell)' with only
-a cached Hevy primary muscle and no exercise_mappings row: the fallback case.
+whose seed plan ('Mock preview plan', day 'Mock Workout') plans 'Squat (Barbell)' with a
+pattern split but no muscle split, and a cached Hevy primary muscle: the fallback case.
 """
 from pathlib import Path
 import json

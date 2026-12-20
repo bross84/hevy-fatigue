@@ -3,8 +3,8 @@ from datetime import date, timedelta
 import os
 from pathlib import Path
 
-from tools.preview_app import app, main, preview_seed
-from database import DailyReadiness, ExerciseMapping, WorkoutLog, WorkoutSession
+from tools.preview_app import app, main, preview_seed, seed_mapping
+from database import DailyReadiness, WorkoutLog, WorkoutSession
 
 assert Path(main.SessionLocal.kw['bind'].url.database).resolve() == Path(os.environ['DB_PATH']).resolve()
 
@@ -23,7 +23,7 @@ def seed_dashboard():
             values['tiredness'] = offset % 3
             db.add(DailyReadiness(date=date.today() - timedelta(days=offset), **values))
         for title, column in patterns:
-            db.add(ExerciseMapping(exercise_title=title, **{column: 1.0}))
+            seed_mapping(db, title, **{column: 1.0})
         for index, offset in enumerate(range(1, 61, 3)):
             day = date.today() - timedelta(days=offset)
             identity = 'dashboard-mock-' + str(index)
