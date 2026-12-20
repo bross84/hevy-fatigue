@@ -11,6 +11,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from database import ExerciseCanonical, ExerciseMapping, WorkoutLog
+import muscle_groups
 
 
 class ServiceError(Exception):
@@ -116,11 +117,27 @@ def update(db: Session, mapping_key: str, data) -> dict:
         pct_upper_pull = data.pct_upper_pull
         pct_arms = data.pct_arms
 
+    muscle_pcts = {g: getattr(data, muscle_groups.MUSCLE_COLUMNS[g]) for g in muscle_groups.MUSCLE_GROUPS}
+    total_muscle_pct = sum(muscle_pcts.values())
+    if data.is_conditioning:
+        # Conditioning entries are excluded from both the pattern and the muscle split.
+        muscle_pcts = {g: 0.0 for g in muscle_groups.MUSCLE_GROUPS}
+    elif total_muscle_pct > 0.005:
+        if abs(total_muscle_pct - 1.0) > 0.005:
+            raise ServiceError(
+                status_code=422,
+                detail="Muscle percentages must sum to 1.0 (±0.005), or be left blank to use Hevy's stored muscles.",
+            )
+    else:
+        muscle_pcts = {g: 0.0 for g in muscle_groups.MUSCLE_GROUPS}
+
     mapping.pct_quad_dom    = pct_quad_dom
     mapping.pct_posterior   = pct_posterior
     mapping.pct_upper_push  = pct_upper_push
     mapping.pct_upper_pull  = pct_upper_pull
     mapping.pct_arms        = pct_arms
+    for g in muscle_groups.MUSCLE_GROUPS:
+        setattr(mapping, muscle_groups.MUSCLE_COLUMNS[g], muscle_pcts[g])
     mapping.is_conditioning = data.is_conditioning
     mapping.is_reviewed     = data.is_reviewed
     mapping.source          = "user"
@@ -213,6 +230,11 @@ def update(db: Session, mapping_key: str, data) -> dict:
     if response_mapping is None:
         raise ServiceError(status_code=500, detail="Mapping row not found after save.")
 
+    response_pcts = muscle_groups.pcts_from_mapping(response_mapping)
+    hevy_primary, hevy_others = muscle_groups.hevy_muscle_lookup_by_title(
+        [response_mapping.exercise_title]
+    ).get((response_mapping.exercise_title or "").lower(), (None, []))
+
     return {
         "id": response_mapping.id,
         "exercise_title": response_mapping.exercise_title,
@@ -223,6 +245,9 @@ def update(db: Session, mapping_key: str, data) -> dict:
         "pct_upper_push": response_mapping.pct_upper_push,
         "pct_upper_pull": response_mapping.pct_upper_pull,
         "pct_arms": response_mapping.pct_arms or 0.0,
+        **{muscle_groups.MUSCLE_COLUMNS[g]: getattr(response_mapping, muscle_groups.MUSCLE_COLUMNS[g]) or 0.0
+           for g in muscle_groups.MUSCLE_GROUPS},
+        "muscle_split_status": muscle_groups.classify_split(response_pcts, hevy_primary, hevy_others),
         "is_conditioning": response_mapping.is_conditioning,
         "source": response_mapping.source,
         "is_reviewed": response_mapping.is_reviewed,
@@ -298,6 +323,8 @@ def sync_to_canonical_title(
                 source=source_mapping.source,
                 is_reviewed=source_mapping.is_reviewed,
                 is_conditioning=source_mapping.is_conditioning,
+                **{muscle_groups.MUSCLE_COLUMNS[g]: getattr(source_mapping, muscle_groups.MUSCLE_COLUMNS[g]) or 0.0
+                   for g in muscle_groups.MUSCLE_GROUPS},
             )
             db.add(canonical_mapping)
         else:
@@ -309,6 +336,9 @@ def sync_to_canonical_title(
             canonical_mapping.source = source_mapping.source
             canonical_mapping.is_reviewed = source_mapping.is_reviewed
             canonical_mapping.is_conditioning = source_mapping.is_conditioning
+            for g in muscle_groups.MUSCLE_GROUPS:
+                column = muscle_groups.MUSCLE_COLUMNS[g]
+                setattr(canonical_mapping, column, getattr(source_mapping, column) or 0.0)
     elif canonical_mapping is None:
         canonical_mapping = ExerciseMapping(
             exercise_title=canonical_title_stripped,

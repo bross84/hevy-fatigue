@@ -22,11 +22,19 @@ _Avoid_: Normal, optimal zone
 
 **Movement pattern**:
 One of Knee, Hip, Push or Pull, the four groups every exercise is divided across.
-_Avoid_: Muscle group, body part
+_Avoid_: Body part (muscle group is a related but separate split — see Muscle group below)
 
 **Exercise mapping**:
 An exercise's percentage split across the four movement patterns, either auto-classified or confirmed by the athlete.
 _Avoid_: Classification, tag
+
+**Muscle group**:
+One of the 10 groups recoverable volume judges by: Quads, Glutes, Hamstrings, Chest, Lats, Back (erectors, traps, rear delts), Shoulders (front and side delts), Biceps, Triceps, Calves. Separate from movement patterns, which still drive the daily check-in, Pattern Stress and the stress numbers.
+_Avoid_: Movement pattern, body part
+
+**Muscle split**:
+An exercise's percentage split across the 10 muscle groups, shown on its mapping card next to its pattern split. Optional per exercise; with none saved, recoverable volume falls back to the exercise's stored Hevy muscles instead.
+_Avoid_: Exercise mapping (that is the pattern split), classification
 
 **Pattern stress index**:
 A movement's stress index divided across movement patterns by its exercise mapping and summed over rolling 7-day windows ending on the report date. It is never grouped by calendar week.

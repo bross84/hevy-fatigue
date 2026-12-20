@@ -992,6 +992,29 @@ tbody tr:hover td { background: var(--row-hover); }
 .chip-cond       { background: color-mix(in srgb, var(--muted)      18%, transparent); color: var(--muted); }
 .chip-unassigned { background: color-mix(in srgb, var(--danger)     14%, transparent); color: var(--danger); }
 
+/* Muscle split (#342): outlined, not filled, so it reads as a second split next to the pattern one. */
+.chip-muscle {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border-mid);
+  font-weight: 500;
+}
+.chip-fallback {
+  background: transparent;
+  color: var(--muted);
+  border: 1px dashed var(--border-mid);
+  font-weight: 500;
+  font-style: italic;
+}
+.split-row-label {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  margin: 4px 0 2px;
+}
+.split-row-label:first-child { margin-top: 0; }
+
 .badge {
   display: inline-block;
   font-size: 10px;
@@ -1267,6 +1290,28 @@ tbody tr:hover td { background: var(--row-hover); }
 .split-push { background: var(--push); }
 .split-pull { background: var(--pull); }
 .split-arms { background: var(--arms); }
+
+/* Muscle Split section (#342), below the pattern split in the mapping modal. Number boxes
+   instead of ten sliders — less dragging for the same number of fields. */
+.muscle-split-sep { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+.muscle-split-title { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+.muscle-split-hint { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.muscle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.muscle-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.muscle-row label { font-size: 12px; flex: 1; color: var(--text); }
+.muscle-num-input {
+  width: 52px;
+  text-align: right;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.muscle-split-feedback { font-size: 12px; margin: 4px 0 0; }
+.pct-ok  { color: var(--success); }
+.pct-err { color: var(--danger); }
 
 /* === EXERCISE METRICS TAB === */
 .exm-header {

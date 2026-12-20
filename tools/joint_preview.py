@@ -5,7 +5,8 @@ python -X utf8 -m uvicorn tools.joint_preview:app --host 127.0.0.1 --port 18154
 from datetime import timedelta
 
 from tools import preview_app
-from database import DailyReadiness, ExerciseMapping, SessionLocal, WorkoutLog, WorkoutSession
+from tools.preview_app import seed_mapping
+from database import DailyReadiness, SessionLocal, WorkoutLog, WorkoutSession
 from rackbook.local_day import local_today
 
 app = preview_app.app
@@ -20,9 +21,9 @@ def seed_joint_rise():
             day = today - timedelta(days=len(ratings) - 1 - i)
             db.add(DailyReadiness(date=day, joint_lower=rating, joint_upper=0, tiredness=1, perceived_recovery=1,
                                   sore_quad_dom=1, sore_posterior=1, sore_upper_push=0, sore_upper_pull=0))
-        db.add(ExerciseMapping(exercise_title='Squat (Barbell)', pct_quad_dom=1.0, is_reviewed=True))
-        db.add(ExerciseMapping(exercise_title='Romanian Deadlift (Barbell)', pct_posterior=1.0, is_reviewed=True))
-        db.add(ExerciseMapping(exercise_title='Bench Press (Barbell)', pct_upper_push=1.0, is_reviewed=True))
+        seed_mapping(db, 'Squat (Barbell)', pct_quad_dom=1.0, is_reviewed=True)
+        seed_mapping(db, 'Romanian Deadlift (Barbell)', pct_posterior=1.0, is_reviewed=True)
+        seed_mapping(db, 'Bench Press (Barbell)', pct_upper_push=1.0, is_reviewed=True)
         plan = {1: 'Squat (Barbell)', 3: 'Squat (Barbell)', 5: 'Squat (Barbell)', 8: 'Romanian Deadlift (Barbell)',
                 10: 'Squat (Barbell)', 12: 'Romanian Deadlift (Barbell)', 15: 'Romanian Deadlift (Barbell)',
                 17: 'Romanian Deadlift (Barbell)', 19: 'Romanian Deadlift (Barbell)', 22: 'Bench Press (Barbell)'}
