@@ -2913,3 +2913,20 @@ untouched. The dev container is stopped, the current dev databases (with their -
 `*.before-refresh` (replacing the previous ones), the copies go in, and the container restarts. The script prints
 the newest set, imported workout and check-in. `-Undo` swaps the two sets back (running it again redoes it). The
 local temporary copy is always deleted. `app.key` is never copied: the dev container keeps its own.
+
+## Recoverable volume: hard sets per muscle group (2026-12-20; #336)
+
+- For each of the 10 muscle groups, `recoverable_volume.py` (host root, next to `joint_baseline.py` and
+  `coaching_stress.py`) counts the **hard sets** — working sets at RPE 7 or higher, warm-ups and
+  conditioning never counted — done in the last N training sessions. N is the number of training days in
+  the current microcycle: the active one if there is one, else the most recently finished one, else there
+  isn't enough data yet. Skipped days and cardio-only sessions never use up the window.
+- Each hard set credits the exercise's muscle split to each muscle it touches (1 for the main muscle, ½ for
+  others at 10%+, or Hevy's own stored muscles as a fallback when no split is saved — the #342 rule).
+  Counts are in half-set steps.
+- Per muscle, if more than half its credited working sets in the window have no RPE, the count falls back
+  to all of that muscle's credited working sets instead of just the RPE 7+ ones (`all_sets_rpe_missing`);
+  the two counting methods are never mixed within one muscle.
+- Nothing is stored: the count is always derived fresh from history and the current muscle splits, so
+  correcting a split corrects history immediately. This step adds no route and no screen — #337/#338/#340
+  build on it.
