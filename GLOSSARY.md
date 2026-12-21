@@ -36,6 +36,10 @@ _Avoid_: Movement pattern, body part
 An exercise's percentage split across the 10 muscle groups, shown on its mapping card next to its pattern split. Optional per exercise; with none saved, recoverable volume falls back to the exercise's stored Hevy muscles instead.
 _Avoid_: Exercise mapping (that is the pattern split), classification
 
+**Hard set**:
+A working set (not a warm-up or conditioning) at RPE 7 or higher, credited to muscle groups by the exercise's muscle split. Recoverable volume counts these per muscle group over the last N training sessions.
+_Avoid_: Working set (unqualified), top set
+
 **Pattern stress index**:
 A movement's stress index divided across movement patterns by its exercise mapping and summed over rolling 7-day windows ending on the report date. It is never grouped by calendar week.
 _Avoid_: Pattern Stress, weekly SI, calendar week
