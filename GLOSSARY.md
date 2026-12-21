@@ -46,6 +46,19 @@ from fatigue signs (an e1RM drop, tiredness or poor recovery, a joint above its 
 its last two trained sessions. Provisional rules; descriptive only, no prescriptions change from it.
 _Avoid_: Recovery score, readiness score
 
+**Turning point**:
+A session where a muscle group's recoverable-volume status first becomes Past your limit, after
+being anything else. It records that muscle's hard-set count (and counting method) at that moment;
+repeating "Past your limit" at the next session is not a new turning point.
+_Avoid_: Breakpoint, limit event
+
+**MRV range**:
+The lowest-to-highest hard-set count across a muscle group's turning points from the last 12
+months, once it has 2 or more. Fewer than 2 turning points is "not enough data yet" - never a
+formula or a population-norm estimate. Turning points counted under the all-sets fallback are kept
+in a separate range, never mixed into this one.
+_Avoid_: MRV estimate, recovery ceiling
+
 **Pattern stress index**:
 A movement's stress index divided across movement patterns by its exercise mapping and summed over rolling 7-day windows ending on the report date. It is never grouped by calendar week.
 _Avoid_: Pattern Stress, weekly SI, calendar week

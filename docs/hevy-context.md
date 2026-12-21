@@ -2964,3 +2964,27 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
 - Nothing is stored: like #336, every result is a pure function of history, check-ins and joint
   decisions as of a cutoff, so a split or joint-baseline correction corrects history immediately. This
   step adds no route, no screen and no table — #338/#339/#340/#341 build on it.
+
+## Recoverable volume: MRV range per muscle group (2026-12-20; #338)
+
+- `recoverable_volume.recoverable_volume_mrv()` learns each muscle group's **MRV range** from the
+  athlete's own history: nothing is stored, so every turning point is re-derived on every call.
+- A **turning point** is a session where a muscle's #337 status first becomes **Past your limit**,
+  after being anything else. It records that muscle's #336 hard-set count and counting method at
+  that moment; the same muscle staying Past your limit at the next session is not a second turning
+  point, only a break in status (recovering fine, near the limit, or not enough data) lets the next
+  Past your limit count again.
+- With 2 or more turning points in the **last 12 months**, the range is the lowest to the highest of
+  their hard-set counts, in half-set steps (e.g. "Glutes have turned bad at 9½–12 hard sets").
+  Fewer than 2 → **not enough data yet**; there is no formula or population-norm estimate. Turning
+  points counted under the #336 all-sets fallback are kept in their own `fallback_range`, never
+  mixed into the main one.
+- To find turning points without replaying the whole year once per date, `joint_baseline.py` got a
+  small, behavior-preserving refactor: the day-by-day loop inside `replay_region` moved into a new
+  `_replay_history()`, which both `replay_region` and the new `above_by_date()` call. `above_by_date`
+  gives every check-in date's "above usual" from one replay, which `recoverable_volume_mrv` uses
+  instead of replaying per date. Every existing joint-baseline test still passes unchanged.
+- Each qualifying past session (the last 12 months, with a start time) is replayed as of just after
+  its own start, using today's microcycle size (#336's window isn't replayed historically), so a
+  later session's signs can never change an earlier turning point. This step adds no route, no
+  screen and no table — #340 shows the range on screen.
