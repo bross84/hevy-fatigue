@@ -1,13 +1,15 @@
-"""Recoverable volume: hard sets, and recoverable-volume status, per muscle group (#191/#336/#337).
+"""Recoverable volume: hard sets, status and the MRV range, per muscle group (#191/#336/#337/#338).
 
 Counts, for each of the 10 muscle groups, the hard sets (working sets at RPE 7 or higher) done
 in the last N training sessions, where N is the current microcycle's day count, and (#337) derives
 a provisional recoverable-volume status (Recovering fine / Near your limit / Past your limit / Not
 enough data yet) from fatigue signs in the last two of those sessions: an e1RM drop, tiredness or
-poor recovery, a joint above its usual, and soreness. Results are always derived on demand from
-history, check-ins, joint baselines and the current muscle splits; nothing here is stored, so a
-corrected split or a joint-baseline decision corrects history immediately. Descriptive only: no
-prescriptions change here.
+poor recovery, a joint above its usual, and soreness. (#338) learns each muscle's MRV range - the
+lowest-to-highest hard-set count across its turning points (sessions where its status first became
+Past your limit) in the last 12 months - by replaying that status as of just after each qualifying
+past session. Results are always derived on demand from history, check-ins, joint baselines and the
+current muscle splits; nothing here is stored, so a corrected split or a joint-baseline decision
+corrects history immediately. Descriptive only: no prescriptions change here.
 
 This is a host module: it reads logging storage read-only through rackbook.config.database_path()
 and reuses rackbook's pure helpers (rackbook.weekly_call._sessions/_finished_at,
@@ -42,6 +44,10 @@ E1RM_MIN = 2
 E1RM_DROP_TS = 3.0
 E1RM_DROP_OTHER = 5.0
 HIGH_RATING = 3
+
+MRV_VERSION = 'recoverable-volume-mrv-v1'
+TURNING_POINT_DAYS = 365
+MRV_MIN_POINTS = 2
 
 JOINT_MUSCLES = {'upper': ('Chest', 'Lats', 'Back', 'Shoulders', 'Biceps', 'Triceps'),
                  'lower': ('Quads', 'Glutes', 'Hamstrings', 'Calves', 'Back')}
@@ -289,6 +295,14 @@ def _evidence(session, muscle, signs_by_session):
     return dict(id=session['id'], date=session['date'], signs=signs_by_session[session['id']].get(muscle, []))
 
 
+def _checkin_dict(row):
+    """A DailyReadiness row as the plain dict checkin_signs expects."""
+    return dict(tiredness=row.tiredness, perceived_recovery=row.perceived_recovery,
+                sore_quad_dom=row.sore_quad_dom, sore_posterior=row.sore_posterior,
+                sore_upper_push=row.sore_upper_push, sore_upper_pull=row.sore_upper_pull,
+                sore_arms=row.sore_arms)
+
+
 def volume_status(sessions, credit_for, cutoff, window_size, checkins, joint_above, tm_rows):
     """Recoverable-volume status (#337) per muscle group: Recovering fine / Near your limit /
     Past your limit / Not enough data yet, with the evidence behind it. Pure: no database access."""
@@ -357,6 +371,70 @@ def volume_status(sessions, credit_for, cutoff, window_size, checkins, joint_abo
                 rest_days_before_cutoff=rest, volume=volume, muscles=muscles)
 
 
+# ── MRV range: turning points per muscle group (#338) ─────────────────────────────────────
+
+def _mrv_range(points):
+    """dict(low, high, points) from MRV_MIN_POINTS+ turning points, counted by one method; else None."""
+    if len(points) < MRV_MIN_POINTS:
+        return None
+    counts = [p['hard_sets'] for p in points]
+    return dict(low=min(counts), high=max(counts), points=len(points))
+
+
+def mrv_ranges(sessions, credit_for, cutoff, window_size, checkins, joint_above, tm_rows):
+    """Per-muscle MRV range (#338): the lowest-to-highest hard-set count across the muscle's
+    turning points - sessions where its status first becomes Past your limit, after being
+    anything else - in the last TURNING_POINT_DAYS. Turning points counted under the
+    all_sets_rpe_missing fallback are kept in `fallback_range` and never mixed into `range`.
+
+    Pure: no database access. Re-replays volume_status as of just after each qualifying
+    session's start, so a later session's signs can never change an earlier turning point.
+    `window_size` is the active microcycle's current day count (#336); it is not replayed
+    historically, so every replay uses today's window size, not the one at that past moment."""
+    cutoff_iso = cutoff.isoformat()
+    if not window_size:
+        muscles = {muscle: dict(status='not_enough_data', reason='no_microcycle', turning_points=[],
+                                 range=None, fallback_range=None) for muscle in muscle_groups.MUSCLE_GROUPS}
+        return dict(model_version=MRV_VERSION, provisional=True, cutoff=cutoff_iso,
+                    look_back_days=TURNING_POINT_DAYS, muscles=muscles)
+
+    today = local_day.local_day(cutoff)
+    earliest = today - timedelta(days=TURNING_POINT_DAYS)
+    trained = _training_sessions(sessions, credit_for, cutoff)
+    replay_sessions = [s for s in trained if s.get('start_time') and local_day.local_day(s['date']) >= earliest]
+
+    turning_points = {muscle: [] for muscle in muscle_groups.MUSCLE_GROUPS}
+    previous_status = {}
+    for s in replay_sessions:
+        cut = coaching_stress.utc_start(s['start_time']) + timedelta(seconds=1)
+        cut_day = local_day.local_day(cut)
+        sessions_at = [x for x in sessions
+                       if local_day.local_day(x['date']) >= cut_day - timedelta(days=LOOKBACK_DAYS + E1RM_DAYS)]
+        tm_at = [row for row in tm_rows if coaching_stress.utc_start(row['set_at']) < cut]
+        r = volume_status(sessions_at, credit_for, cut, window_size, checkins, joint_above, tm_at)
+        credited = {m for _set, credit in s['working'] for m, v in credit.items() if v}
+        for muscle in credited:
+            status = r['muscles'][muscle]['status']
+            if status == 'past_limit' and previous_status.get(muscle) != 'past_limit':
+                turning_points[muscle].append(dict(
+                    session_id=s['id'], date=s['date'],
+                    hard_sets=r['volume']['muscles'][muscle]['hard_sets'],
+                    method=r['volume']['muscles'][muscle]['method']))
+            previous_status[muscle] = status
+
+    muscles = {}
+    for muscle in muscle_groups.MUSCLE_GROUPS:
+        points = turning_points[muscle]
+        mrv_range = _mrv_range([p for p in points if p['method'] == 'rpe_7_plus'])
+        fallback_range = _mrv_range([p for p in points if p['method'] == 'all_sets_rpe_missing'])
+        status = 'range' if mrv_range is not None else 'not_enough_data'
+        muscles[muscle] = dict(status=status, reason=None if mrv_range is not None else 'fewer_than_2_turning_points',
+                                turning_points=points, range=mrv_range, fallback_range=fallback_range)
+
+    return dict(model_version=MRV_VERSION, provisional=True, cutoff=cutoff_iso,
+                look_back_days=TURNING_POINT_DAYS, muscles=muscles)
+
+
 def _tm_rows(cutoff):
     """training_max_history rows with set_at strictly before cutoff, or [] on a read error."""
     try:
@@ -407,10 +485,7 @@ def recoverable_volume_status(db, *, cutoff=None):
     if window:
         start_date = local_day.local_day(window[0]['date'])
         rows = db.query(DailyReadiness).filter(DailyReadiness.date >= start_date, DailyReadiness.date <= today).all()
-        checkins = {r.date: dict(tiredness=r.tiredness, perceived_recovery=r.perceived_recovery,
-                                  sore_quad_dom=r.sore_quad_dom, sore_posterior=r.sore_posterior,
-                                  sore_upper_push=r.sore_upper_push, sore_upper_pull=r.sore_upper_pull,
-                                  sore_arms=r.sore_arms) for r in rows}
+        checkins = {r.date: _checkin_dict(r) for r in rows}
 
     joint_above = {}
     if window:
@@ -439,4 +514,32 @@ def recoverable_volume(db, *, cutoff=None):
     result = hard_sets(sessions, credit_for, cutoff, n)
     if result['window'] is not None:
         result['window']['source'] = source
+    return result
+
+
+def recoverable_volume_mrv(db, *, cutoff=None):
+    """MRV range (#338) per muscle group, derived fresh from history, check-ins and joint
+    baselines; nothing is stored, so turning points are re-derived on every call. Replays use
+    the current microcycle's day count (#336), not the one active at each past turning point."""
+    cutoff = cutoff or datetime.now(timezone.utc)
+    today = local_day.local_day(cutoff)
+    look_back = TURNING_POINT_DAYS + LOOKBACK_DAYS + E1RM_DAYS
+    sessions, credit_for, n, source = _load(db, cutoff, look_back)
+
+    start_date = today - timedelta(days=look_back)
+    rows = db.query(DailyReadiness).filter(DailyReadiness.date >= start_date, DailyReadiness.date <= today).all()
+    checkins = {r.date: _checkin_dict(r) for r in rows}
+
+    joint_above = {}
+    all_checkins = joint_baseline.load_checkins(db, database)
+    decisions = joint_baseline.load_decisions(db, database)
+    for region, meta in joint_baseline.REGIONS.items():
+        region_decisions = [x for x in decisions if x['region'] == region]
+        pairs = [(c['date'], c.get(meta['field'])) for c in all_checkins]
+        above = joint_baseline.above_by_date(pairs, region_decisions, today)
+        for d, v in above.items():
+            joint_above[(region, d)] = v
+
+    result = mrv_ranges(sessions, credit_for, cutoff, n, checkins, joint_above, _tm_rows(cutoff))
+    result['window_source'] = source
     return result

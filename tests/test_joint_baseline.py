@@ -179,6 +179,19 @@ class MovementEvidenceTests(unittest.TestCase):
         self.assertIsNone(jb.primary_pattern({}))
 
 
+class AboveByDateTests(unittest.TestCase):
+    def test_above_by_date_matches_replay_region_for_every_checkin_date(self):
+        checkins = days([1] * 28 + [2] * 6 + [1] * 10)  # 44 days, with a flagged stretch and a settle
+        decisions = [decision('lower', TODAY - timedelta(days=30), 'new_normal', level=2, ident='d1'),
+                     decision('lower', TODAY - timedelta(days=10), 'change', ident='d2')]
+        pairs = [(c['date'], c['joint_lower']) for c in checkins]
+        above = jb.above_by_date(pairs, decisions, TODAY)
+        self.assertEqual(len(pairs), len(above))
+        for d, _rating in pairs:
+            expected = jb.replay_region(pairs, decisions, d)['today']['above']
+            self.assertEqual(above[d], expected)
+
+
 class DecisionInputTests(unittest.TestCase):
     def test_carry_on_needs_a_date_and_others_must_not_have_one(self):
         from uuid import uuid4

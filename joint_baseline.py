@@ -57,8 +57,8 @@ def _count(history, size, days, today):
     return sum(1 for h in recent if h['above']), recent
 
 
-def replay_region(checkins, decisions, today):
-    """checkins: [(date, rating or None)], decisions: this region's decisions oldest first.
+def _replay_history(checkins, decisions, today):
+    """Day-by-day replay shared by replay_region and above_by_date: (history, flare, stretch_start).
 
     Replays day by day so flagged days, consent and restarts are applied in the order they happened.
     """
@@ -90,6 +90,26 @@ def replay_region(checkins, decisions, today):
             stretch_start = stretch_start or d
         else:
             stretch_start = None
+    return history, flare, stretch_start
+
+
+def above_by_date(checkins, decisions, today):
+    """{date: bool}, whether that date's rating was above usual, from one replay to `today`.
+
+    checkins: [(date, rating or None)], decisions: this region's decisions oldest first. A date's
+    "above" only uses check-ins and decisions before it, so this one replay gives the same answer
+    for every date as replaying to each date separately."""
+    history, _flare, _stretch_start = _replay_history(checkins, decisions, today)
+    return {h['date']: h['above'] for h in history}
+
+
+def replay_region(checkins, decisions, today):
+    """checkins: [(date, rating or None)], decisions: this region's decisions oldest first.
+
+    Replays day by day so flagged days, consent and restarts are applied in the order they happened.
+    """
+    history, flare, stretch_start = _replay_history(checkins, decisions, today)
+    decisions = sorted((x for x in decisions if x['decided_on'] <= today), key=lambda x: (x['decided_on'], x['created_at']))
     last = history[-1] if history else None
     # A new normal or a change made today (after today's check-in) restarts the count straight away.
     restart = next((x['decided_on'] for x in reversed(decisions) if x['outcome'] in ('new_normal', 'change')), None)
