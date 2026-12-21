@@ -2988,3 +2988,32 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
   its own start, using today's microcycle size (#336's window isn't replayed historically), so a
   later session's signs can never change an earlier turning point. This step adds no route, no
   screen and no table — #340 shows the range on screen.
+
+## Session advice follows the main muscle (#339)
+
+- Live `rackbook/session_advice.py` now weighs the lift's **main muscle** — the muscle(s) given a
+  full working set by its split (the largest share; ties give more than one; half-credit muscles
+  never count) — against that muscle's #337 recoverable-volume status, on top of today's existing
+  check-in/trend rules. **Near your limit** blocks an `optional_set` (falls back to `hold`, same set
+  count). **Past your limit** removes one back-off set (`reduce_set`, TS kept) when the lift has more
+  than one working set, or asks for a `review` with just one. Pain or a high joint rating still wins
+  outright — no increase, and the volume rule is skipped entirely once that's already decided.
+- `AdviceView.cause` says whether the status actually changed the action: `'recoverable_volume'` only
+  when it did (e.g. blocking an optional set, or turning a would-be hold into a reduce); otherwise
+  `'session_rules'`, including when #344's tiredness reduction already got there first. Older frozen
+  snapshots have no `cause` and load as `None`.
+- Logging never imports host code. A small provider seam mirrors `host_reader.register()`:
+  `session_advice.register_volume_provider(p)`, where `p.main_muscle_status(title, cutoff)` returns
+  the lift's main muscle(s) and worse status, read as of the advice cutoff (never later). With no
+  provider, or any failure reading or shaping its result, advice behaves exactly as before #339 and
+  says the status was unavailable — this is logged without the triggering data.
+- The host provider lives in `recoverable_volume.main_muscle_status()`, registered by
+  `training_integration.enable()` next to `host_history.py`. `pick_main_muscle()` is the pure half:
+  the lift's muscle-split credit picks its main muscle(s), and `recoverable_volume_status()`'s per-
+  muscle result picks the worse of their statuses (an equal status keeps the first muscle in
+  `muscle_groups.MUSCLE_GROUPS` order). A short cache keeps the newest cutoff's status for 10
+  minutes, so one workout's lifts share one load of history instead of reloading it per lift.
+- `VERSION` is now `provisional-session-v3` (#344 is v2), so frozen snapshots and outcomes keep
+  their old model version. This step adds no route, no table and no screen/JavaScript change: the
+  live workout already shows advice `message`/`reasons` as plain text, so the new wording (the
+  muscle, its status and its evidence) shows up without a UI change.

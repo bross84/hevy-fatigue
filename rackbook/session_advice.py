@@ -2,6 +2,7 @@
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 import json
+import logging
 import os
 from pathlib import Path
 import sqlite3
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field, model_validator
 from .database import get_db
 from .local_day import instant, local_day, local_today
 
-VERSION = 'provisional-session-v2'
+VERSION = 'provisional-session-v3'
 HISTORY_DAYS = 90
 STALE_DAYS = 21
 CHECKIN_DAYS = 7
@@ -27,6 +28,19 @@ MIN_REPEAT = 2
 MIN_TREND = 3
 MAX_INCREASE_SETS = 6
 BREAK_REST_DAYS = 4  # 4+ calendar days in a row with no workout, immediately before today, is a break.
+
+_volume_provider = None
+VOLUME_STATUSES = ('past_limit', 'near_limit', 'recovering_fine', 'not_enough_data')
+STATUS_LABEL = {'past_limit': 'Past your limit', 'near_limit': 'Near your limit',
+                'recovering_fine': 'Recovering fine', 'not_enough_data': 'Not enough data yet'}
+
+
+def register_volume_provider(provider):
+    """A main_muscle_status(title, cutoff) provider (recoverable_volume.py), registered by
+    training_integration.enable() (#339). With none registered, advice behaves as if it
+    were unavailable."""
+    global _volume_provider
+    _volume_provider = provider
 
 
 def stamp(value):
@@ -122,6 +136,7 @@ class AdviceView(BaseModel):
     evidence: dict
     suppressed: bool
     decision: dict | None
+    cause: str | None = None
 
 
 class OutcomeView(BaseModel):
@@ -224,7 +239,71 @@ def history(conn, data, host, cutoff):
     return len(grouped), samples
 
 
-def recommend(data, context, total, samples, feedback, rest):
+def volume_status(data, cutoff):
+    """The lift's main-muscle recoverable-volume status as of cutoff (#339), JSON-safe.
+
+    No provider, or any failure reading or shaping its result, gives 'unavailable' rather
+    than raising: session advice must behave exactly as before #339 when the status can't
+    be read."""
+    if _volume_provider is None:
+        return dict(status='unavailable', reason='no_provider')
+    try:
+        result = _volume_provider.main_muscle_status(data.title, cutoff)
+        result = json.loads(json.dumps(result, default=str, allow_nan=False))
+    except Exception:
+        logging.getLogger(__name__).error('Could not read recoverable-volume status from the dashboard data')
+        return dict(status='unavailable', reason='provider_error')
+    if not isinstance(result, dict) or result.get('status') not in ('available', 'no_main_muscle'):
+        return dict(status='unavailable', reason='invalid_result')
+    if result['status'] == 'available' and result.get('muscle_status') not in VOLUME_STATUSES:
+        return dict(status='unavailable', reason='invalid_result')
+    return result
+
+
+def _sign_label(sign):
+    kind = sign.get('kind')
+    if kind == 'e1rm_drop':
+        return f"estimated-max drop on {sign.get('title')} ({sign.get('drop_pct'):.1f}%)"
+    if kind == 'tired':
+        return 'tiredness or poor recovery 3+'
+    if kind == 'soreness':
+        return 'soreness 3+'
+    if kind == 'joint_above_usual':
+        return f"{sign.get('region')} joints above your usual"
+    return (kind or '').replace('_', ' ')
+
+
+def _signs_text(evidence):
+    parts = []
+    for session in evidence or []:
+        signs = session.get('signs') or []
+        if not signs:
+            continue
+        date_str = str(session.get('date'))[:10]
+        parts.append(f"{date_str} – {', '.join(_sign_label(s) for s in signs)}")
+    return ' Signs: ' + '; '.join(parts) if parts else ''
+
+
+def volume_reason(volume):
+    """Plain-text reason for the #339 recoverable-volume status, never raising."""
+    status = volume.get('status')
+    if status == 'unavailable':
+        return 'Muscle recoverable-volume status was unavailable, so it did not affect this advice.'
+    if status == 'no_main_muscle':
+        return 'This lift has no main muscle in its muscle split, so recoverable-volume status did not affect this advice.'
+    main = volume.get('main_muscles') or []
+    if len(main) <= 1:
+        m = volume.get('muscle')
+        s = volume.get('muscle_status')
+        return f"Main muscle {m}: {STATUS_LABEL[s]} (provisional rule)." + _signs_text((volume.get('evidence') or {}).get(m))
+    statuses = volume.get('statuses') or {}
+    tied = '; '.join(f"{m} – {STATUS_LABEL[statuses[m]]}" for m in main)
+    m = volume.get('muscle')
+    return (f"Main muscles (tied share): {tied}. The worse status applies (provisional rule)."
+            + _signs_text((volume.get('evidence') or {}).get(m)))
+
+
+def recommend(data, context, total, samples, feedback, rest, volume=None):
     today = next((r for r in context['checkins'] if str(r['date'])==data.local_date.isoformat()),None)
     def rating(key):
         v = today.get(key) if today else None
@@ -282,6 +361,25 @@ def recommend(data, context, total, samples, feedback, rest):
         reasons.append(f'{MIN_TREND} comparable sessions sustained the same set count without recorded effort overshooting the saved targets.')
     else:
         reasons.append('No supported reason for a specific volume change was identified from the available inputs.')
+    volume = volume or dict(status='unavailable', reason='no_provider')
+    cause = 'session_rules'
+    vs = volume.get('muscle_status') if volume.get('status') == 'available' else None
+    reasons.append(volume_reason(volume))
+    if action != 'review':
+        if vs == 'past_limit' and action != 'reduce_set':
+            cause = 'recoverable_volume'
+            label = f"{volume['muscle']}: {STATUS_LABEL['past_limit']}."
+            if n > 1:
+                action = 'reduce_set'
+                proposed['working_sets'] = n - 1
+                message = ('Consider one fewer back-off set today, retaining the top set and intended effort. ' if any(s.ts for s in data.sets)
+                           else 'Consider one fewer working set today, keeping the intended reps and effort. ') + label
+            else:
+                action, message = 'review', 'Review the single working set’s rep/effort target rather than adding work. ' + label
+        elif vs == 'near_limit' and action == 'optional_set':
+            cause = 'recoverable_volume'
+            action, proposed['working_sets'] = 'hold', n
+            message = f"Keep the written sets today; no extra set is suggested. {volume['muscle']}: {STATUS_LABEL['near_limit']}."
     suppressed = any(d['action']=='dismiss' and d['recommendation_action']==action for d in feedback)
     if suppressed:
         reasons.append('You recently dismissed a similar suggestion; it is collapsed until you choose to review it.')
@@ -290,8 +388,9 @@ def recommend(data, context, total, samples, feedback, rest):
                      comparable_exposures=len(samples),recent_exposures=samples[-6:],feedback=feedback,
                      history_cutoff=data.workout_start.isoformat(),timing='daily ratings are date-only; evidence captured at request time')
     evidence['break'] = rest
+    evidence['recoverable_volume'] = volume
     return dict(model_version=VERSION,title=data.title,action=action,message=message,proposed=proposed,
-        confidence='tentative',reasons=reasons,limitations=limits,suppressed=suppressed,evidence=evidence)
+        confidence='tentative',reasons=reasons,limitations=limits,suppressed=suppressed,evidence=evidence,cause=cause)
 
 
 def view(conn, row):
@@ -310,6 +409,7 @@ def create(data, *, now=None):
     if data.started or cutoff is None or cutoff>now or now-cutoff>timedelta(days=1) or abs((data.local_date-now.date()).days)>1:
         raise AdviceError('New advice is available only before this movement starts in a current workout.',422)
     host=host_context(data.local_date,data.exercise_template_id,cutoff)
+    volume=volume_status(data,cutoff)
     with closing(get_db()) as conn, conn:
         conn.execute('BEGIN IMMEDIATE')
         if conn.execute('SELECT 1 FROM workout_saves WHERE client_workout_id=?',(str(data.session_id),)).fetchone():
@@ -338,7 +438,7 @@ def create(data, *, now=None):
                 saved_working_sets=observed['actual']['working_sets'] if observed else None,
                 outcome_linked_to_this_decision=linked,
                 matched_intended_sets=observed['matched_intended_sets'] if linked else None))
-        snapshot=recommend(data,host,total,samples,feedback,rest)
+        snapshot=recommend(data,host,total,samples,feedback,rest,volume)
         snapshot['evidence']['captured_at']=now.isoformat()
         identifier=str(uuid4())
         conn.execute('INSERT INTO session_advisories (id,session_id,exercise_id,exercise_template_id,workout_start,local_date,created_at,request,snapshot) VALUES (?,?,?,?,?,?,?,?,?)',

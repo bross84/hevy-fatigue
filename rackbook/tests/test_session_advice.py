@@ -16,12 +16,31 @@ from rackbook.database import get_db
 NOW=datetime(2026,11,5,15,tzinfo=timezone.utc)
 
 
+class FakeProvider:
+    """A #339 volume-status provider standing in for recoverable_volume.py: records every
+    call and returns a given result, or raises."""
+    def __init__(self,result=None,*,raises=False):
+        self.result=result;self.raises=raises;self.calls=[]
+
+    def main_muscle_status(self,title,cutoff):
+        self.calls.append((title,cutoff))
+        if self.raises:
+            raise RuntimeError('boom')
+        return self.result
+
+
+def fake_volume(muscle_status,muscle='Lats'):
+    return dict(status='available',model_version='recoverable-volume-status-v1',cutoff='2026-01-01T00:00:00+00:00',
+        main_muscles=[muscle],muscle=muscle,muscle_status=muscle_status,statuses={muscle:muscle_status},evidence={muscle:[]})
+
+
 class AdviceCase(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.host=Path(self.tmp.name)/'host.db'
         env=patch.dict(os.environ,RACKBOOK_DB_PATH=str(Path(self.tmp.name)/'logging.db'),HEVY_FATIGUE_DB_PATH=str(self.host))
         env.start();self.addCleanup(env.stop);main.initialize()
+        advice.register_volume_provider(None);self.addCleanup(advice.register_volume_provider,None)
         with closing(sqlite3.connect(self.host)) as db, db:
             db.executescript('''CREATE TABLE daily_readiness(date TEXT PRIMARY KEY,tiredness INTEGER,perceived_recovery INTEGER,
                 sore_quad_dom INTEGER,sore_posterior INTEGER,sore_upper_push INTEGER,sore_upper_pull INTEGER,joint_upper INTEGER,joint_lower INTEGER);
@@ -166,9 +185,97 @@ class AdviceCase(unittest.TestCase):
                     VALUES (?,?,?,?,?,?)''',('sq',e1rm,220,5,6,at.isoformat()))
         self.assertEqual(advice.create(self.data,now=NOW)['action'],'reduce_set')
 
-    def test_snapshot_model_version_is_v2(self):
+    def test_snapshot_model_version_is_v3(self):
         row=advice.create(self.data,now=NOW)
-        self.assertEqual(row['model_version'],'provisional-session-v2')
+        self.assertEqual(row['model_version'],'provisional-session-v3')
+
+    def test_near_limit_blocks_an_optional_set(self):
+        advice.register_volume_provider(FakeProvider(fake_volume('near_limit')))
+        self.checkin(0,1);self.seed_history(3);self.data.exercise_id='another'
+        with closing(get_db()) as db, db:
+            for i in range(3):
+                actual=[dict(exercise_template_id='sq',sets=[dict(review=dict(rpe_source='entered')) for _ in range(3)])]
+                db.execute('INSERT INTO session_reviews VALUES (?,?,?,?,?)',(f'workout-{i}',NOW.isoformat(),'{}',json.dumps(actual),'{}'))
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual((row['action'],row['proposed']['working_sets'],row['cause']),('hold',3,'recoverable_volume'))
+        self.assertTrue(any('Lats: Near your limit' in r for r in row['reasons']))
+
+    def test_near_limit_with_an_unaffected_hold_keeps_session_rules_cause(self):
+        advice.register_volume_provider(FakeProvider(fake_volume('near_limit')))
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['action'],'hold')
+        self.assertEqual(row['cause'],'session_rules')
+
+    def test_past_limit_reduces_a_set(self):
+        advice.register_volume_provider(FakeProvider(fake_volume('past_limit')))
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual((row['action'],row['proposed']['working_sets'],row['cause']),('reduce_set',2,'recoverable_volume'))
+        self.assertTrue(row['message'].endswith('Lats: Past your limit.'))
+
+    def test_past_limit_with_a_single_working_set_reviews_instead(self):
+        advice.register_volume_provider(FakeProvider(fake_volume('past_limit')))
+        self.data.sets=[advice.PlannedSet(reps=5,rpe=6)]
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['action'],'review')
+        self.assertEqual(row['cause'],'recoverable_volume')
+
+    def test_past_limit_already_reduced_by_tiredness_keeps_session_rules_cause(self):
+        advice.register_volume_provider(FakeProvider(fake_volume('past_limit')))
+        self.checkin(3,0)
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['action'],'reduce_set')
+        self.assertEqual(row['cause'],'session_rules')
+
+    def test_pain_overrides_past_limit_and_keeps_session_rules_cause(self):
+        advice.register_volume_provider(FakeProvider(fake_volume('past_limit')))
+        self.data.pain=True
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual((row['action'],row['cause'],row['proposed']['working_sets']),('review','session_rules',3))
+
+    def test_no_provider_provider_error_and_bad_shapes_behave_like_before_339(self):
+        baseline=advice.create(self.data,now=NOW)
+        for provider,expected_reason in (
+            (None,'no_provider'),
+            (FakeProvider(raises=True),'provider_error'),
+            (FakeProvider('not a dict'),'invalid_result'),
+        ):
+            advice.register_volume_provider(provider)
+            self.data.session_id=uuid4()
+            row=advice.create(self.data,now=NOW)
+            self.assertEqual(row['action'],baseline['action'])
+            self.assertEqual(row['proposed'],baseline['proposed'])
+            self.assertEqual(row['cause'],'session_rules')
+            self.assertEqual(row['evidence']['recoverable_volume'],dict(status='unavailable',reason=expected_reason))
+        advice.register_volume_provider(FakeProvider(fake_volume('not_enough_data')))
+        self.data.session_id=uuid4()
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['action'],baseline['action'])
+        self.assertEqual(row['proposed'],baseline['proposed'])
+        self.assertEqual(row['cause'],'session_rules')
+        self.assertEqual(row['evidence']['recoverable_volume']['status'],'available')
+
+    def test_volume_status_is_read_as_of_the_advice_cutoff(self):
+        fake=FakeProvider(dict(status='no_main_muscle'))
+        advice.register_volume_provider(fake)
+        advice.create(self.data,now=NOW)
+        self.assertEqual(fake.calls,[('Squat',advice.stamp(self.data.workout_start))])
+
+    def test_snapshot_holds_the_volume_evidence_and_normalises_dates(self):
+        fake=FakeProvider(dict(status='available',muscle='Lats',muscle_status='recovering_fine',
+            main_muscles=['Lats'],statuses={'Lats':'recovering_fine'},cutoff='2026-01-01T00:00:00+00:00',
+            evidence={'Lats':[dict(id='s1',date=date(2026,1,1),signs=[])]}))
+        advice.register_volume_provider(fake)
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['model_version'],'provisional-session-v3')
+        self.assertEqual(row['evidence']['recoverable_volume']['status'],'available')
+        self.assertEqual(row['evidence']['recoverable_volume']['evidence']['Lats'][0]['date'],'2026-01-01')
+
+    def test_old_frozen_snapshot_without_cause_loads_as_none(self):
+        old=dict(id='x',model_version='provisional-session-v2',title='Squat',action='hold',
+            message='Keep the written session as the starting point; adjust by your usual judgement.',
+            proposed=dict(working_sets=3,reps=None,target_rpe=None),confidence='tentative',
+            reasons=[],limitations=[],evidence={},suppressed=False,decision=None)
+        self.assertIsNone(advice.AdviceView(**old).cause)
 
     def test_evening_workout_counts_on_its_own_local_day_across_utc_midnight(self):
         with patch.dict(os.environ,TZ='America/New_York'):

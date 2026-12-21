@@ -1130,7 +1130,9 @@ See ADR 0003 (Phase 3). Interface changes:
 - Host: `training_integration.hevy_mode()` (default `on`); `_execute`-level gates in `run_incremental_sync` and
   `trigger_sync_full` return `{"status": "paused"|"off"}` before any import or wipe. `host_history.py` (host) is
   registered with `rackbook.host_reader` by `training_integration.enable()`; it reads `WorkoutSession`/`WorkoutLog`
-  read-only, excludes `source='app'` sessions, and converts pounds to kg.
+  read-only, excludes `source='app'` sessions, and converts pounds to kg. `recoverable_volume.py` (host) is
+  registered with `rackbook.session_advice` by the same `training_integration.enable()` call (#339), as the
+  main-muscle recoverable-volume-status provider for live session advice.
 - The worker refreshes the picker catalog every six hours (`exercise_catalog_synced_at` in `app_settings`), only when On.
 
 ## Rest alerts follow-up (#254, local)

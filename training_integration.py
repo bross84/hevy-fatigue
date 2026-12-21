@@ -13,10 +13,14 @@ _host_started = False
 def enable():
     global _host_started
     _host_started = True
-    # Logging reads Hevy-only history through this provider, never by importing host tables (ADR 0003, Phase 3).
+    # Logging reads Hevy-only history and recoverable-volume status through these providers,
+    # never by importing host tables (ADR 0003, Phase 3; #339).
     import host_history
     from rackbook import host_reader
     host_reader.register(host_history)
+    import recoverable_volume
+    from rackbook import session_advice
+    session_advice.register_volume_provider(recoverable_volume)
 
 
 def hevy_mode():

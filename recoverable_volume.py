@@ -23,6 +23,7 @@ from __future__ import annotations
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import sqlite3
+import time
 
 import coaching_stress
 import database
@@ -543,3 +544,52 @@ def recoverable_volume_mrv(db, *, cutoff=None):
     result = mrv_ranges(sessions, credit_for, cutoff, n, checkins, joint_above, _tm_rows(cutoff))
     result['window_source'] = source
     return result
+
+
+# ── Provider for rackbook.session_advice (#339) ───────────────────────────────────────────
+
+_MUSCLE_STATUS_RANK = {'past_limit': 0, 'near_limit': 1, 'recovering_fine': 2, 'not_enough_data': 3}
+_STATUS_CACHE = {}
+_STATUS_CACHE_SECONDS = 600
+
+
+def pick_main_muscle(credit, status_result):
+    """Pure: the lift's main muscle(s) (#339) - those credited a full working set by `credit`
+    (`recoverable_volume.credit_lookup`'s per-title result) - and the worse of their #337
+    statuses. No main muscle (`no_main_muscle`) when `credit` is None/{} or no muscle reaches
+    `muscle_groups.LARGEST_SHARE_CREDIT` (unmapped or conditioning); `status_result` is never
+    read in that case. On a tie, the worse status wins; an equal status keeps the first muscle
+    in `muscle_groups.MUSCLE_GROUPS` order."""
+    main = [m for m in muscle_groups.MUSCLE_GROUPS if credit and credit.get(m, 0) >= muscle_groups.LARGEST_SHARE_CREDIT]
+    if not main:
+        return dict(status='no_main_muscle', model_version=STATUS_VERSION, main_muscles=[])
+    statuses = {m: status_result['muscles'][m]['status'] for m in main}
+    muscle = min(main, key=lambda m: _MUSCLE_STATUS_RANK[statuses[m]])
+    return dict(status='available', model_version=STATUS_VERSION, cutoff=status_result['cutoff'],
+                main_muscles=main, muscle=muscle, muscle_status=statuses[muscle], statuses=statuses,
+                reasons={m: status_result['muscles'][m]['reason'] for m in main},
+                evidence={m: status_result['muscles'][m]['sessions'] for m in main})
+
+
+def _cached_status(db, cutoff):
+    """`recoverable_volume_status(db, cutoff=cutoff)`, cached for `_STATUS_CACHE_SECONDS` under
+    the newest `cutoff` only: the lifts of one workout share a cutoff, so its history loads
+    once per workout, not once per lift. A different cutoff drops the old entry and reloads."""
+    key = cutoff.isoformat()
+    now = time.monotonic()
+    cached = _STATUS_CACHE.get(key)
+    if cached is not None and now - cached[0] < _STATUS_CACHE_SECONDS:
+        return cached[1]
+    result = recoverable_volume_status(db, cutoff=cutoff)
+    _STATUS_CACHE.clear()
+    _STATUS_CACHE[key] = (now, result)
+    return result
+
+
+def main_muscle_status(title, cutoff):
+    """Provider for rackbook.session_advice (#339): the lift's main-muscle status as of cutoff."""
+    with database.SessionLocal() as db:
+        credit = credit_lookup(db, [title])(title)
+        if not credit:
+            return pick_main_muscle(credit, None)
+        return pick_main_muscle(credit, _cached_status(db, cutoff))
