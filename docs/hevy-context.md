@@ -3017,3 +3017,22 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
   their old model version. This step adds no route, no table and no screen/JavaScript change: the
   live workout already shows advice `message`/`reasons` as plain text, so the new wording (the
   muscle, its status and its evidence) shows up without a UI change.
+
+## Recoverable volume card on the dashboard (2026-12-21; #340)
+
+- `GET /api/recoverable-volume` is a thin route over `recoverable_volume.recoverable_volume_card()`,
+  which reads the #337 status and #338 MRV ranges as of one cutoff. `card_rows()` is the pure half: one
+  row per muscle credited in the window. Signs are sent only for a muscle near or past its limit, and
+  never from before a break. A range is sent only when it was counted the same way as the row (RPE 7+, or
+  all sets with RPEs missing). No table and no writes.
+- `static/recoverable-volume.js` draws the card under Pattern stress: a front and back body figure drawn
+  in the file (nothing fetched), a headline, and bars. Flagged muscles lead, then the most hard sets.
+  Figure brightness and bar length share the card's highest count (or range) as their scale, so they
+  compare muscles within this window and are not a share of a limit. "Recovering fine" is said once, in
+  the headline. The back figure's rear shoulder belongs to Back, matching the muscle-group definition.
+- An earlier table version was rejected as too plain for the space it took.
+- The smoothed fatigue score is shown as context only (higher is more fatigued) and changes no status.
+- The card loads with the dashboard and again when the window regains focus. A failed read shows
+  "unavailable" on this card and leaves the rest of the dashboard alone.
+- The card can stay quiet for a long time: signs need check-ins on training days, and an MRV range needs two turning
+  points. The 2026-12-21 data copy had none, so no range showed.

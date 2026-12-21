@@ -2574,3 +2574,17 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   "→ Squat, Low Bar w/ Belt" with "1/6"; Down stepped to the next match and Enter added it to that box; before
   typing, Down showed "Squat (Barbell)" and hid the placeholder. Nothing saved. Not checked: physical phone,
   deployed data.
+
+## Recoverable volume card release evidence (2026-12-21, local; #340)
+
+- `tests/test_recoverable_volume_card.py`: untrained muscles hidden, signs only when near or past, signs before a
+  break left out, ranges only compared with the same counting method, break days, no microcycle.
+- `node tests/test_recoverable_volume_card_ui.cjs`: figure, headline, order, bars, range marker, reasons, missing-RPE
+  label, empty and failed states, exercise names as text, help stays open on refresh.
+- Python suites at baseline (7 known `test_host_lifespan` failures; missing `pywebpush`, #300). All `.cjs` tests pass.
+- Dev container (data copy, port 8136): real card at 1600px and 375px, light and dark, no sideways overflow or
+  console errors; hover picks out the same muscle in the figure and bars; route answers in about 0.4s. Flagged and
+  range looks were checked with made-up rows, because the data copy has none.
+- `tools/check_dashboard_layout_browser.py` does not pass on the previous commit either (#356), so it did not finish.
+  With its stale limits relaxed, the card positions passed at 2560px and it then stopped at a missing "8 Weeks" button.
+- Not checked: physical phone, deployed data.

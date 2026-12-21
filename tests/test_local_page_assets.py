@@ -39,7 +39,7 @@ class LocalPageAssetsTest(unittest.TestCase):
         # #315 step 1: the dashboard's styles moved out of the page; the page links them where the block was.
         page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("<style", page)
-        self.assertIn('<link rel="stylesheet" href="/static/dashboard.css?v=2">', page.split("</head>")[0])
+        self.assertIn('<link rel="stylesheet" href="/static/dashboard.css?v=3">', page.split("</head>")[0])
         self.assertTrue((ROOT / "static" / "dashboard.css").is_file())
 
     def test_settings_and_ai_chat_scripts_load_in_order(self):
@@ -52,7 +52,7 @@ class LocalPageAssetsTest(unittest.TestCase):
         self.assertTrue(body.rstrip().endswith('<script src="/static/trial-backup-settings.js?v=1"></script>\n</body>\n</html>'))
         # #315 steps 4-7: Exercises sets up its listeners when it runs, so it loads after the markup; the other screens follow, just before the
         # page script.
-        self.assertIn('<script src="/static/exercises.js?v=2"></script>\n<script src="/static/trends.js?v=2"></script>\n<script src="/static/dashboard-cards.js?v=1"></script>\n<script src="/static/checkin.js?v=1"></script>\n<script src="/static/hevy-sync.js?v=1"></script>\n<script src="/static/log-tab.js?v=1"></script>\n<script src="/static/movement-trend.js?v=1"></script>\n<script>\n', body)
+        self.assertIn('<script src="/static/exercises.js?v=2"></script>\n<script src="/static/trends.js?v=2"></script>\n<script src="/static/dashboard-cards.js?v=2"></script>\n<script src="/static/checkin.js?v=1"></script>\n<script src="/static/hevy-sync.js?v=1"></script>\n<script src="/static/log-tab.js?v=1"></script>\n<script src="/static/movement-trend.js?v=1"></script>\n<script>\n', body)
         for name in ("settings.js", "ai-chat.js", "workouts.js", "exercises.js", "trends.js", "dashboard-cards.js", "checkin.js", "hevy-sync.js", "log-tab.js", "movement-trend.js", "trial-backup-settings.js"):
             self.assertTrue((ROOT / "static" / name).is_file())
 

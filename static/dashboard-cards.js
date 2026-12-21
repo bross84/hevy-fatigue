@@ -321,6 +321,7 @@ window.addEventListener('focus', () => {
   if (document.getElementById('tab-dashboard').classList.contains('active')) {
     WeeklyReview.load(document.getElementById('weekly-review-card'));
     JointCall.loadNotice(document.getElementById('joint-call-notice'));
+    RecoverableVolume.load(document.getElementById('dashboard-volume-card'), ensureTrainingLoadPayload);
   }
 });
 async function loadTodayWorkoutPreview() {
@@ -362,6 +363,7 @@ async function loadTrainingLoadCard() {
   loadTodayWorkoutPreview();
   WeeklyReview.load(document.getElementById('weekly-review-card'));
   JointCall.loadNotice(document.getElementById('joint-call-notice'));
+  RecoverableVolume.load(document.getElementById('dashboard-volume-card'), ensureTrainingLoadPayload);
   const dashboardWrap = document.querySelector('.dashboard-wrap');
   if (!dashboardWrap) return;
   try {

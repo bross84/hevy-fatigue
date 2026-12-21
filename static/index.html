@@ -14,6 +14,7 @@
 <script src="/training/static/weekly-summary.js?v=1"></script>
 <script src="/static/daily-coach.js?v=6"></script>
 <script src="/static/joint-call.js?v=1"></script>
+<script src="/static/recoverable-volume.js?v=1"></script>
 <script src="/static/ai-context.js?v=1"></script>
 <script src="/static/session-log-text.js?v=1"></script>
 <script src="/static/dashboard-data.js?v=1"></script>
@@ -24,7 +25,7 @@
 <script src="/static/workouts.js?v=1"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
-<link rel="stylesheet" href="/static/dashboard.css?v=2">
+<link rel="stylesheet" href="/static/dashboard.css?v=3">
 </head>
 <body class="host-workspace">
 
@@ -164,6 +165,11 @@
 
       <div class="dashboard-card" id="dashboard-pattern-card">
         <h2 class="dashboard-card-title">Pattern stress</h2>
+        <div class="loading-wrap"><span class="spinner"></span></div>
+      </div>
+
+      <div class="dashboard-card" id="dashboard-volume-card">
+        <h2 class="dashboard-card-title">Recoverable volume</h2>
         <div class="loading-wrap"><span class="spinner"></span></div>
       </div>
 
@@ -770,7 +776,7 @@
 
 <script src="/static/exercises.js?v=2"></script>
 <script src="/static/trends.js?v=2"></script>
-<script src="/static/dashboard-cards.js?v=1"></script>
+<script src="/static/dashboard-cards.js?v=2"></script>
 <script src="/static/checkin.js?v=1"></script>
 <script src="/static/hevy-sync.js?v=1"></script>
 <script src="/static/log-tab.js?v=1"></script>

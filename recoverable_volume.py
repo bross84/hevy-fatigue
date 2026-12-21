@@ -593,3 +593,45 @@ def main_muscle_status(title, cutoff):
         if not credit:
             return pick_main_muscle(credit, None)
         return pick_main_muscle(credit, _cached_status(db, cutoff))
+
+
+# ── Dashboard card (#340) ─────────────────────────────────────────────────────────────────
+
+def card_rows(status, mrv):
+    """Dashboard card rows (#340) from a `volume_status` and an `mrv_ranges` result: one row per
+    muscle credited in the window, in MUSCLE_GROUPS order. Signs are only given for a muscle near
+    or past its limit, and never from before a break the status itself set aside. Pure."""
+    volume = status['volume']
+    if volume['status'] == 'no_microcycle':
+        return []
+    window_days = [local_day.local_day(s['date']) for s in volume['window']['sessions']]
+    rows = []
+    for muscle in muscle_groups.MUSCLE_GROUPS:
+        counted = volume['muscles'][muscle]
+        if not counted['credited_sets']:
+            continue
+        state = status['muscles'][muscle]
+        sessions = state['sessions'] if state['status'] in ('near_limit', 'past_limit') else []
+        if len(sessions) == 2 and _split_by_break(
+                window_days, *(local_day.local_day(s['date']) for s in sessions)):
+            sessions = sessions[1:]
+        ranges = mrv['muscles'][muscle]
+        # A range is only comparable with a count made the same way, so follow the row's method.
+        found = ranges['range'] if counted['method'] == 'rpe_7_plus' else ranges['fallback_range']
+        rows.append(dict(muscle=muscle, hard_sets=counted['hard_sets'], method=counted['method'],
+                         status=state['status'],
+                         signs=[dict(date=s['date'], signs=s['signs']) for s in sessions if s['signs']],
+                         range=dict(low=found['low'], high=found['high']) if found else None))
+    return rows
+
+
+def recoverable_volume_card(db, *, cutoff=None):
+    """Everything the dashboard's Recoverable volume card shows (#340), as of one cutoff."""
+    cutoff = cutoff or datetime.now(timezone.utc)
+    status = recoverable_volume_status(db, cutoff=cutoff)
+    mrv = recoverable_volume_mrv(db, cutoff=cutoff)
+    window, rest = status['volume']['window'], status['rest_days_before_cutoff']
+    return dict(provisional=True, cutoff=status['cutoff'], status=status['volume']['status'],
+                session_count=window['session_count'] if window else None,
+                break_days=rest if rest is not None and rest >= BREAK_REST_DAYS else None,
+                rows=card_rows(status, mrv))

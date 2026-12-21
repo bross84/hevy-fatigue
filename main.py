@@ -25,6 +25,7 @@ import coaching_digest
 import coaching_equipment
 import coaching_provider
 import program_setup_draft
+import recoverable_volume
 import coaching_stream
 import exercise_metrics
 import weekly_coaching
@@ -1637,6 +1638,13 @@ def weekly_review_card(plan_id: str, db: Session = Depends(get_db)):
         return weekly_review.review(db, plan_id)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+# ── Recoverable volume card (#340) ────────────────────────────────────────────
+
+@app.get('/api/recoverable-volume')
+def recoverable_volume_card(db: Session = Depends(get_db)):
+    return recoverable_volume.recoverable_volume_card(db)
 
 
 # ── Joint baseline (#154) ─────────────────────────────────────────────────────
