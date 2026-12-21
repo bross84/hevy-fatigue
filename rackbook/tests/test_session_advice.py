@@ -35,9 +35,9 @@ class AdviceCase(unittest.TestCase):
             db.execute('INSERT OR REPLACE INTO daily_readiness(date,tiredness,perceived_recovery,joint_upper) VALUES (?,?,?,?)',
                 ((NOW.date()+timedelta(days=offset)).isoformat(),tiredness,recovery,joint))
 
-    def seed_history(self,count=3,*,rpe=6,target=6,confirmed=False,future=False):
+    def seed_history(self,count=3,*,rpe=6,target=6,confirmed=False,future=False,end_offset=1):
         for i in range(count):
-            at=NOW+timedelta(days=1) if future else NOW-timedelta(days=count-i)
+            at=NOW+timedelta(days=1) if future else NOW-timedelta(days=end_offset+count-1-i)
             workout_id=f'workout-{i}'
             with closing(get_db()) as db, db:
                 for n in range(3):
@@ -90,9 +90,94 @@ class AdviceCase(unittest.TestCase):
                 db.execute('INSERT INTO session_reviews VALUES (?,?,?,?,?)',(f'workout-{i}',NOW.isoformat(),'{}',json.dumps(actual),'{}'))
         self.assertEqual(advice.create(self.data,now=NOW)['action'],'optional_set')
 
-    def test_overshoots_can_support_a_suggestion_without_a_complete_daily_rating(self):
+    def test_overshoot_alone_holds_with_the_lighter_weight_note(self):
         self.seed_history(2,rpe=7)
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['action'],'hold')
+        self.assertEqual(row['proposed']['working_sets'],3)
+        self.assertIn('start lighter',row['message'])
+
+    def test_overshoot_with_high_tiredness_still_reduces_a_set(self):
+        self.checkin(3,0)
+        self.seed_history(2,rpe=7)
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['action'],'reduce_set')
+        self.assertEqual(row['proposed']['working_sets'],2)
+        self.assertTrue(any('high-fatigue threshold' in r for r in row['reasons']))
+        self.assertTrue(any('RPE above their saved targets' in r for r in row['reasons']))
+
+    def test_break_of_four_days_drops_pre_break_overshoot_evidence(self):
+        self.seed_history(2,rpe=7,end_offset=5)
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['action'],'hold')
+        self.assertTrue(row['evidence']['break']['found'])
+        self.assertEqual(row['evidence']['break']['rest_days'],4)
+        self.assertTrue(any('without training before today' in r for r in row['reasons']))
+
+    def test_break_of_three_days_does_not_clear_overshoot_evidence(self):
+        self.seed_history(2,rpe=7,end_offset=4)
+        row=advice.create(self.data,now=NOW)
+        self.assertFalse(row['evidence']['break']['found'])
+        self.assertEqual(row['action'],'hold')
+        self.assertEqual(row['proposed']['working_sets'],3)
+        self.assertIn('start lighter',row['message'])
+
+    def test_break_does_not_prevent_a_reduce_from_todays_checkin(self):
+        self.checkin(3,0)
+        self.seed_history(2,rpe=7,end_offset=5)
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['action'],'reduce_set')
+        self.assertEqual(row['proposed']['working_sets'],2)
+        self.assertTrue(row['evidence']['break']['found'])
+
+    def test_host_only_workout_prevents_a_break(self):
+        self.seed_history(2,rpe=7,end_offset=5)
+        at=NOW-timedelta(days=2)
+        with closing(sqlite3.connect(self.host)) as db, db:
+            db.execute('INSERT INTO workout_sessions VALUES (?,?,?)',('other',at.isoformat(),at.date().isoformat()))
+        row=advice.create(self.data,now=NOW)
+        self.assertFalse(row['evidence']['break']['found'])
+
+    def test_non_ts_decline_under_five_percent_does_not_reduce(self):
+        self.seed_history(3)
+        with closing(get_db()) as db, db:
+            for i,weight in enumerate((100,98,96)):
+                db.execute('UPDATE logged_sets SET weight_kg=? WHERE hevy_workout_id=?',(weight,f'workout-{i}'))
+        self.assertEqual(advice.create(self.data,now=NOW)['action'],'hold')
+
+    def test_non_ts_decline_of_six_percent_reduces_a_set(self):
+        self.seed_history(3)
+        with closing(get_db()) as db, db:
+            for i,weight in enumerate((100,97,94)):
+                db.execute('UPDATE logged_sets SET weight_kg=? WHERE hevy_workout_id=?',(weight,f'workout-{i}'))
         self.assertEqual(advice.create(self.data,now=NOW)['action'],'reduce_set')
+
+    def test_ts_decline_of_three_percent_reduces_a_set(self):
+        self.data.sets[0].ts=True
+        for i,e1rm in enumerate((300,295,290)):
+            at=NOW-timedelta(days=3-i)
+            workout_id=f'ts-{i}'
+            with closing(get_db()) as db, db:
+                for n in range(3):
+                    db.execute('''INSERT INTO logged_sets(hevy_workout_id,workout_start,exercise_template_id,
+                        exercise_title,set_number,set_type,weight_kg,reps,rpe,target_rpe,is_ts) VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+                        (workout_id,at.isoformat(),'sq','Squat',n+1,'normal',100,5,6,6,1 if n==0 else 0))
+                db.execute('''INSERT INTO training_max_history(exercise_template_id,e1rm_lb,weight_lb,reps,rpe,set_at)
+                    VALUES (?,?,?,?,?,?)''',('sq',e1rm,220,5,6,at.isoformat()))
+        self.assertEqual(advice.create(self.data,now=NOW)['action'],'reduce_set')
+
+    def test_snapshot_model_version_is_v2(self):
+        row=advice.create(self.data,now=NOW)
+        self.assertEqual(row['model_version'],'provisional-session-v2')
+
+    def test_evening_workout_counts_on_its_own_local_day_across_utc_midnight(self):
+        with patch.dict(os.environ,TZ='America/New_York'):
+            cutoff=datetime(2026,6,10,14,0,tzinfo=timezone.utc)
+            evening=datetime(2026,6,5,3,35,tzinfo=timezone.utc)  # 11:35pm Eastern on June 4
+            result=advice.break_before(cutoff,[evening])
+            self.assertEqual(result['last_workout_local_date'],'2026-06-04')
+            self.assertEqual(result['rest_days'],5)
+            self.assertTrue(result['found'])
 
     def test_pain_and_joint_flags_do_not_generate_increases(self):
         self.checkin(0,0,joint=3);self.seed_history(3,confirmed=True)

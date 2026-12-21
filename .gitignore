@@ -8,3 +8,6 @@ data/analysis/
 *.log
 artifacts/
 rest-alert-vapid.pem
+
+# Local dev-copy refresh script (kept at the repo root, not in git)
+/dev-copy.ps1
