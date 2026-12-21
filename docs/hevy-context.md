@@ -2930,3 +2930,37 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
 - Nothing is stored: the count is always derived fresh from history and the current muscle splits, so
   correcting a split corrects history immediately. This step adds no route and no screen — #337/#338/#340
   build on it.
+
+## Recoverable volume: signs and status per muscle group (2026-12-20; #337)
+
+- `recoverable_volume.recoverable_volume_status()` gives each of the 10 muscle groups a provisional
+  status after every session: **Recovering fine**, **Near your limit**, **Past your limit**, or **Not
+  enough data yet**, each with the evidence behind it. Descriptive only — no prescriptions change here,
+  and nothing shows on screen yet (#340 builds the display).
+- Four fatigue **signs**, each day/session a muscle was credited working sets can carry any of them:
+  - **Estimated-max drop**: a lift with TS history (`training_max_history`) compares TS e1RMs only, and
+    signs at 3%+ below the average of its last 3 comparable sessions in the preceding 12 weeks (2+
+    needed). A session without a matching TS row is skipped — not scored, not part of the baseline —
+    which is how speed days drop out with no label. Every other lift compares the standard session
+    e1RM (`rackbook.stress_index.session_anchor`, same as #336's hard-set RPE rule) and needs a 5%+
+    drop in **2 comparable sessions in a row**; the sign lands on the second. The baseline ignores
+    breaks (pre-break sessions still set the lift's normal strength).
+  - **Tiredness or poor recovery**: that day's `tiredness` or `perceived_recovery` check-in at 3+,
+    counted for every muscle trained that session.
+  - **Joint above usual**: the #154 joint baseline's replay says the day's upper or lower check-in is
+    above personal usual (reused via `joint_baseline.replay_region`, never re-implemented). Upper covers
+    Chest/Lats/Back/Shoulders/Biceps/Triceps, lower covers Quads/Glutes/Hamstrings/Calves/Back. Joint
+    notice/review and lift holds are unchanged.
+  - **Soreness**: that day's soreness check-in at 3 (Significant) or 4 (Severe), mapped by pattern
+    (quad-dominant, posterior, upper push, upper pull, arms) to its muscles.
+  - A missing check-in never counts as a zero; it simply gives no sign.
+- **Status rules** (provisional): a muscle needs 2+ sessions crediting it in the #336 window to have a
+  status at all. **Near your limit**: a sign in each of its last 2 consecutive sessions, or 2 different
+  signs in the latest one. **Past your limit**: the latest session shows 2+ different signs and the one
+  before it shows 1+. If the latest session shows no sign, the muscle reads **Recovering fine** whatever
+  came before. **A break** (#344's 4+ rest days) stops an earlier session from combining with a later
+  one — the status reads Recovering fine with reason `break` once 4+ rest days have passed since the
+  last workout — but never resets the e1RM baseline, the hard-set counts, or the MRV range (#338).
+- Nothing is stored: like #336, every result is a pure function of history, check-ins and joint
+  decisions as of a cutoff, so a split or joint-baseline correction corrects history immediately. This
+  step adds no route, no screen and no table — #338/#339/#340/#341 build on it.

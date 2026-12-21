@@ -1,14 +1,20 @@
-"""Recoverable volume: hard sets per muscle group, recomputed after every session (#191/#336).
+"""Recoverable volume: hard sets, and recoverable-volume status, per muscle group (#191/#336/#337).
 
 Counts, for each of the 10 muscle groups, the hard sets (working sets at RPE 7 or higher) done
-in the last N training sessions, where N is the current microcycle's day count. Results are
-always derived on demand from history and the current muscle splits; nothing here is stored, so
-a corrected split corrects history immediately.
+in the last N training sessions, where N is the current microcycle's day count, and (#337) derives
+a provisional recoverable-volume status (Recovering fine / Near your limit / Past your limit / Not
+enough data yet) from fatigue signs in the last two of those sessions: an e1RM drop, tiredness or
+poor recovery, a joint above its usual, and soreness. Results are always derived on demand from
+history, check-ins, joint baselines and the current muscle splits; nothing here is stored, so a
+corrected split or a joint-baseline decision corrects history immediately. Descriptive only: no
+prescriptions change here.
 
 This is a host module: it reads logging storage read-only through rackbook.config.database_path()
-and reuses rackbook's pure helpers (rackbook.weekly_call._sessions/_finished_at) and coaching's
+and reuses rackbook's pure helpers (rackbook.weekly_call._sessions/_finished_at,
+rackbook.stress_index.session_anchor, rackbook.session_advice.BREAK_REST_DAYS) and coaching's
 existing session merge (local exact sets preferred over Hevy imports). It reads host exercise
-mappings through the host's own SQLAlchemy session. Logging code never imports this module.
+mappings, check-ins and joint-baseline decisions through the host's own SQLAlchemy session, reusing
+joint_baseline's replay rather than re-implementing it. Logging code never imports this module.
 """
 from __future__ import annotations
 
@@ -17,28 +23,39 @@ from datetime import datetime, timedelta, timezone
 import sqlite3
 
 import coaching_stress
+import database
+import joint_baseline
 import muscle_groups
-from database import ExerciseMapping
-from rackbook import local_day, weekly_call
+from database import DailyReadiness, ExerciseMapping
+from rackbook import local_day, stress_index, weekly_call
 from rackbook.config import database_path
+from rackbook.session_advice import BREAK_REST_DAYS
 
 HARD_SET_RPE = 7.0
 LOOKBACK_DAYS = 60
 MODEL_VERSION = 'recoverable-volume-v1'
 
+STATUS_VERSION = 'recoverable-volume-status-v1'
+E1RM_DAYS = 84
+E1RM_BASELINE = 3
+E1RM_MIN = 2
+E1RM_DROP_TS = 3.0
+E1RM_DROP_OTHER = 5.0
+HIGH_RATING = 3
 
-def hard_sets(sessions, credit_for, cutoff, window_size):
-    """Hard-set counts per muscle group from merged sessions (oldest first), as of cutoff.
+JOINT_MUSCLES = {'upper': ('Chest', 'Lats', 'Back', 'Shoulders', 'Biceps', 'Triceps'),
+                 'lower': ('Quads', 'Glutes', 'Hamstrings', 'Calves', 'Back')}
+SORENESS_MUSCLES = {'sore_quad_dom': ('Quads',), 'sore_posterior': ('Glutes', 'Hamstrings', 'Back'),
+                     'sore_upper_push': ('Chest', 'Shoulders', 'Triceps'), 'sore_upper_pull': ('Lats', 'Back', 'Biceps'),
+                     'sore_arms': ('Biceps', 'Triceps')}
+
+
+def _training_sessions(sessions, credit_for, cutoff):
+    """Kept training sessions (oldest first), each dict(id, date, start_time, working=[(set, credit), ...]).
 
     Pure: no database access. `sessions` is what coaching._merged_sessions returns. `credit_for(title)`
     maps an exercise title to its per-muscle credit: {} for an unmapped exercise, or None for one
-    marked conditioning (skipped like a conditioning set). `window_size` is the microcycle's day
-    count; None or 0 means there is no microcycle to size the window from."""
-    cutoff_iso = cutoff.isoformat()
-    if not window_size:
-        return dict(model_version=MODEL_VERSION, status='no_microcycle', cutoff=cutoff_iso,
-                    window=None, muscles={}, unmapped_titles=[])
-
+    marked conditioning (skipped like a conditioning set)."""
     today = local_day.local_day(cutoff)
     training_sessions = []
     for session in sessions:
@@ -60,8 +77,21 @@ def hard_sets(sessions, credit_for, cutoff, window_size):
                 continue
             working.append((s, credit))
         if working:
-            training_sessions.append(dict(id=session['id'], date=session['date'], working=working))
+            training_sessions.append(dict(id=session['id'], date=session['date'], start_time=start_time, working=working))
+    return training_sessions
 
+
+def hard_sets(sessions, credit_for, cutoff, window_size):
+    """Hard-set counts per muscle group from merged sessions (oldest first), as of cutoff.
+
+    Pure: no database access. `window_size` is the microcycle's day count; None or 0 means there
+    is no microcycle to size the window from."""
+    cutoff_iso = cutoff.isoformat()
+    if not window_size:
+        return dict(model_version=MODEL_VERSION, status='no_microcycle', cutoff=cutoff_iso,
+                    window=None, muscles={}, unmapped_titles=[])
+
+    training_sessions = _training_sessions(sessions, credit_for, cutoff)
     window = training_sessions[-window_size:]
     stats = {muscle: dict(credited_sets=0, sets_without_rpe=0, hard_credit=0.0, all_credit=0.0)
              for muscle in muscle_groups.MUSCLE_GROUPS}
@@ -150,11 +180,200 @@ def credit_lookup(db, titles):
     return credit_for
 
 
-def recoverable_volume(db, *, cutoff=None):
-    """Hard-set counts per muscle group, derived fresh from history and the current splits."""
-    cutoff = cutoff or datetime.now(timezone.utc)
+# ── Recoverable-volume status: pure helpers (#337) ─────────────────────────────────────────
+
+def _lift_sets(session):
+    """{exercise_id: [sets]} from the session's working sets (a `_training_sessions` entry)."""
+    lifts = {}
+    for s, _credit in session['working']:
+        lifts.setdefault(s['exercise_id'], []).append(s)
+    return lifts
+
+
+def _standard_e1rm(sets):
+    """The standard session e1RM: the heaviest set with an entered RPE (#336's has_rpe rule);
+    blank or copied-target RPEs never anchor. None when no set has an entered RPE."""
+    converted = []
+    for s in sets:
+        has_rpe = s['actual_rpe'] is not None and s.get('rpe_source') != 'copied_target'
+        converted.append(dict(weight_kg=s['weight_kg'], reps=s['reps'], rpe=s['actual_rpe'] if has_rpe else None))
+    anchor = stress_index.session_anchor(converted)
+    return None if anchor is None else anchor['e1rm']
+
+
+def e1rm_signs(all_sessions, tm_rows, cutoff):
+    """{session_id: [dict(kind='e1rm_drop', exercise_id, title, drop_pct, compared)]} from e1RM drops.
+
+    Pure: no database access. `all_sessions` is the full `_training_sessions` list (the whole
+    lookback, not just the window), because baselines need older sessions. `tm_rows` are
+    training_max_history rows (dict(exercise_template_id, e1rm_lb, set_at)); a lift with any TS
+    row compares TS e1RMs only, matched to a session by start time, and skips sessions without one.
+    Every other lift compares the standard session e1RM. The baseline ignores breaks.
+    """
+    ts_lift_ids = {row['exercise_template_id'] for row in tm_rows}
+    ts_by_key = {}
+    for row in tm_rows:
+        start = coaching_stress.utc_start(row['set_at'])
+        if start is not None and start < cutoff:
+            ts_by_key[(row['exercise_template_id'], start)] = row['e1rm_lb']
+
+    by_lift = {}
+    for session in all_sessions:
+        day = local_day.local_day(session['date'])
+        for exercise_id, sets in _lift_sets(session).items():
+            if exercise_id in ts_lift_ids:
+                start = coaching_stress.utc_start(session.get('start_time'))
+                value = ts_by_key.get((exercise_id, start)) if start is not None else None
+                compared = 'top_set'
+            else:
+                value = _standard_e1rm(sets)
+                compared = 'standard'
+            if value is None:
+                continue
+            by_lift.setdefault(exercise_id, []).append(
+                dict(session=session, day=day, value=value, title=sets[0]['title'], compared=compared))
+
+    signs = {}
+    for exercise_id, entries in by_lift.items():
+        is_ts = exercise_id in ts_lift_ids
+        threshold = E1RM_DROP_TS if is_ts else E1RM_DROP_OTHER
+        prev_hit = False
+        for i, entry in enumerate(entries):
+            baseline = [e for e in entries[:i] if (entry['day'] - e['day']).days <= E1RM_DAYS][-E1RM_BASELINE:]
+            if len(baseline) < E1RM_MIN:
+                prev_hit = False
+                continue
+            avg = sum(e['value'] for e in baseline) / len(baseline)
+            drop_pct = (avg - entry['value']) / avg * 100
+            hit = drop_pct >= threshold
+            if hit if is_ts else (hit and prev_hit):
+                signs.setdefault(entry['session']['id'], []).append(
+                    dict(kind='e1rm_drop', exercise_id=exercise_id, title=entry['title'],
+                         drop_pct=round(drop_pct, 2), compared=entry['compared']))
+            prev_hit = hit
+    return signs
+
+
+def checkin_signs(session_date, checkin, joint_above):
+    """Fatigue signs from that day's check-in: tiredness/poor recovery, joint above usual, soreness.
+
+    Pure: no database access. `checkin` is that local date's daily_readiness row as a dict, or
+    None (a missing check-in gives no sign, never a zero). `joint_above` is {(region, date): bool}."""
+    signs = []
+    if checkin is not None:
+        tiredness, recovery = checkin.get('tiredness'), checkin.get('perceived_recovery')
+        if (tiredness is not None and tiredness >= HIGH_RATING) or (recovery is not None and recovery >= HIGH_RATING):
+            signs.append(dict(kind='tired', muscles='all_trained'))
+        for field, muscles in SORENESS_MUSCLES.items():
+            rating = checkin.get(field)
+            if rating is not None and rating >= HIGH_RATING:
+                signs.append(dict(kind='soreness', field=field, rating=rating, muscles=muscles))
+    for region, muscles in JOINT_MUSCLES.items():
+        if joint_above.get((region, session_date)):
+            signs.append(dict(kind='joint_above_usual', region=region, muscles=muscles))
+    return signs
+
+
+def _rest_days(a, b):
+    """Calendar days of rest strictly between local days a and b (a before b)."""
+    return (b - a).days - 1
+
+
+def _split_by_break(day_list, a_date, b_date):
+    """Whether any two neighbouring workout dates in [a_date, b_date] are BREAK_REST_DAYS+ apart."""
+    days = sorted({d for d in day_list if a_date <= d <= b_date})
+    return any(_rest_days(days[i], days[i + 1]) >= BREAK_REST_DAYS for i in range(len(days) - 1))
+
+
+def _evidence(session, muscle, signs_by_session):
+    return dict(id=session['id'], date=session['date'], signs=signs_by_session[session['id']].get(muscle, []))
+
+
+def volume_status(sessions, credit_for, cutoff, window_size, checkins, joint_above, tm_rows):
+    """Recoverable-volume status (#337) per muscle group: Recovering fine / Near your limit /
+    Past your limit / Not enough data yet, with the evidence behind it. Pure: no database access."""
+    cutoff_iso = cutoff.isoformat()
+    volume = hard_sets(sessions, credit_for, cutoff, window_size)
     today = local_day.local_day(cutoff)
-    start = today - timedelta(days=LOOKBACK_DAYS)
+    trained = _training_sessions(sessions, credit_for, cutoff)
+    rest = _rest_days(local_day.local_day(trained[-1]['date']), today) if trained else None
+
+    if volume['status'] == 'no_microcycle':
+        muscles = {muscle: dict(status='not_enough_data', reason='no_microcycle', sessions=[])
+                   for muscle in muscle_groups.MUSCLE_GROUPS}
+        return dict(model_version=STATUS_VERSION, provisional=True, cutoff=cutoff_iso,
+                    rest_days_before_cutoff=rest, volume=volume, muscles=muscles)
+
+    window = trained[-window_size:]
+    e1rm = e1rm_signs(trained, tm_rows, cutoff)
+    all_days = sorted({local_day.local_day(s['date']) for s in trained})
+
+    signs_by_session = {}
+    for session in window:
+        day = local_day.local_day(session['date'])
+        credited = {m for _s, credit in session['working'] for m, v in credit.items() if v}
+        per_muscle = {m: [] for m in credited}
+        lift_credit = {}
+        for s, credit in session['working']:
+            lift_credit.setdefault(s['exercise_id'], credit)
+        for sign in e1rm.get(session['id'], []):
+            for m, v in lift_credit.get(sign['exercise_id'], {}).items():
+                if v and m in per_muscle:
+                    per_muscle[m].append(sign)
+        for sign in checkin_signs(day, checkins.get(day), joint_above):
+            if sign['kind'] == 'tired':
+                for m in credited:
+                    per_muscle[m].append(sign)
+            else:
+                for m in sign['muscles']:
+                    if m in per_muscle:
+                        per_muscle[m].append(sign)
+        signs_by_session[session['id']] = per_muscle
+
+    muscles = {}
+    for muscle in muscle_groups.MUSCLE_GROUPS:
+        m_sessions = [s for s in window if muscle in signs_by_session[s['id']]]
+        if len(m_sessions) < 2:
+            muscles[muscle] = dict(status='not_enough_data', reason='fewer_than_2_sessions',
+                                    sessions=[_evidence(s, muscle, signs_by_session) for s in m_sessions])
+            continue
+        if rest is not None and rest >= BREAK_REST_DAYS:
+            muscles[muscle] = dict(status='recovering_fine', reason='break',
+                                    sessions=[_evidence(s, muscle, signs_by_session) for s in m_sessions[-2:]])
+            continue
+        a_session, b_session = m_sessions[-2], m_sessions[-1]
+        a_day, b_day = local_day.local_day(a_session['date']), local_day.local_day(b_session['date'])
+        a_kinds = (set() if _split_by_break(all_days, a_day, b_day)
+                   else {sign['kind'] for sign in signs_by_session[a_session['id']][muscle]})
+        b_kinds = {sign['kind'] for sign in signs_by_session[b_session['id']][muscle]}
+        past = len(b_kinds) >= 2 and len(a_kinds) >= 1
+        near = (len(a_kinds) >= 1 and len(b_kinds) >= 1) or len(b_kinds) >= 2
+        status = 'past_limit' if past else 'near_limit' if near else 'recovering_fine'
+        muscles[muscle] = dict(status=status, reason=None,
+                                sessions=[_evidence(a_session, muscle, signs_by_session),
+                                          _evidence(b_session, muscle, signs_by_session)])
+
+    return dict(model_version=STATUS_VERSION, provisional=True, cutoff=cutoff_iso,
+                rest_days_before_cutoff=rest, volume=volume, muscles=muscles)
+
+
+def _tm_rows(cutoff):
+    """training_max_history rows with set_at strictly before cutoff, or [] on a read error."""
+    try:
+        with closing(sqlite3.connect(database_path().as_uri() + '?mode=ro', uri=True, timeout=2)) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = [dict(r) for r in conn.execute(
+                'SELECT exercise_template_id, e1rm_lb, set_at FROM training_max_history').fetchall()]
+    except (sqlite3.Error, OSError):
+        return []
+    return [row for row in rows if (coaching_stress.utc_start(row['set_at']) or cutoff) < cutoff]
+
+
+def _load(db, cutoff, days):
+    """(sessions, credit_for, n, source): the merged sessions and muscle-split lookup for `cutoff`,
+    looking back `days`, plus the active microcycle's day count and its source."""
+    today = local_day.local_day(cutoff)
+    start = today - timedelta(days=days)
     n, source = window_size()
 
     import coaching  # avoid a top-level cycle: coaching imports this module (#341).
@@ -172,6 +391,50 @@ def recoverable_volume(db, *, cutoff=None):
     sessions = coaching._merged_sessions(db, start, today, local)
     titles = sorted({s['title'] for session in sessions for s in session['sets']})
     credit_for = credit_lookup(db, titles)
+    return sessions, credit_for, n, source
+
+
+def recoverable_volume_status(db, *, cutoff=None):
+    """Recoverable-volume status (#337) per muscle group, derived fresh from history, check-ins,
+    joint baselines and the current muscle splits."""
+    cutoff = cutoff or datetime.now(timezone.utc)
+    today = local_day.local_day(cutoff)
+    sessions, credit_for, n, source = _load(db, cutoff, LOOKBACK_DAYS + E1RM_DAYS)
+    trained = _training_sessions(sessions, credit_for, cutoff)
+    window = trained[-n:] if n else []
+
+    checkins = {}
+    if window:
+        start_date = local_day.local_day(window[0]['date'])
+        rows = db.query(DailyReadiness).filter(DailyReadiness.date >= start_date, DailyReadiness.date <= today).all()
+        checkins = {r.date: dict(tiredness=r.tiredness, perceived_recovery=r.perceived_recovery,
+                                  sore_quad_dom=r.sore_quad_dom, sore_posterior=r.sore_posterior,
+                                  sore_upper_push=r.sore_upper_push, sore_upper_pull=r.sore_upper_pull,
+                                  sore_arms=r.sore_arms) for r in rows}
+
+    joint_above = {}
+    if window:
+        all_checkins = joint_baseline.load_checkins(db, database)
+        decisions = joint_baseline.load_decisions(db, database)
+        window_dates = sorted({local_day.local_day(s['date']) for s in window
+                                if local_day.local_day(s['date']) in checkins})
+        for region, meta in joint_baseline.REGIONS.items():
+            region_decisions = [x for x in decisions if x['region'] == region]
+            pairs = [(c['date'], c.get(meta['field'])) for c in all_checkins]
+            for day in window_dates:
+                state = joint_baseline.replay_region(pairs, region_decisions, day)
+                joint_above[(region, day)] = bool(state['today'] and state['today']['above'])
+
+    result = volume_status(sessions, credit_for, cutoff, n, checkins, joint_above, _tm_rows(cutoff))
+    if result['volume']['window'] is not None:
+        result['volume']['window']['source'] = source
+    return result
+
+
+def recoverable_volume(db, *, cutoff=None):
+    """Hard-set counts per muscle group, derived fresh from history and the current splits."""
+    cutoff = cutoff or datetime.now(timezone.utc)
+    sessions, credit_for, n, source = _load(db, cutoff, LOOKBACK_DAYS)
 
     result = hard_sets(sessions, credit_for, cutoff, n)
     if result['window'] is not None:
