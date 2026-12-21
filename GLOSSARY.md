@@ -40,6 +40,12 @@ _Avoid_: Exercise mapping (that is the pattern split), classification
 A working set (not a warm-up or conditioning) at RPE 7 or higher, credited to muscle groups by the exercise's muscle split. Recoverable volume counts these per muscle group over the last N training sessions.
 _Avoid_: Working set (unqualified), top set
 
+**Recoverable-volume status**:
+Per muscle group, one of Recovering fine / Near your limit / Past your limit / Not enough data yet,
+from fatigue signs (an e1RM drop, tiredness or poor recovery, a joint above its usual, soreness) in
+its last two trained sessions. Provisional rules; descriptive only, no prescriptions change from it.
+_Avoid_: Recovery score, readiness score
+
 **Pattern stress index**:
 A movement's stress index divided across movement patterns by its exercise mapping and summed over rolling 7-day windows ending on the report date. It is never grouped by calendar week.
 _Avoid_: Pattern Stress, weekly SI, calendar week
