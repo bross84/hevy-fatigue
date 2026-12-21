@@ -6,6 +6,18 @@ The app pulls workouts from the Hevy API, derives training stress from your logg
 
 > Requires a Hevy PRO subscription for API access.
 
+## Philosophy
+
+Most readiness tools treat fatigue as something a device measures: heart-rate variability, sleep scores, a recovery number from a watch. This app treats fatigue as something you report and your training shows.
+
+- **What you feel.** Daily check-ins cover soreness, joints, tiredness, sleep and motivation.
+- **What the bar told you.** Every set records the RPE you were aiming for and the RPE you actually hit, and the gap between the two carries the signal.
+- **What you did.** Training stress comes from your own logged sets, measured against your own history.
+
+There are no wearables, connected devices or watch scores. That's deliberate. Self-reported measures follow changes in training load more reliably than common objective measures such as heart rate and blood markers (Saw, Main & Gastin, *British Journal of Sports Medicine*, 2016). RPE-based training works the same way: effort is judged by how the bar feels that day, not by a fixed number.
+
+There's a practical reason too. A watch score can override what a lifter feels ("my watch says I'm recovered, so I must be"). This app does the opposite: it asks you how you feel and expects you to act on the answer. The coach follows trends, not single readings. Unless a joint complaint is severe, it only changes the plan after it keeps coming up over several sessions, so one bad day doesn't overturn a program.
+
 ## What It Does
 
 This app combines two inputs:
