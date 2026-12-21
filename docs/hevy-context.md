@@ -371,6 +371,32 @@ and linked actual counts inform feedback context; this is not automatic fitting
 of a physiological model. Unrelated settings, keys and latest update flow remain
 unchanged. No commit/push/deployment occurred in this local implementation.
 
+## Session advice: over target and breaks (#344, 2026-12-20)
+
+Running over target (RPE at least 1 above the saved target) in each of the last
+two comparable sessions no longer drops a set on its own. It now holds the
+written set count and tells the athlete to start lighter or skip adding weight;
+running over target usually means the weight was too heavy for the target, not
+that the muscle can't recover from the volume. Today's tiredness/recovery
+rating 3+, or a declining-capacity trend, still reduces a set as before; if
+over target also applies alongside either of those, its note is added to the
+reasons.
+
+A break is 4 or more calendar days in a row with no workout at all (any lift,
+logged or imported) immediately before today. When a break is found, sessions
+from before it no longer count as over-target or declining-capacity evidence,
+so only today's check-in can still reduce a set; the reasons say a break was
+found and why. A 3-day gap does not count.
+
+A declining-capacity trend on a lift with no training-max history (the
+`load_at_same_reps_and_rpe` kind, ordinary working sets) now needs an overall
+5% drop across its three successively lower exposures, up from 3%. Lifts with
+a saved top-set e1RM (`stored_top_set_e1rm`) keep the 3% threshold: RPE on
+accessory work is a rougher guide, and one RPE point there is roughly 3-4% of
+e1RM. The model version is now `provisional-session-v2`; frozen snapshots keep
+whichever version they were saved under. Soreness is unchanged: live advice
+still never reads it.
+
 ## AI training-history reviews (local, 2026-11-05)
 
 The existing OpenRouter assistant now supports saved training-review conversations.
@@ -2876,3 +2902,14 @@ so a later trigger can sync again.
 `/static/` files are now served with `Cache-Control: no-cache`, like the page itself: the browser asks each load
 whether a file changed and gets a 304 when not, so an update shows on the next reload without bumping `?v=`. The
 only service worker is the training one, scoped to `/training/` and network-only, so it never serves `/static/`.
+
+## Refreshing the dev copy (2026-12-20, local)
+
+`dev-copy.ps1`, kept untracked at the root of the main folder (gitignored, so a fresh clone lacks it),
+copies the live databases into the local `hevy-fatigue-dev` container in one command. Over one SSH connection (default `brian@192.168.68.3`, container `hevy-fatigue`), the live container makes
+consistent copies with `tools/backup_sqlite.py` and streams them back. The server keeps nothing afterwards. Both
+copies must pass SQLite's integrity check and contain `daily_readiness` / `logged_sets`, or the dev copy stays
+untouched. The dev container is stopped, the current dev databases (with their -wal/-shm) are kept as
+`*.before-refresh` (replacing the previous ones), the copies go in, and the container restarts. The script prints
+the newest set, imported workout and check-in. `-Undo` swaps the two sets back (running it again redoes it). The
+local temporary copy is always deleted. `app.key` is never copied: the dev container keeps its own.

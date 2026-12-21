@@ -56,6 +56,10 @@ _Avoid_: Microcycle, program (for one week)
 A microcycle day the athlete chose not to train. It counts as finished for plan progress but not as trained, and it never creates or changes a Hevy workout.
 _Avoid_: Missed day, completed manually
 
+**Break**:
+4 or more calendar days in a row with no workout at all, logged or imported, immediately before today. Live session advice sets aside older over-target and declining-capacity evidence once a break is found, so only today's check-in can still reduce a set.
+_Avoid_: Rest day, deload, layoff
+
 **Opening review** (replaced by the weekly coaching call):
 The AI Coach review that used to start by itself when the athlete confirmed the check-in for the first day of a microcycle. Saved ones still open; new ones no longer start automatically.
 _Avoid_: Weekly review

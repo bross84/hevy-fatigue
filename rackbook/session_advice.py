@@ -11,9 +11,9 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, Field, model_validator
 
 from .database import get_db
-from .local_day import local_today
+from .local_day import instant, local_day, local_today
 
-VERSION = 'provisional-session-v1'
+VERSION = 'provisional-session-v2'
 HISTORY_DAYS = 90
 STALE_DAYS = 21
 CHECKIN_DAYS = 7
@@ -21,10 +21,12 @@ DISMISS_DAYS = 7
 HIGH_RATING = 3  # Original 0–4 scale; larger = worse. Provisional product rule.
 LOW_RATING = 1
 CAPACITY_CHANGE_PCT = 3.0
+CAPACITY_CHANGE_PCT_NO_TS = 5.0
 RPE_OVERSHOOT = 1.0
 MIN_REPEAT = 2
 MIN_TREND = 3
 MAX_INCREASE_SETS = 6
+BREAK_REST_DAYS = 4  # 4+ calendar days in a row with no workout, immediately before today, is a break.
 
 
 def stamp(value):
@@ -33,6 +35,22 @@ def stamp(value):
         return result.replace(tzinfo=timezone.utc) if result.tzinfo is None else result.astimezone(timezone.utc)
     except (ValueError, TypeError):
         return None
+
+
+def break_before(cutoff, instants):
+    """Whether 4+ clear calendar days preceded cutoff with no known workout (host or local).
+
+    instants: aware datetimes of every known workout start. Uses local_day, never the first
+    ten characters of a stored timestamp, so an evening workout stored as the next UTC day
+    still counts on the day it happened.
+    """
+    earlier = [at for at in instants if at < cutoff]
+    if not earlier:
+        return dict(last_workout_local_date=None, rest_days=None, found=False)
+    last = max(earlier)
+    rest_days = (local_day(cutoff) - local_day(last)).days - 1
+    return dict(last_workout_local_date=local_day(last).isoformat(), rest_days=rest_days,
+                found=rest_days >= BREAK_REST_DAYS)
 
 
 class AdviceError(Exception):
@@ -120,7 +138,7 @@ class OutcomeView(BaseModel):
 
 def host_context(day, exercise_id=None, cutoff=None):
     """Fixed, read-only bridge. Never returns paths, settings or credentials."""
-    result = dict(checkins=[], history=[], status='unavailable', history_status='unavailable')
+    result = dict(checkins=[], history=[], status='unavailable', history_status='unavailable', recent_workouts=[])
     source = os.environ.get('HEVY_FATIGUE_DB_PATH')
     if not source:
         return result
@@ -134,6 +152,9 @@ def host_context(day, exercise_id=None, cutoff=None):
                 ((day-timedelta(days=CHECKIN_DAYS-1)).isoformat(), day.isoformat())).fetchall()
             result['checkins'] = [dict(r) for r in rows]
             result['status'] = 'available'
+            result['recent_workouts'] = [dict(r) for r in db.execute(
+                'SELECT start_time, workout_date FROM workout_sessions WHERE workout_date>=?',
+                ((day-timedelta(days=30)).isoformat(),))]
             if exercise_id and cutoff:
                 result['history'] = [dict(r) for r in db.execute('''SELECT l.workout_id AS hevy_workout_id,
                     s.start_time AS workout_start,s.workout_date,l.set_number,l.weight_lbs,l.reps,l.rpe,
@@ -203,7 +224,7 @@ def history(conn, data, host, cutoff):
     return len(grouped), samples
 
 
-def recommend(data, context, total, samples, feedback):
+def recommend(data, context, total, samples, feedback, rest):
     today = next((r for r in context['checkins'] if str(r['date'])==data.local_date.isoformat()),None)
     def rating(key):
         v = today.get(key) if today else None
@@ -222,20 +243,27 @@ def recommend(data, context, total, samples, feedback):
     else:
         reasons.append(f'Today’s tiredness {tired}/4; poor recovery {recovery}/4 (higher is worse).')
     trend = recent if len(recent)==MIN_TREND and all(s['capacity'] and s['capacity_kind']==recent[0]['capacity_kind'] for s in recent) else []
-    declining = bool(trend and trend[-1]['capacity'] <= trend[0]['capacity']*(1-CAPACITY_CHANGE_PCT/100)
+    decline_pct = CAPACITY_CHANGE_PCT_NO_TS if trend and trend[0]['capacity_kind']=='load_at_same_reps_and_rpe' else CAPACITY_CHANGE_PCT
+    declining = bool(trend and trend[-1]['capacity'] <= trend[0]['capacity']*(1-decline_pct/100)
                      and all(a['capacity']>b['capacity'] for a,b in zip(trend,trend[1:])))
     overshoot = len(samples)>=MIN_REPEAT and all(s['rpe_error'] is not None and s['rpe_error']>=RPE_OVERSHOOT for s in samples[-MIN_REPEAT:])
     poor = any(v is not None and v>=HIGH_RATING for v in (tired,recovery))
     good = tired is not None and recovery is not None and max(tired,recovery)<=LOW_RATING
+    if rest['found']:
+        declining = False
+        overshoot = False
+        reasons.append(f"{rest['rest_days']} days without training before today; earlier sessions were set aside, "
+                        "so only today’s check-in can reduce sets.")
     proposed = dict(working_sets=n,reps=None,target_rpe=None)
     action, message = 'hold', 'Keep the written session as the starting point; adjust by your usual judgement.'
     joint_flag = any(v is not None and v>=HIGH_RATING for v in (rating('joint_upper'),rating('joint_lower')))
+    overshoot_reason = f'The latest {MIN_REPEAT} comparable sessions recorded effort at least {RPE_OVERSHOOT:g} RPE above their saved targets.'
     if data.pain or joint_flag:
         action, message = 'review', 'A pain or high joint-discomfort flag is recorded. Review the movement before deciding its workload; no increase is suggested.'
-    elif poor or declining or overshoot:
+    elif poor or declining:
         if poor: reasons.append('A current check-in rating meets the provisional high-fatigue threshold.')
-        if declining: reasons.append(f'{MIN_TREND} matched exposures show successively lower recorded capacity (at least {CAPACITY_CHANGE_PCT:g}% overall).')
-        if overshoot: reasons.append(f'The latest {MIN_REPEAT} comparable sessions recorded effort at least {RPE_OVERSHOOT:g} RPE above their saved targets.')
+        if declining: reasons.append(f'{MIN_TREND} matched exposures show successively lower recorded capacity (at least {decline_pct:g}% overall).')
+        if overshoot: reasons.append(overshoot_reason)
         if n>1:
             action = 'reduce_set'
             message = ('Consider one fewer back-off set today, retaining the top set and intended effort.' if any(s.ts for s in data.sets)
@@ -243,6 +271,10 @@ def recommend(data, context, total, samples, feedback):
             proposed['working_sets']=n-1
         else:
             action, message = 'review', 'Review the single working set’s rep/effort target rather than automatically adding work.'
+    elif overshoot:
+        reasons.append(overshoot_reason)
+        action, message = 'hold', ('Effort ran at least 1 RPE over target in each of the last 2 comparable sessions. '
+                                    'Keep your sets; start lighter or don’t add weight today.')
     elif (good and len(recent)==MIN_TREND and n<MAX_INCREASE_SETS and
           all(s['sets']==n and s['rpe_error'] is not None and s['rpe_error']<=0 and s['confirmed_effort'] for s in recent)):
         action, message = 'optional_set', 'If more work fits your goal, consider one additional working set (a back-off if you use a top set).'
@@ -253,12 +285,13 @@ def recommend(data, context, total, samples, feedback):
     suppressed = any(d['action']=='dismiss' and d['recommendation_action']==action for d in feedback)
     if suppressed:
         reasons.append('You recently dismissed a similar suggestion; it is collapsed until you choose to review it.')
+    evidence = dict(checkins=context['checkins'],checkin_status=context['status'],history_workouts=total,
+                     imported_history_status=context.get('history_status','unavailable'),
+                     comparable_exposures=len(samples),recent_exposures=samples[-6:],feedback=feedback,
+                     history_cutoff=data.workout_start.isoformat(),timing='daily ratings are date-only; evidence captured at request time')
+    evidence['break'] = rest
     return dict(model_version=VERSION,title=data.title,action=action,message=message,proposed=proposed,
-        confidence='tentative',reasons=reasons,limitations=limits,suppressed=suppressed,
-        evidence=dict(checkins=context['checkins'],checkin_status=context['status'],history_workouts=total,
-                      imported_history_status=context.get('history_status','unavailable'),
-                      comparable_exposures=len(samples),recent_exposures=samples[-6:],feedback=feedback,
-                      history_cutoff=data.workout_start.isoformat(),timing='daily ratings are date-only; evidence captured at request time'))
+        confidence='tentative',reasons=reasons,limitations=limits,suppressed=suppressed,evidence=evidence)
 
 
 def view(conn, row):
@@ -284,6 +317,14 @@ def create(data, *, now=None):
         existing=conn.execute('SELECT * FROM session_advisories WHERE session_id=? AND exercise_id=?',(str(data.session_id),data.exercise_id)).fetchone()
         if existing:return view(conn,existing)
         total,samples=history(conn,data,host,cutoff)
+        instants=[]
+        for row in host.get('recent_workouts',[]):
+            at=instant(row.get('start_time')) or stamp(str(row.get('workout_date'))+'T00:00:00Z')
+            if at is not None:
+                instants.append(at)
+        instants+=[at for at in (stamp(r[0]) for r in conn.execute(
+            'SELECT DISTINCT workout_start FROM logged_sets WHERE workout_start<?',(cutoff.isoformat(),))) if at is not None]
+        rest=break_before(cutoff,instants)
         feedback=[]
         for r in conn.execute('''SELECT a.id,a.snapshot,d.record,d.recorded_at FROM advisory_decisions d JOIN session_advisories a
             ON a.id=d.recommendation_id WHERE a.exercise_template_id=? AND d.recorded_at>=? AND d.recorded_at<=?
@@ -297,7 +338,7 @@ def create(data, *, now=None):
                 saved_working_sets=observed['actual']['working_sets'] if observed else None,
                 outcome_linked_to_this_decision=linked,
                 matched_intended_sets=observed['matched_intended_sets'] if linked else None))
-        snapshot=recommend(data,host,total,samples,feedback)
+        snapshot=recommend(data,host,total,samples,feedback,rest)
         snapshot['evidence']['captured_at']=now.isoformat()
         identifier=str(uuid4())
         conn.execute('INSERT INTO session_advisories (id,session_id,exercise_id,exercise_template_id,workout_start,local_date,created_at,request,snapshot) VALUES (?,?,?,?,?,?,?,?,?)',
