@@ -46,6 +46,12 @@ from fatigue signs (an e1RM drop, tiredness or poor recovery, a joint above its 
 its last two trained sessions. Provisional rules; descriptive only, no prescriptions change from it.
 _Avoid_: Recovery score, readiness score
 
+**Main muscle**:
+The muscle(s) given a full working set by a lift's muscle split (the largest share; ties give more
+than one). Half-credit muscles are never main muscles. Live session advice follows the main
+muscle's recoverable-volume status (#339).
+_Avoid_: Primary muscle, prime mover
+
 **Turning point**:
 A session where a muscle group's recoverable-volume status first becomes Past your limit, after
 being anything else. It records that muscle's hard-set count (and counting method) at that moment;
