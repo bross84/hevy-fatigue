@@ -39,7 +39,7 @@ class LocalPageAssetsTest(unittest.TestCase):
         # #315 step 1: the dashboard's styles moved out of the page; the page links them where the block was.
         page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("<style", page)
-        self.assertIn('<link rel="stylesheet" href="/static/dashboard.css?v=3">', page.split("</head>")[0])
+        self.assertIn('<link rel="stylesheet" href="/static/dashboard.css?v=4">', page.split("</head>")[0])
         self.assertTrue((ROOT / "static" / "dashboard.css").is_file())
 
     def test_settings_and_ai_chat_scripts_load_in_order(self):

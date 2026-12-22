@@ -862,7 +862,7 @@ class CoachingTests(TestCase):
                 with self.assertNoLogs('coaching_volume', 'ERROR'):
                     view = weekly_coaching.prepare(self.db, data, None, digest=digest)
                 section = view['evidence']['recoverable_volume']
-                self.assertEqual(section['version'], 'coach-volume-v2')
+                self.assertEqual(section['version'], 'coach-volume-v3')
                 for key in ('add_candidates', 'not_adding', 'limit_search', 'keep_lifts', 'target_plan'):
                     self.assertIn(key, section)
                 self.assertEqual(self.path.read_bytes(), before)

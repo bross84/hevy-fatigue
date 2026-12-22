@@ -19,11 +19,12 @@ import database
 import joint_baseline
 import muscle_groups
 import recoverable_volume
+import starting_limits
 from database import CoachingConversation, DailyReadiness
 from rackbook import local_day, session_advice, weekly_call
 from rackbook.config import database_path
 
-VERSION = 'coach-volume-v2'
+VERSION = 'coach-volume-v3'
 MAX_SIGNS_PER_DAY = 4
 MAX_ADD_MUSCLES = 2
 MIN_DONE_SHARE = 0.9
@@ -31,7 +32,7 @@ SAME_LIFTS_SHARE = 0.5
 SEARCH_LOOK_BACK = 3
 # A `not_adding` reason that ends an open limit search. A muscle past its limit or a main lift on
 # joint hold ends one too; `lift_climbing` only pauses it, but frees its slot.
-ENDING_REASONS = ('at_known_limit', 'no_suitable_lift', 'joints_up')
+ENDING_REASONS = ('at_known_limit', 'at_entered_limit', 'no_suitable_lift', 'joints_up')
 
 
 def day_start(day):
@@ -64,6 +65,8 @@ def compact_rows(rows):
                        status=row['status'], signs=signs, range=row['range'])
         if 'range_lifts' in row:
             compact['range_lifts'] = row['range_lifts']
+        if 'starting_limit' in row:
+            compact['starting_limit'] = row['starting_limit']
         out.append(compact)
     return out
 
@@ -76,7 +79,7 @@ def current(db, *, cutoff=None, basis='now'):
     """The coach's picture of recoverable volume right now (or as of `cutoff`), from the same
     numbers as the dashboard's Recoverable volume card."""
     try:
-        card = recoverable_volume.recoverable_volume_card(db, cutoff=cutoff)
+        card = starting_limits.attach_card(db, recoverable_volume.recoverable_volume_card(db, cutoff=cutoff))
         return dict(version=VERSION, provisional=True, basis=basis, as_of=card['cutoff'], status=card['status'],
                     session_count=card['session_count'], break_days=card['break_days'],
                     muscles=compact_rows(card['rows']))
@@ -189,13 +192,15 @@ def planned_volume(plan, credit_for):
 
 
 def add_candidates(*, results, mrv, plan, completions, checked_in, target, target_days, next_exists, credit_for,
-                   directions, held_titles, break_days, open_searches):
+                   directions, held_titles, break_days, open_searches, entered_limits=None):
     """The muscles the weekly call adds one hard set to, to find their limits (#358). Pure.
 
     `results` is one replay result per trained session of the finished microcycle `plan`, oldest
     first. `target` is the plan that gets the set and `target_days` its day numbers that may still
-    change (None for all). Returns (adds, not_adding): at most MAX_ADD_MUSCLES adds whose lifts
-    share no credited muscle, and why every other muscle trained or being searched gets none."""
+    change (None for all). `entered_limits` is {muscle: limit in this microcycle's hard sets} for the
+    limits the athlete typed in (#361); it only counts for a muscle with no learned range. Returns
+    (adds, not_adding): at most MAX_ADD_MUSCLES adds whose lifts share no credited muscle, and why
+    every other muscle trained or being searched gets none."""
     end = results[-1]
     status = {m: end['muscles'][m]['status'] for m in muscle_groups.MUSCLE_GROUPS}
     counted = end['volume']['muscles']
@@ -242,6 +247,9 @@ def add_candidates(*, results, mrv, plan, completions, checked_in, target, targe
         found = mrv['muscles'][muscle]['range']
         if found and counted[muscle]['hard_sets'] + 1 >= found['low'] and same_lifts(muscle):
             return 'at_known_limit'
+        entered = (entered_limits or {}).get(muscle)
+        if not found and entered and counted[muscle]['hard_sets'] + 1 >= entered['low']:
+            return 'at_entered_limit'
         if next_exists and upcoming.get(muscle, {}).get('hard', 0) > planned.get(muscle, {}).get('hard', 0):
             return 'next_plan_already_higher'
         if any(directions.get(e.get('exercise_template_id')) == 'climbing'
@@ -401,7 +409,7 @@ def _trained(completions):
 
 
 def _limit_finding(db, context, *, trained, results, mrv, target, target_days, next_exists, credit_for,
-                   break_days, proven, now):
+                   break_days, proven, now, entered_limits):
     """`finished`'s limit-finding keys: the reads that `add_candidates` and `limit_search` need."""
     import coaching  # avoid a top-level cycle: coaching imports weekly and daily modules that import this one.
 
@@ -418,7 +426,8 @@ def _limit_finding(db, context, *, trained, results, mrv, target, target_days, n
     adds, not_adding = add_candidates(
         results=results, mrv=mrv, plan=plan, completions=context['completions'], checked_in=checked_in,
         target=target, target_days=target_days, next_exists=next_exists, credit_for=credit_for,
-        directions=directions, held_titles=held, break_days=break_days, open_searches=searches)
+        directions=directions, held_titles=held, break_days=break_days, open_searches=searches,
+        entered_limits=entered_limits)
     states = limit_search(open_searches=searches, plan=plan, credit_for=credit_for,
                           end_muscles=results[-1]['muscles'], adds=adds, not_adding=not_adding, held_titles=held)
     # A proven extra set already proposes this exact change.
@@ -525,7 +534,14 @@ def finished(db, context, *, now=None):
         end = results[-2]
         rest = results[-1]['rest_days_before_cutoff']
         mrv = recoverable_volume.recoverable_volume_mrv(db, cutoff=cuts[-1], size=size)
-        muscles = compact_rows(recoverable_volume.card_rows(end, mrv))
+        try:
+            saved = starting_limits.load(db)
+        except Exception:
+            logging.getLogger(__name__).error('Could not read starting limits for the coach')
+            saved = None
+        muscles = compact_rows(starting_limits.attach_rows(recoverable_volume.card_rows(end, mrv), saved, size))
+        entered = ({m: starting_limits.per_microcycle(saved, m, size) for m in saved['limits']}
+                   if saved and saved['source'] == 'entered' else {})
         upcoming, adding = None, True
         try:
             upcoming = next_plan(context.get('plan_id'))
@@ -549,7 +565,7 @@ def finished(db, context, *, now=None):
                     finding = _limit_finding(reader, context, trained=trained, results=results[:-1], mrv=mrv,
                                              target=target, target_days=target_days, next_exists=upcoming is not None,
                                              credit_for=credit_for, break_days=break_since_finish_days, proven=extras,
-                                             now=now)
+                                             now=now, entered_limits=entered)
             except Exception:
                 logging.getLogger(__name__).error('Could not work out limit-finding sets for the coach')
         window = end['volume'].get('window')

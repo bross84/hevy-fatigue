@@ -3085,7 +3085,7 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
 
 The weekly call now proposes one more set for up to two muscles that recovered fine, to learn how much they can
 handle. This changes one #191 rule: the call could previously only add a set already accepted during a workout.
-`coaching_volume.finished()` picks the muscles and lifts (version `coach-volume-v2`); the coach only words them,
+`coaching_volume.finished()` picks the muscles and lifts (version `coach-volume-v3` since #361); the coach only words them,
 and may propose fewer, never others. Nothing changes without the athlete's tap (ADR 0002). No route, table or
 accept/undo change, and live session advice is untouched.
 
@@ -3125,3 +3125,31 @@ your limit at…" line names up to three of them.
 `limit_search` and `keep_lifts` and one log line with no data; cuts and the muscle picture are kept. Because the
 saved `limit_search` is then empty, searches open before that call are forgotten, and reopen when another added set
 is accepted. Daily notes and general chat never have these keys.
+
+## Starting limits and the onboarding questions (2026-12-22; #361)
+
+An MRV range takes two turning points, so a new athlete can give each muscle a **starting limit** first: typed in
+(`entered`) or suggested by a few questions and accepted (`answers`). This narrows one #191 rule: "no formula or
+population-norm estimate" still holds for the learned MRV range; a starting limit is separate and labeled as such.
+
+- It never changes a muscle's status, live session advice or the learned range. A learned range replaces it, on the
+  card and for the coach.
+- Entered limits stop the weekly call adding sets just below them (`at_entered_limit`, right after `at_known_limit`;
+  it also ends an open limit search). Suggested limits block nothing; the coach only sees them.
+- Stored per week, converted when read: `weekly * microcycle_days / days_per_week`, to the nearest half set. With no
+  `days_per_week` the factor is 1. Entered limits carry the athlete's own training days; suggested ones take them from
+  the last 28 days of training (2+ dates over 14+ days), else none.
+- It counts RPE 7+ sets, so a row counted as `all_sets_rpe_missing` never shows one.
+- One JSON value in the host `app_settings` table, key `starting_limits_v1`. No table, migration or logging storage.
+
+`starting_limits.py` validates, stores and converts (`attach_rows`, `attach_card`), and `recent_summary()` counts last
+week's sets per area through `recoverable_volume.recent_training()`. Routes: `GET`, `PUT` and `DELETE
+/api/starting-limits`; `GET /api/recoverable-volume` adds `starting` and, per row, `starting_limit`. If that step fails,
+the card is returned as before, without the `starting` key. The coach's section is `coach-volume-v3`.
+
+`static/starting-limits.js` owns the offer, both forms, saving and Undo, and is the only place with the suggestion rules
+and RP Strength's usual weekly limits. For each muscle the first rule that applies: its area is still beat up (low end
+× 0.75); it stays sore, or a bit more was too much before (low end); the area gets little work now, by answer or by a
+logged count under 6 (low end); otherwise the middle. An area with a logged count skips the counting question.
+`RecoverableVolume.load` runs on every window focus and does not redraw the card while a form is open. Settings has a
+Muscle limits card that opens the same form on the dashboard.

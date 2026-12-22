@@ -64,8 +64,16 @@ The lowest-to-highest hard-set count across a muscle group's turning points from
 months, once it has 2 or more. Fewer than 2 turning points is "not enough data yet" - never a
 formula or a population-norm estimate. Turning points counted under the all-sets fallback are kept
 in a separate range, never mixed into this one. It is kept with the lifts it was found with, and is only
-a rough guide when the muscle is now trained mostly with other lifts.
+a rough guide when the muscle is now trained mostly with other lifts. The number shown before then is a
+**Starting limit**, which is a separate thing.
 _Avoid_: MRV estimate, recovery ceiling
+
+**Starting limit**:
+The most hard sets a week an athlete says or agrees a muscle can recover from, used until training shows its MRV
+range. **Entered** means they typed their own number; **suggested** means they accepted one the app proposed from a
+few questions and the usual limits for intermediate lifters. It is kept per week, as given, and converted to the
+microcycle when shown. It never sets a status, and the muscle's MRV range replaces it.
+_Avoid_: MRV range, estimated MRV, proven limit
 
 **Pattern stress index**:
 A movement's stress index divided across movement patterns by its exercise mapping and summed over rolling 7-day windows ending on the report date. It is never grouped by calendar week.

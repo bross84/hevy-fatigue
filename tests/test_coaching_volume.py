@@ -23,6 +23,7 @@ import coaching_volume as cv
 import database
 import muscle_groups
 import recoverable_volume
+import starting_limits
 import weekly_coaching
 from database import Base, ExerciseMapping
 from rackbook import database as logger
@@ -59,6 +60,12 @@ class CompactRowsTests(unittest.TestCase):
         row = card_row(signs=[dict(date='2026-12-17', signs=[])])
         out = cv.compact_rows([row])
         self.assertEqual(out[0]['signs'], [dict(date='2026-12-17', signs=[])])
+
+    def test_a_starting_limit_is_passed_on_only_when_the_row_has_one(self):
+        limit = dict(low=14.0, high=16.0, source='entered')
+        with_limit, without = cv.compact_rows([dict(card_row(), starting_limit=limit), card_row()])
+        self.assertEqual(with_limit['starting_limit'], limit)
+        self.assertNotIn('starting_limit', without)
 
 
 # ── Pure: cut_candidates ────────────────────────────────────────────────────────────────────
@@ -258,8 +265,8 @@ class DBTestCase(TestCase):
         self.engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
         Base.metadata.create_all(self.engine)
         self.db = sessionmaker(bind=self.engine)()
-        self.addCleanup(self.db.close)
         self.addCleanup(self.engine.dispose)
+        self.addCleanup(self.db.close)  # before the engine is disposed
 
 
 def seed_advisory(workout_id, exercise_template_id, *, action='optional_set', decision_action='accept',
@@ -322,6 +329,17 @@ class CurrentTests(DBTestCase):
         self.assertEqual(result['version'], cv.VERSION)
         self.assertTrue(result['provisional'])
         self.assertEqual({r['muscle'] for r in result['muscles']}, {'Quads'})
+
+    def test_current_passes_starting_limits_on_without_the_saved_block(self):
+        starting_limits.save(self.db, dict(source='entered', days_per_week=4, limits={'Quads': dict(low=14, high=16)}))
+        card = dict(cutoff='2026-12-21T00:00:00+00:00', status='ok', session_count=4, break_days=None,
+                    rows=[card_row(status='recovering_fine'), card_row(range_=dict(low=9.0, high=12.0))])
+        with patch.object(recoverable_volume, 'recoverable_volume_card', return_value=card), \
+             patch.object(recoverable_volume, 'window_size', return_value=(4, 'active')):
+            result = cv.current(self.db)
+        self.assertNotIn('starting', result)
+        self.assertEqual(result['muscles'][0]['starting_limit'], dict(low=14.0, high=16.0, source='entered'))
+        self.assertNotIn('starting_limit', result['muscles'][1])
 
     def test_current_failure_gives_unavailable(self):
         with patch.object(recoverable_volume, 'recoverable_volume_card', side_effect=RuntimeError('boom')):
@@ -456,7 +474,7 @@ class Case:
         self.checked_in = {date(2026, 12, i) for i in range(1, len(days) + 1)}
         self.target, self.target_days, self.next_exists = None, None, False
         self.directions, self.held, self.break_days, self.open = {}, [], None, []
-        self.earlier = []
+        self.earlier, self.entered = [], None
         self.mrv = card_fixtures.mrv_result()
         planned = cv.planned_volume(self.plan, credits)
         self.end = dict(
@@ -481,7 +499,8 @@ class Case:
             results=[*self.earlier, self.end], mrv=self.mrv, plan=self.plan, completions=self.completions,
             checked_in=self.checked_in, target=self.target or self.plan, target_days=self.target_days,
             next_exists=self.next_exists, credit_for=credits, directions=self.directions, held_titles=self.held,
-            break_days=self.break_days, open_searches=self.open)
+            break_days=self.break_days, open_searches=self.open,
+            **(dict(entered_limits=self.entered) if self.entered is not None else {}))
 
     def added(self):
         return [a['muscle'] for a in self.run()[0]]
@@ -564,6 +583,23 @@ class AddCandidatesTests(unittest.TestCase):
         case = Case([squat()]).known_range('Quads', 3.0, 'sq')  # 2 hard sets, one more reaches 3
         self.assertEqual(case.why('Quads'), 'at_known_limit')
         self.assertEqual(Case([squat()]).known_range('Quads', 3.5, 'sq').added(), ['Quads'])
+
+    def test_an_entered_limit_stops_the_add_just_below_it(self):
+        def entered(low): return {'Quads': dict(low=low, high=low + 2, source='entered')}
+        case = Case([squat()])  # 2 hard sets, one more reaches 3
+        case.entered = entered(3.0)
+        self.assertEqual(case.why('Quads'), 'at_entered_limit')
+        case.entered = entered(3.5)
+        self.assertEqual(case.added(), ['Quads'])
+        case.entered = {'Chest': dict(low=1.0, high=1.0, source='entered')}
+        self.assertEqual(case.added(), ['Quads'])
+
+    def test_a_learned_range_wins_over_an_entered_limit(self):
+        case = Case([squat()]).known_range('Quads', 9.0, 'sq')
+        case.entered = {'Quads': dict(low=1.0, high=1.0, source='entered')}
+        self.assertEqual(case.added(), ['Quads'])
+        case.known_range('Quads', 3.0, 'sq')
+        self.assertEqual(case.why('Quads'), 'at_known_limit')
 
     def test_only_the_end_of_the_microcycle_must_have_enough_data(self):
         def result(status):
@@ -658,8 +694,9 @@ class LimitSearchTests(unittest.TestCase):
         def limit_reached(c): c.status(Chest='past_limit')
         def joints_up(c): c.held = ['Bench']
         def at_known_limit(c): c.known_range('Chest', 3.0, 'bn')
+        def at_entered_limit(c): c.entered = {'Chest': dict(low=3.0, high=3.0, source='entered')}
         def no_suitable_lift(c): c.directions['bn'] = 'falling'
-        for change in (limit_reached, joints_up, at_known_limit, no_suitable_lift):
+        for change in (limit_reached, joints_up, at_known_limit, at_entered_limit, no_suitable_lift):
             with self.subTest(change.__name__):
                 case = Case([bench(), row_lift(), curl()])
                 case.open = [search('Chest')]
@@ -685,6 +722,12 @@ class LimitSearchTests(unittest.TestCase):
 
 
 class BriefAddCandidateTests(unittest.TestCase):
+    def test_brief_explains_starting_limits(self):
+        brief = ' '.join(coaching.BRIEF.split())
+        for phrase in ('starting_limit is the athlete\'s own starting point', 'never call it proven',
+                       'never call a muscle near or past its limit because of it', 'at_entered_limit means'):
+            self.assertIn(phrase, brief)
+
     def test_brief_explains_limit_finding(self):
         brief = ' '.join(coaching.BRIEF.split())
         for phrase in ('add_candidates', 'limit_search', 'keep_lifts', 'not_adding', 'range_lifts', 'changed_lifts',
@@ -826,6 +869,38 @@ class FinishedAddTests(LimitDBTestCase):
                 self.assertTrue(result['muscles'])
                 self.assertEqual(len(logs.output), 1)
                 self.assertNotIn('secret', logs.output[0])
+
+    def save_limits(self, source, **limits):
+        value = dict(source=source, days_per_week=2, answers=None, saved_at='2026-12-01T00:00:00+00:00',
+                     limits={m: dict(low=v, high=v) for m, v in limits.items()})
+        self.db.add(database.AppSetting(key=starting_limits.SETTING_KEY, value=json.dumps(value)))
+        self.db.commit()
+
+    def test_an_entered_limit_blocks_the_add_and_reaches_the_rows(self):
+        context = self.context()
+        self.save_limits('entered', Quads=3)  # 2-day microcycle at 2 days a week: 3 stays 3
+        result = self.finished(context)
+        self.assertEqual(result['not_adding']['Quads'], 'at_entered_limit')
+        self.assertEqual([a['muscle'] for a in result['add_candidates']], ['Chest'])
+        rows = {r['muscle']: r for r in result['muscles']}
+        self.assertEqual(rows['Quads']['starting_limit'], dict(low=3.0, high=3.0, source='entered'))
+        self.assertNotIn('starting_limit', rows['Chest'])
+
+    def test_a_suggested_limit_never_blocks_but_is_context(self):
+        context = self.context()
+        self.save_limits('answers', Quads=1)
+        result = self.finished(context)
+        self.assertEqual([a['muscle'] for a in result['add_candidates']], ['Quads', 'Chest'])
+        self.assertEqual({r['muscle']: r for r in result['muscles']}['Quads']['starting_limit']['source'], 'answers')
+
+    def test_unreadable_starting_limits_change_nothing_else(self):
+        context = self.context()
+        with patch.object(starting_limits, 'load', side_effect=RuntimeError('secret')), \
+                self.assertLogs('coaching_volume', 'ERROR') as logs:
+            result = self.finished(context)
+        self.assertEqual([a['muscle'] for a in result['add_candidates']], ['Quads', 'Chest'])
+        self.assertEqual(len(logs.output), 1)
+        self.assertNotIn('secret', logs.output[0])
 
     def test_current_never_has_the_new_keys(self):
         result = cv.current(self.db)

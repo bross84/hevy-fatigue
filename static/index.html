@@ -14,7 +14,8 @@
 <script src="/training/static/weekly-summary.js?v=1"></script>
 <script src="/static/daily-coach.js?v=6"></script>
 <script src="/static/joint-call.js?v=1"></script>
-<script src="/static/recoverable-volume.js?v=1"></script>
+<script src="/static/starting-limits.js?v=1"></script>
+<script src="/static/recoverable-volume.js?v=2"></script>
 <script src="/static/ai-context.js?v=1"></script>
 <script src="/static/session-log-text.js?v=1"></script>
 <script src="/static/dashboard-data.js?v=1"></script>
@@ -25,7 +26,7 @@
 <script src="/static/workouts.js?v=1"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
-<link rel="stylesheet" href="/static/dashboard.css?v=3">
+<link rel="stylesheet" href="/static/dashboard.css?v=4">
 </head>
 <body class="host-workspace">
 
@@ -478,6 +479,12 @@
     <div id="sync-status" style="margin-bottom:10px;"></div>
     <button class="btn btn-secondary" id="sync-btn" onclick="runSync()" style="width:100%;">⟳ Sync Now</button>
     <button class="btn btn-secondary btn-danger" id="sync-full-btn" onclick="runFullSync()" style="width:100%;margin-top:8px;">⟻ Force Full Sync</button>
+  </div>
+
+  <div class="card settings-card settings-card-limits">
+    <div class="card-title">Muscle limits</div>
+    <p class="settings-diag-body">Your starting limits for recoverable volume.</p>
+    <button class="btn btn-secondary" type="button" onclick="activateTab('dashboard');StartingLimits.open()">Set or edit limits</button>
   </div>
 
   <div class="card settings-card settings-card-diagnostics">

@@ -516,6 +516,15 @@ def _load(db, cutoff, days):
     return sessions, credit_for, n, source
 
 
+def recent_training(db, *, cutoff=None, days=28):
+    """(trained, credit_for): training sessions in the last `days` local days, and the muscle-split lookup."""
+    cutoff = cutoff or datetime.now(timezone.utc)
+    first = local_day.local_day(cutoff) - timedelta(days=days)
+    sessions, credit_for, _n, _source = _load(db, cutoff, days)
+    trained = [s for s in _training_sessions(sessions, credit_for, cutoff) if local_day.local_day(s['date']) > first]
+    return trained, credit_for
+
+
 def recoverable_volume_status(db, *, cutoff=None):
     """Recoverable-volume status (#337) per muscle group, derived fresh from history, check-ins,
     joint baselines and the current muscle splits."""
