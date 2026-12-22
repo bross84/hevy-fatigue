@@ -63,7 +63,8 @@ _Avoid_: Breakpoint, limit event
 The lowest-to-highest hard-set count across a muscle group's turning points from the last 12
 months, once it has 2 or more. Fewer than 2 turning points is "not enough data yet" - never a
 formula or a population-norm estimate. Turning points counted under the all-sets fallback are kept
-in a separate range, never mixed into this one.
+in a separate range, never mixed into this one. It is kept with the lifts it was found with, and is only
+a rough guide when the muscle is now trained mostly with other lifts.
 _Avoid_: MRV estimate, recovery ceiling
 
 **Pattern stress index**:
@@ -79,6 +80,16 @@ A set the athlete accepted from session advice, did, and recovered from (every m
 credits, half credit included, stayed Recovering fine) to the end of that microcycle. The AI coach
 may propose writing one into the plan at its weekly call; nothing changes without the athlete's tap.
 _Avoid_: Accepted set, optional set (that is the session-advice action, before it is proven)
+
+**Limit-finding set**:
+A set the weekly call proposes for a muscle that recovered fine all microcycle and whose lifts aren't
+climbing, to find how much it can recover from.
+_Avoid_: Proven extra set (that one was already accepted, done and recovered from)
+
+**Limit search**:
+The stretch of microcycles in which the weekly call keeps adding sets for one muscle, on the same main
+lifts, until it goes past its limit.
+_Avoid_: Volume ramp, test block
 
 **Microcycle**:
 One week of training days, completed in order at the athlete's own pace; one of the weeks of a plan. It is not a calendar week and has no fixed length in days. The app's Microcycles page holds these.

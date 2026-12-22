@@ -852,6 +852,23 @@ class CoachingTests(TestCase):
                 self.assertEqual(call.status_code, 200, call.text)
                 self.assertIn('recoverable_volume', call.json()['evidence'])
 
+    def test_limit_finding_keys_reach_the_weekly_call_digest_and_full(self):
+        import weekly_coaching
+        plan = self.large_completed_week()
+        data = weekly_coaching.WeekReviewInput(plan_id=plan['id'], kind='call')
+        for digest in (False, True):
+            with self.subTest(digest=digest):
+                before = self.path.read_bytes()
+                with self.assertNoLogs('coaching_volume', 'ERROR'):
+                    view = weekly_coaching.prepare(self.db, data, None, digest=digest)
+                section = view['evidence']['recoverable_volume']
+                self.assertEqual(section['version'], 'coach-volume-v2')
+                for key in ('add_candidates', 'not_adding', 'limit_search', 'keep_lifts', 'target_plan'):
+                    self.assertIn(key, section)
+                self.assertEqual(self.path.read_bytes(), before)
+                self.db.delete(self.db.get(CoachingConversation, view['id']))
+                self.db.commit()
+
     def test_week_in_review_does_not_carry_recoverable_volume(self):
         import weekly_review
         plan = self.large_completed_week()

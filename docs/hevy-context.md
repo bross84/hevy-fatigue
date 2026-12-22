@@ -3067,8 +3067,9 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
   it invents.
 - The coach's `BRIEF` and `DAILY_RECOMMENDATION_INSTRUCTIONS` (`coaching.py`) were extended, not replaced:
   a daily check-in may mention a near/past muscle with its hard sets and latest sign but never proposes a
-  change from it; a weekly call may cut from `cut_candidates` or add from `proven_extra_sets` only, tagged
-  `volume` in the existing weekly-summary reasons, and the athlete's tap still applies everything.
+  change from it; a weekly call may cut from `cut_candidates`, or add from `proven_extra_sets` or (#358, below)
+  `add_candidates` only, tagged `volume` in the existing weekly-summary reasons, and the athlete's tap still
+  applies everything.
 - `coaching.build_report(..., volume=None)` stores the section under `recoverable_volume` and adds one
   limitation when `volume` is given; it is in no trimming list, so it always survives budget cuts, and
   `coaching_digest.condense()` carries it across when present. Callers: `main.coaching_create`,
@@ -3079,3 +3080,48 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
 - A failed read (anywhere in the chain) gives `status: 'unavailable'` and an empty muscle list rather than
   breaking the conversation; `DAILY_RECOMMENDATION_VERSION` and `training-digest-v1` are unchanged, so
   already-saved daily notes and digests simply have no section.
+
+## Weekly call adds sets to find a limit (#358)
+
+The weekly call now proposes one more set for up to two muscles that recovered fine, to learn how much they can
+handle. This changes one #191 rule: the call could previously only add a set already accepted during a workout.
+`coaching_volume.finished()` picks the muscles and lifts (version `coach-volume-v2`); the coach only words them,
+and may propose fewer, never others. Nothing changes without the athlete's tap (ADR 0002). No route, table or
+accept/undo change, and live session advice is untouched.
+
+**The rule.** A muscle can get a set when it is Recovering fine after the last trained session and was never Near or
+Past during the microcycle; no muscle is Past at the end; its hard sets were counted from RPEs; every planned day
+working it was trained with tiredness and recovery answered that day; at least 90% of its planned sets were done;
+fewer than 4 rest days have passed; one more hard set stays below the bottom of its MRV range (when the range was
+found with at least half the same lifts); an existing next microcycle doesn't already plan more hard sets for it;
+and none of its main lifts is climbing (e1RM progress or working-load trend `progressing`,
+`coaching.lift_directions()`).
+
+**The lift.** One whose main muscle this is, appearing once in its day, with fewer than 6 working sets, not falling,
+not on joint hold, and with no credited muscle Near or Past. The added set copies its last `normal` non-top working
+set, which must be planned at RPE 7 or higher. Flat lifts go before unknown ones, then fewer credited muscles, fewer
+sets, plan order. The two picked lifts share no muscle, half credit included. New muscles are ordered by having a
+top-set lift, then fewest hard sets.
+
+**Target plan.** The next microcycle if one is active with days to do (pending days only; `target_plan` names it),
+otherwise the finished one. `cut_candidates` uses the same target.
+
+**Limit searches.** Once the athlete accepts an added set, that muscle has an open search: it goes first at later
+calls, oldest first, and keeps its slot while paused, except when a climbing lift pauses it. Its main lifts are
+listed in `keep_lifts` for the coach to leave alone. A search ends when the muscle goes Past its limit
+(`limit_reached`), reaches `at_known_limit`, has `no_suitable_lift`, or a main lift is on joint hold (`joints_up`);
+the muscle is then an ordinary candidate again. A swapped lift keeps the search open and is listed in
+`changed_lifts`. Boredom is the coach's call from the athlete's own words. Nothing new is stored: `previous_searches()`
+reads the evidence saved with an earlier weekly call (up to 3 microcycles back, hidden conversations included).
+
+**Reasons.** `not_adding` gives the first that applies: `after_break`, `another_muscle_past_limit`,
+`not_recovering_fine`, `not_enough_data`, `rpes_missing`, `day_not_trained`, `checkin_missing`, `sets_not_done`,
+`at_known_limit`, `next_plan_already_higher`, `lift_climbing`, `joints_up`, `no_suitable_lift`, `waiting_turn`.
+
+**MRV ranges** now record the main lifts behind each turning point (`range_lifts`); the dashboard card's "Went past
+your limit at…" line names up to three of them.
+
+**Failure.** A failed add step, or a failed read of the next microcycle, gives empty `add_candidates`, `not_adding`,
+`limit_search` and `keep_lifts` and one log line with no data; cuts and the muscle picture are kept. Because the
+saved `limit_search` is then empty, searches open before that call are forgotten, and reopen when another added set
+is accepted. Daily notes and general chat never have these keys.

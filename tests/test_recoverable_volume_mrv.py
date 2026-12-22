@@ -274,6 +274,55 @@ class LoaderTests(TZTestCase):
         self.assertEqual(['w1'], [p['session_id'] for p in result['muscles']['Quads']['turning_points']])
 
 
+# ── Lifts behind a range (#358) ──────────────────────────────────────────────────────────
+
+class RangeLiftTests(TZTestCase):
+    CREDIT = {'Squat': {'Quads': 1.0, 'Glutes': 0.5}, 'Press': {'Quads': 1.0}, 'Lunge': {'Quads': 0.5}}
+
+    def run_history(self, sessions, checkins):
+        cutoff = datetime(2026, 2, 1, tzinfo=timezone.utc)
+        return mrv_ranges(sessions, credit_map(self.CREDIT), cutoff, 2, checkins, {}, [])['muscles']
+
+    def history(self, rpe):
+        """Two turning points: the first squat-heavy, the second on the press."""
+        tired, past = dict(tiredness=3), dict(tiredness=3, sore_quad_dom=3)
+        squat = raw_set('sq', rpe, title='Squat')
+        press = raw_set('lp', rpe, title='Press')
+        lunge = raw_set('lu', rpe, title='Lunge')
+        days = [date(2026, 1, d) for d in (1, 2, 4, 5, 6, 7)]
+        sets = [[squat], [squat, squat, press, lunge], [squat], [squat], [press], [press, press]]
+        sessions = [session_at(f's{i}', d, 12, x) for i, (d, x) in enumerate(zip(days, sets))]
+        checkins = dict(zip(days, (tired, past, {}, {}, tired, past)))
+        return sessions, checkins
+
+    def test_turning_points_and_ranges_keep_the_main_lifts_without_repeats(self):
+        muscles = self.run_history(*self.history(8.0))
+        quads = muscles['Quads']
+        first = quads['turning_points'][0]['lifts']
+        self.assertEqual([(x['exercise_id'], x['title'], x['hard_sets']) for x in first],
+                         [('sq', 'Squat', 3.0), ('lp', 'Press', 1.0)])  # half-credit Lunge left out
+        self.assertEqual(quads['range_lifts'], [dict(exercise_id='sq', title='Squat'),
+                                                dict(exercise_id='lp', title='Press')])
+        self.assertEqual(quads['fallback_range_lifts'], [])
+        self.assertEqual(set(quads['range']), {'low', 'high', 'points'})
+        self.assertEqual(muscles['Glutes']['range_lifts'], [])  # no lift gives it a full set
+
+    def test_the_two_counting_methods_are_never_mixed(self):
+        quads = self.run_history(*self.history(None))['Quads']
+        self.assertIsNone(quads['range'])
+        self.assertEqual(quads['range_lifts'], [])
+        self.assertEqual([x['exercise_id'] for x in quads['fallback_range_lifts']], ['sq', 'lp'])
+
+    def test_a_card_row_names_the_lifts_of_its_own_range(self):
+        muscles = self.run_history(*self.history(8.0))
+        volume = {m: dict(hard_sets=4.0, method='rpe_7_plus', credited_sets=4 if m == 'Quads' else 0)
+                  for m in muscle_groups.MUSCLE_GROUPS}
+        status = dict(volume=dict(status='ok', muscles=volume, window=dict(sessions=[])),
+                      muscles={'Quads': dict(status='recovering_fine', sessions=[])})
+        row = recoverable_volume.card_rows(status, dict(muscles=muscles))[0]
+        self.assertEqual(row['range_lifts'], ['Squat', 'Press'])
+
+
 # ── Speed ────────────────────────────────────────────────────────────────────────────────
 
 class SpeedTests(TZTestCase):

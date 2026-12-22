@@ -2616,3 +2616,21 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
 - Not checked: a weekly coaching call against the data copy (its 2026-12-21 copy has no finished microcycle with a
   past-limit muscle and a proven extra set to show one; covered instead by the mocked `finished()` tests above),
   physical device, deployed data.
+
+## Weekly call limit-finding sets release evidence (2026-12-21, local; #358)
+
+- `tests/test_coaching_volume.py`: the add and every `not_adding` reason and their order; done-set, known-range and
+  rest-day boundaries; lift and muscle choice, overlap and the two-muscle cap; `planned_volume`; `cut_candidates` by
+  day; `next_plan`; next-plan targeting; a failed add step keeping the cuts; `current()` without the new keys; limit
+  searches (opening, carrying over, priority, slots, each ending reason, swapped lifts, joint calls); the BRIEF; and a
+  made-up run of microcycles through the real replay from the first add to stopping below a learned range.
+- `tests/test_lift_directions.py` (new), `tests/test_recoverable_volume_mrv.py` (lifts behind turning points and
+  ranges), `tests/test_coaching.py` (the new keys in digest and full weekly calls, logger file byte-identical) and
+  `tests/test_recoverable_volume_card_ui.cjs` (the lift names on the card).
+- Python suites: host 760 tests and Rackbook 743, at baseline (7 `test_host_lifespan` failures; missing `pywebpush`,
+  #300). `test_brief_limits_cuts_and_extras_to_the_supplied_lists` now checks the replacement sentence. All `.cjs`
+  tests pass.
+- Dev container (data copy, port 8136) rebuilt and started cleanly. `finished()` run read-only for each finished
+  microcycle on the copy: adds were proposed, none was unavailable and there were no error lines.
+- Mocked preview with made-up rows: the card's lift names wrap without sideways overflow at 1024px and 375px.
+- No AI provider or Hevy account was contacted. Not checked: a real coach reply, physical device, deployed data.

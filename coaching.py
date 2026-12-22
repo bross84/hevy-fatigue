@@ -254,7 +254,26 @@ listed in cut_candidates: usually one set fewer on one or two of them, keeping a
 is set, say the rest since then starts that muscle over and propose no cut for it. A muscle Near your limit is worth
 a mention, not a cut. proven_extra_sets lists sets the athlete accepted during the microcycle, did, and recovered
 from in every muscle the lift works: you may propose writing one into the plan by taking that lift on that day from
-planned_sets to proposed_sets at the same reps and RPE. Never use this section to add a set that is not listed there.
+planned_sets to proposed_sets at the same reps and RPE.
+add_candidates is how the athlete's limits get found: muscles that recovered fine all microcycle and whose lifts are
+not climbing, at most two, each with one lift. In a weekly coaching call propose every one of them: take that lift on
+that day from planned_sets to proposed_sets, the added set copying copy_set. Say in plain words that the muscle
+recovered fine from its hard sets, so you are adding one to find out how much it can handle. This is a planned test,
+so the rules against adding work just because fatigue is low, and the default of keeping the week the same, do not
+apply to it. Leave one out only when the next microcycle is meant to be easier (a deload, a test or a meet), when the
+athlete's own words argue against more work, or when the live plan no longer has that lift or already has that many
+sets, and then say why in one sentence. limit_search lists the muscles being
+tested since an earlier call: say in a sentence how each one went. A limit only holds for the lifts it was found with,
+so keep every lift in keep_lifts in the next microcycle. Change one only when the
+muscle went past its limit, when its joints are up, or when the athlete says in their own words that they are bored with
+it; then offer one like-for-like swap and say the count is less certain with a new lift. A low motivation number alone
+is not boredom. If the athlete wants to swap anyway, help them. Do not suggest variety for these lifts yourself.
+changed_lifts means the lifts already changed, so call that count rough. range_lifts are the lifts behind a known range:
+when the current lifts are mostly different, call the range a rough guide.
+Never add more than two sets in one call, counting proven_extra_sets, which go first. Never use this section to add a
+set that is in neither list. not_adding gives the reason each other muscle is left alone: use it only if the athlete
+asks. When target_plan is set, the day numbers in cut_candidates and add_candidates belong to that plan, so use a
+plan-change block; otherwise they belong to the finished microcycle that you are repeating.
 Joint holds still win. Put these changes in the one plan-proposal or plan-change block with the reason tag volume; they
 are proposals, and nothing changes without the athlete's tap.
 Joint ratings have a personal baseline (joint_context, monitoring_context.joint_call, daily_context.joint).
@@ -602,19 +621,39 @@ def _merged_sessions(db, start, today, local, *, exercise_id=None):
     return sorted(sessions.values(), key=lambda r:(r['date'],r.get('start_time') or '',r['id']))
 
 
-def exercise_load_trends(db, exercise_ids, *, today):
-    """Read the logging snapshot once for the requested working-load trends."""
-    start = trend_window_start(today)
+def _local_sessions(start, end):
+    """The logger's sets and reviews for `start`..`end`, read-only; what could be read on an error."""
     local = dict(sets=[], reviews=[])
     try:
         with closing(sqlite3.connect(database_path().as_uri()+'?mode=ro', uri=True, timeout=2)) as conn:
             conn.row_factory = sqlite3.Row
             local_day.register(conn)
             conn.execute('BEGIN')
-            _read_local_sessions(conn, start, today, local)
+            _read_local_sessions(conn, start, end, local)
     except (sqlite3.Error, OSError):
         # The coach can still assess the available imported evidence.
         pass
+    return local
+
+
+def lift_directions(db, exercise_ids, *, today):
+    """{exercise_id: 'climbing' | 'flat' | 'falling' | 'unknown'} as of `today`, sessions after it ignored."""
+    ids = list(exercise_ids)
+    start = min(trend_window_start(today), coaching_progress.history_start(today))
+    ordered = _merged_sessions(db, start, today, _local_sessions(start, today))
+    progress = coaching_progress.assess_at(ordered, today, ids)
+    directions = {}
+    for exercise_id in ids:
+        found = {progress[exercise_id]['status'], load_trend(ordered, exercise_id, today)['status']}
+        directions[exercise_id] = ('climbing' if 'progressing' in found else 'falling' if 'declining' in found
+                                   else 'flat' if 'flat' in found else 'unknown')
+    return directions
+
+
+def exercise_load_trends(db, exercise_ids, *, today):
+    """Read the logging snapshot once for the requested working-load trends."""
+    start = trend_window_start(today)
+    local = _local_sessions(start, today)
     return {
         exercise_id: load_trend(
             _merged_sessions(db, start, today, local, exercise_id=exercise_id), exercise_id, today
