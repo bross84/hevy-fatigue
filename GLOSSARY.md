@@ -43,7 +43,8 @@ _Avoid_: Working set (unqualified), top set
 **Recoverable-volume status**:
 Per muscle group, one of Recovering fine / Near your limit / Past your limit / Not enough data yet,
 from fatigue signs (an e1RM drop, tiredness or poor recovery, a joint above its usual, soreness) in
-its last two trained sessions. Provisional rules; descriptive only, no prescriptions change from it.
+its last two trained sessions. Provisional rules. Live session advice follows it (#339) and the AI
+coach may propose from it (#341), but nothing changes without the athlete's own tap.
 _Avoid_: Recovery score, readiness score
 
 **Main muscle**:
@@ -72,6 +73,12 @@ _Avoid_: Pattern Stress, weekly SI, calendar week
 **Pattern Stress**:
 The dashboard card showing each movement pattern's decaying training load alongside soreness and a gradual fatigue trend. A different quantity from the stress index.
 _Avoid_: Stress index, pattern stress index
+
+**Proven extra set**:
+A set the athlete accepted from session advice, did, and recovered from (every muscle the lift
+credits, half credit included, stayed Recovering fine) to the end of that microcycle. The AI coach
+may propose writing one into the plan at its weekly call; nothing changes without the athlete's tap.
+_Avoid_: Accepted set, optional set (that is the session-advice action, before it is proven)
 
 **Microcycle**:
 One week of training days, completed in order at the athlete's own pace; one of the weeks of a plan. It is not a calendar week and has no fixed length in days. The app's Microcycles page holds these.

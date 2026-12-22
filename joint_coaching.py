@@ -4,6 +4,7 @@ The call is advice only. The athlete's decision is recorded by their own tap on 
 (POST /api/joint/decisions); nothing here changes a plan, a workout or a check-in.
 """
 import coaching
+import coaching_volume
 import database
 import joint_baseline
 
@@ -26,7 +27,8 @@ def prepare(db, monitoring, today, digest=False):
         raise ValueError('No joint coaching call is due.')
     if db.get(database.CoachingConversation, context['call_id']):
         return coaching.conversation(db, context['call_id'])
-    evidence = coaching.build_report(db, today=today, monitoring_context=monitoring, digest=digest)
+    evidence = coaching.build_report(db, today=today, monitoring_context=monitoring, digest=digest,
+                                     volume=coaching_volume.current(db))
     evidence['joint_context'] = dict(label=label(context), **context)
     evidence['limitations'] = evidence.get('limitations', []) + [
         'Joint ratings are upper/lower regions only, not a specific joint. The movement report compares check-ins after '

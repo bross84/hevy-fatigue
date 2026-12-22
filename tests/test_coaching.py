@@ -820,3 +820,67 @@ class CoachingTests(TestCase):
         self.assertEqual(saved['evidence']['marker'],'first')
         self.assertEqual(again['evidence']['marker'],'first')
         self.assertEqual(self.db.query(CoachingConversation).filter_by(id=identity).count(),1)
+
+    def test_general_chat_and_joint_call_carry_recoverable_volume(self):
+        import joint_baseline, joint_coaching
+        today = coaching.local_day.local_today()
+        snapshot = dict(date=str(today), score_source=None, recommendation_v2=None, combined_score=None,
+                        training_load=None, joint_advisory=None)
+        with patch.object(main, '_build_diagnostics_snapshot', return_value=snapshot):
+            result = self.client.post('/api/ai/conversations', json=dict(id=str(uuid4())))
+        self.assertEqual(result.status_code, 200, result.text)
+        evidence = result.json()['evidence']
+        self.assertIn('recoverable_volume', evidence)
+        self.assertIn(coaching.VOLUME_LIMITATION, evidence['limitations'])
+        with patch.object(joint_baseline, 'call_context', return_value=dict(call_id=str(uuid4()), regions=['upper'])):
+            joint = joint_coaching.prepare(self.db, {}, today)
+        self.assertIn('recoverable_volume', joint['evidence'])
+
+    def test_weekly_start_and_call_carry_recoverable_volume_digest_and_full(self):
+        from rackbook import session_checkins, mesocycles
+        for coach_tools in ('0', '1'):
+            with self.subTest(coach_tools=coach_tools), patch.dict(os.environ, COACH_TOOLS_ENABLED=coach_tools):
+                plan, check = self.week()
+                session_checkins.record(check)
+                start = self.client.post('/api/ai/week-reviews',
+                    json=dict(plan_id=plan['id'], kind='start', session_id=str(check.session_id)))
+                self.assertEqual(start.status_code, 200, start.text)
+                self.assertIn('recoverable_volume', start.json()['evidence'])
+                mesocycles.mark_completed(plan['id'], 'day1')
+                mesocycles.mark_completed(plan['id'], 'day2')
+                call = self.client.post('/api/ai/week-reviews', json=dict(plan_id=plan['id'], kind='call'))
+                self.assertEqual(call.status_code, 200, call.text)
+                self.assertIn('recoverable_volume', call.json()['evidence'])
+
+    def test_week_in_review_does_not_carry_recoverable_volume(self):
+        import weekly_review
+        plan = self.large_completed_week()
+        from rackbook import mesocycles
+        for day in (0, 1, 2):
+            mesocycles.mark_completed(plan['id'], f'day{day}')
+        report = weekly_review.review(self.db, plan['id'])
+        self.assertNotIn('recoverable_volume', report)
+
+    def test_large_weekly_call_prep_with_recoverable_volume_touches_nothing_in_the_logger(self):
+        import weekly_coaching
+        plan = self.large_completed_week()
+        before = self.path.read_bytes()
+        data = weekly_coaching.WeekReviewInput(plan_id=plan['id'], kind='call')
+        view = weekly_coaching.prepare(self.db, data, None)
+        self.assertIn('recoverable_volume', view['evidence'])
+        self.assertEqual(self.path.read_bytes(), before)
+        live = coaching.live_planning(view['id'])
+        self.assertEqual(live.get('plan_changes', []), [])
+
+    def test_weekly_call_still_prepares_when_recoverable_volume_fails(self):
+        import weekly_coaching
+        plan, _ = self.week()
+        from rackbook import mesocycles
+        mesocycles.mark_completed(plan['id'], 'day1')
+        mesocycles.mark_completed(plan['id'], 'day2')
+        with logger.get_db() as conn:
+            conn.execute("UPDATE mesocycle_completions SET hevy_workout_id='bad', workout_start='not-a-timestamp' "
+                         "WHERE mesocycle_id=? AND session_id='day1'", (plan['id'],))
+        data = weekly_coaching.WeekReviewInput(plan_id=plan['id'], kind='call')
+        view = weekly_coaching.prepare(self.db, data, None)
+        self.assertEqual(view['evidence']['recoverable_volume']['status'], 'unavailable')

@@ -219,7 +219,7 @@ def condense(report):
     limits.append('Prior conversations: the latest two, last two completed turns each, at most '
                   f'{PRIOR_CHARS} characters per message. They are historical claims, not verified outcomes.')
     limits.append(DIGEST_LIMITATION)
-    return dict(
+    result = dict(
         version=report.get('version'), mode=MODE, digest_version=VERSION, captured_at=report.get('captured_at'),
         window=report.get('window'), monitoring_context=report.get('monitoring_context'),
         stress_model=report.get('stress_model'), coverage=report.get('coverage'),
@@ -239,6 +239,9 @@ def condense(report):
         known_movements=(report.get('known_movements') or [])[:KNOWN_MOVEMENTS],
         prior_review_excerpts=_prior(report.get('prior_review_excerpts')),
         references=report.get('references'), limitations=limits)
+    if 'recoverable_volume' in report:
+        result['recoverable_volume'] = report['recoverable_volume']
+    return result
 
 
 def week_digest(context):

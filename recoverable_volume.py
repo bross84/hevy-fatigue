@@ -9,7 +9,8 @@ lowest-to-highest hard-set count across its turning points (sessions where its s
 Past your limit) in the last 12 months - by replaying that status as of just after each qualifying
 past session. Results are always derived on demand from history, check-ins, joint baselines and the
 current muscle splits; nothing here is stored, so a corrected split or a joint-baseline decision
-corrects history immediately. Descriptive only: no prescriptions change here.
+corrects history immediately. Session advice (#339) and the AI coach (#341) may act on this
+provisional status; the athlete's own tap is still required before anything changes.
 
 This is a host module: it reads logging storage read-only through rackbook.config.database_path()
 and reuses rackbook's pure helpers (rackbook.weekly_call._sessions/_finished_at,
@@ -382,6 +383,18 @@ def _mrv_range(points):
     return dict(low=min(counts), high=max(counts), points=len(points))
 
 
+def _status_at(sessions, credit_for, cut, window_size, checkins, joint_above, tm_rows):
+    """`volume_status` as of just after `cut`, narrowing `sessions` and `tm_rows` to it first.
+
+    Pure: no database access. Factored out of `mrv_ranges` (#341) so a replay across several
+    cutoffs can share it."""
+    cut_day = local_day.local_day(cut)
+    sessions_at = [x for x in sessions
+                   if local_day.local_day(x['date']) >= cut_day - timedelta(days=LOOKBACK_DAYS + E1RM_DAYS)]
+    tm_at = [row for row in tm_rows if coaching_stress.utc_start(row['set_at']) < cut]
+    return volume_status(sessions_at, credit_for, cut, window_size, checkins, joint_above, tm_at)
+
+
 def mrv_ranges(sessions, credit_for, cutoff, window_size, checkins, joint_above, tm_rows):
     """Per-muscle MRV range (#338): the lowest-to-highest hard-set count across the muscle's
     turning points - sessions where its status first becomes Past your limit, after being
@@ -408,11 +421,7 @@ def mrv_ranges(sessions, credit_for, cutoff, window_size, checkins, joint_above,
     previous_status = {}
     for s in replay_sessions:
         cut = coaching_stress.utc_start(s['start_time']) + timedelta(seconds=1)
-        cut_day = local_day.local_day(cut)
-        sessions_at = [x for x in sessions
-                       if local_day.local_day(x['date']) >= cut_day - timedelta(days=LOOKBACK_DAYS + E1RM_DAYS)]
-        tm_at = [row for row in tm_rows if coaching_stress.utc_start(row['set_at']) < cut]
-        r = volume_status(sessions_at, credit_for, cut, window_size, checkins, joint_above, tm_at)
+        r = _status_at(sessions, credit_for, cut, window_size, checkins, joint_above, tm_rows)
         credited = {m for _set, credit in s['working'] for m, v in credit.items() if v}
         for muscle in credited:
             status = r['muscles'][muscle]['status']
@@ -518,16 +527,9 @@ def recoverable_volume(db, *, cutoff=None):
     return result
 
 
-def recoverable_volume_mrv(db, *, cutoff=None):
-    """MRV range (#338) per muscle group, derived fresh from history, check-ins and joint
-    baselines; nothing is stored, so turning points are re-derived on every call. Replays use
-    the current microcycle's day count (#336), not the one active at each past turning point."""
-    cutoff = cutoff or datetime.now(timezone.utc)
-    today = local_day.local_day(cutoff)
-    look_back = TURNING_POINT_DAYS + LOOKBACK_DAYS + E1RM_DAYS
-    sessions, credit_for, n, source = _load(db, cutoff, look_back)
-
-    start_date = today - timedelta(days=look_back)
+def _fatigue_inputs(db, start_date, today):
+    """(checkins, joint_above) for `start_date`..`today`: the check-in and `above_by_date`
+    loading reused by `recoverable_volume_mrv` and `recoverable_volume_replay` (#341)."""
     rows = db.query(DailyReadiness).filter(DailyReadiness.date >= start_date, DailyReadiness.date <= today).all()
     checkins = {r.date: _checkin_dict(r) for r in rows}
 
@@ -540,10 +542,42 @@ def recoverable_volume_mrv(db, *, cutoff=None):
         above = joint_baseline.above_by_date(pairs, region_decisions, today)
         for d, v in above.items():
             joint_above[(region, d)] = v
+    return checkins, joint_above
+
+
+def recoverable_volume_mrv(db, *, cutoff=None, size=None):
+    """MRV range (#338) per muscle group, derived fresh from history, check-ins and joint
+    baselines; nothing is stored, so turning points are re-derived on every call. Replays use
+    the current microcycle's day count (#336), not the one active at each past turning point.
+    `size`, when given, replaces that day count (#341) - the AI coach replays a finished
+    microcycle's own day count rather than whatever microcycle is active now."""
+    cutoff = cutoff or datetime.now(timezone.utc)
+    today = local_day.local_day(cutoff)
+    look_back = TURNING_POINT_DAYS + LOOKBACK_DAYS + E1RM_DAYS
+    sessions, credit_for, n, source = _load(db, cutoff, look_back)
+    if size is not None:
+        n = size
+
+    start_date = today - timedelta(days=look_back)
+    checkins, joint_above = _fatigue_inputs(db, start_date, today)
 
     result = mrv_ranges(sessions, credit_for, cutoff, n, checkins, joint_above, _tm_rows(cutoff))
     result['window_source'] = source
     return result
+
+
+def recoverable_volume_replay(db, cutoffs, *, size):
+    """[volume_status result] as of each cutoff (aware datetimes, oldest first), loaded once (#341).
+
+    History is loaded once for the whole span rather than once per cutoff, since the AI coach
+    replays several cutoffs within one finished microcycle. `size` is that microcycle's own day
+    count, used at every cutoff (#336's active-microcycle size is not what a past cutoff saw)."""
+    today = local_day.local_day(cutoffs[-1])
+    days = (today - local_day.local_day(cutoffs[0])).days + LOOKBACK_DAYS + E1RM_DAYS
+    sessions, credit_for, _n, _source = _load(db, cutoffs[-1], days)
+    checkins, joint_above = _fatigue_inputs(db, today - timedelta(days=days), today)
+    tm_rows = _tm_rows(cutoffs[-1])
+    return [_status_at(sessions, credit_for, cut, size, checkins, joint_above, tm_rows) for cut in cutoffs]
 
 
 # ── Provider for rackbook.session_advice (#339) ───────────────────────────────────────────

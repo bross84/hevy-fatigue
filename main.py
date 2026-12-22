@@ -24,6 +24,7 @@ import coaching_agent
 import coaching_digest
 import coaching_equipment
 import coaching_provider
+import coaching_volume
 import program_setup_draft
 import recoverable_volume
 import coaching_stream
@@ -1685,7 +1686,8 @@ def coaching_create(data: CoachingCreate, db: Session = Depends(get_db)):
         try:
             snapshot = _build_diagnostics_snapshot(db)
             monitoring = {k:snapshot[k] for k in ('date','score_source','recommendation_v2','combined_score','training_load','joint_advisory')}
-            evidence = coaching.build_report(db,monitoring_context=monitoring,digest=_coach_tools_enabled())
+            evidence = coaching.build_report(db,monitoring_context=monitoring,digest=_coach_tools_enabled(),
+                                             volume=coaching_volume.current(db))
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         return _with_context_usage(coaching.save_conversation(db,identity,evidence))

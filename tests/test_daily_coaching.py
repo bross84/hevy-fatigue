@@ -133,6 +133,24 @@ class DailyCoachingTests(TestCase):
         self.assertEqual('flat',block['load_trend']['status'])
         self.assertIn('latest four microcycle rows',' '.join(evidence['limitations']))
 
+    def test_daily_evidence_carries_recoverable_volume_with_the_before_checkin_cutoff(self):
+        import coaching_volume
+        self.submit()
+        evidence=self.prepare()['evidence']
+        self.assertIn('recoverable_volume',evidence)
+        self.assertEqual(evidence['recoverable_volume']['basis'],'before_checkin')
+        self.assertEqual(evidence['recoverable_volume']['as_of'],coaching_volume.day_start(DAY).isoformat())
+        self.assertIn(coaching.VOLUME_LIMITATION,evidence['limitations'])
+
+    def test_daily_digest_path_also_carries_recoverable_volume(self):
+        import coaching_volume
+        with patch.dict(os.environ,COACH_TOOLS_ENABLED='1'):
+            self.submit()
+            evidence=self.prepare()['evidence']
+        self.assertIn('recoverable_volume',evidence)
+        self.assertEqual(evidence['recoverable_volume']['basis'],'before_checkin')
+        self.assertEqual(evidence['recoverable_volume']['as_of'],coaching_volume.day_start(DAY).isoformat())
+
     def add_plan(self,sessions,active=1):
         document=dict(name='Block A',weeks=[dict(name='Week 1',sessions=sessions)])
         with logger.get_db() as conn:
