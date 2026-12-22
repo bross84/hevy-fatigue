@@ -6,6 +6,7 @@ from pydantic import BaseModel
 import database
 from database import DailyReadiness, CoachingConversation
 import coaching
+import coaching_volume
 import joint_baseline
 from rackbook.local_day import local_today
 
@@ -110,7 +111,8 @@ def _fit_digest(evidence):
 def _prepare_digest(db, day, review_id, observed, upcoming, history):
     """The daily evidence in the weekly call's digest form: every recent movement as one line, the plans outlined,
     the last sessions as exact sets, with the rest left to the lookups (which also end the day before)."""
-    evidence = coaching.build_report(db, today=day-timedelta(days=1), digest=True)
+    evidence = coaching.build_report(db, today=day-timedelta(days=1), digest=True,
+                                     volume=coaching_volume.current(db, cutoff=coaching_volume.day_start(day), basis='before_checkin'))
     evidence['version'] = coaching.DAILY_RECOMMENDATION_VERSION
     evidence['references'] = (evidence.get('references') or []) + [SAW2016]
     # A later review must not leak into an earlier day's frozen evidence.
@@ -140,6 +142,7 @@ def prepare(db, day, history, digest=False):
     # Daily readiness keeps the existing same-day training cutoff. Current ratings
     # are supplied explicitly; completed training context ends the previous day.
     report = coaching.build_report(db,today=day-timedelta(days=1))
+    volume = coaching_volume.current(db, cutoff=coaching_volume.day_start(day), basis='before_checkin')
     recent_exercises=[]
     for ex in report['exercises']:
         if ex['days_since_last'] > 28: continue
@@ -155,13 +158,14 @@ def prepare(db, day, history, digest=False):
         motivation_checkins=report['motivation_checkins'][-6:],
         confirmed_session_checkins=report['confirmed_session_checkins'][-6:],
         saved_plans=report['saved_plans'][:3],
+        recoverable_volume=volume,
         prior_review_excerpts=[dict(id=r['id'],evidence_date=r['evidence_date'],
             turns=[dict(message=t['message'][:2000],response=t['response'][:2000]) for t in r['turns'][-2:]])
             for r in report['prior_review_excerpts'] if r['evidence_date'][:10]<str(day)][:2],
         limitations=report['limitations']+DAILY_LIMITATIONS+[
             'Recent detail: four sessions, exercises seen within 28 days (full-window exposure summaries, latest four microcycle rows each), 14 prior daily check-ins, six motivation/confirmation records, three saved plans and up to two prior programming reviews with two completed turns each (2000 characters per message). Saved plans are current intent at capture, not historical execution. Prior AI advice is not proof of execution or benefit.',
             'Recent daily scores keep the score fields the coach reads for the 14 prior days; daily_context.scores is the current day in full.',
-            MISSING_LIMITATION])
+            coaching.VOLUME_LIMITATION, MISSING_LIMITATION])
     # Bounded context with explicit omissions; always retain current ratings/range.
     for section in ('prior_review_excerpts','saved_plans','recent_sessions','exercises','confirmed_session_checkins','motivation_checkins'):
         while len(coaching.encode(evidence))>36000 and evidence[section]:

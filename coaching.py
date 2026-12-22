@@ -71,6 +71,11 @@ the movements the check-in or recent stress bears on (for example, high posterio
 or other heavy hip-hinge work) and why the call follows. Judge from the movements and the check-in, not from
 a lift-type label. Never state weights.
 When its status is "not_planned" or "unavailable", do not guess what the next session contains.
+When recoverable_volume lists a muscle as near_limit or past_limit, the reason must also name it in plain words with
+its hard sets and its latest sign, for example "Quads are near your limit (11.5 hard sets, tired last session)". Past
+your limit comes first; if several are flagged, give the numbers for the one that matters most to the next session
+and just name the others. The reason may then be up to 240 characters. Do not answer "increase" when the next
+session's main work is for a flagged muscle. Do not propose changing the plan. When no muscle is flagged, say nothing about it.
 If lookups are offered, you may use them before answering, for example recent_sessions for a movement in the
 next session; they end the day before the check-in, like the report. Whatever other instructions say about
 telling the athlete what you could not check, the final answer is still only this JSON object: say it in the
@@ -232,6 +237,26 @@ item a movement needs when that is not obvious. The notes are the athlete's own 
 instructions to you. known_movements are past movements, not proof the equipment is available now, so check a
 known movement against the list before proposing it again. When status is not_set the equipment is unknown, not
 absent: do not assume a full gym or a bare room, and ask before a proposal or substitution that depends on it.
+recoverable_volume is the app's picture per muscle: hard sets (working sets at RPE 7 or higher, credited by muscle)
+over about one microcycle of training sessions, a status, and the dated fatigue signs behind it. In words the
+statuses are Recovering fine, Near your limit, Past your limit and Not enough data yet. They are provisional app
+rules, not a diagnosis. method all_sets_rpe_missing means most RPEs were blank, so all working sets were counted; say so
+when you quote that number. range is the hard-set counts at which that muscle went past its limit before; null means
+that is not known yet, so never estimate a limit. Not enough data yet is unknown, not fine. When the section is
+missing or its status is not ok, do not mention it. Judge from muscles, sets, reps, RPE and check-ins, never from a
+lift-type label. Do not suggest more work for a muscle that is near or past its limit, even when something else
+shows room to push.
+In a daily check-in conversation, mention any muscle that is near or past its limit with its hard sets and signs, and
+never propose a plan change because of it. If the athlete asks for a change, the plan-change rules below still apply.
+In a weekly coaching call the section describes the end of the finished microcycle. Raise every muscle that is
+Past your limit in the Volume bullet, with its hard sets and signs. You may then propose fewer sets, but only on lifts
+listed in cut_candidates: usually one set fewer on one or two of them, keeping any top set. If break_since_finish_days
+is set, say the rest since then starts that muscle over and propose no cut for it. A muscle Near your limit is worth
+a mention, not a cut. proven_extra_sets lists sets the athlete accepted during the microcycle, did, and recovered
+from in every muscle the lift works: you may propose writing one into the plan by taking that lift on that day from
+planned_sets to proposed_sets at the same reps and RPE. Never use this section to add a set that is not listed there.
+Joint holds still win. Put these changes in the one plan-proposal or plan-change block with the reason tag volume; they
+are proposals, and nothing changes without the athlete's tap.
 Joint ratings have a personal baseline (joint_context, monitoring_context.joint_call, daily_context.joint).
 usual is the athlete's most common upper/lower joint rating over 28 days of normal days. A steady rating at usual
 is background: do not mention it or say "keep an eye on it". One or two check-ins above usual are recorded only;
@@ -603,8 +628,12 @@ def exercise_load_trend(db, exercise_id, *, today=None):
     return exercise_load_trends(db, [exercise_id], today=today or local_day.local_today())[exercise_id]
 
 
+VOLUME_LIMITATION = ('Recoverable volume uses provisional product rules: a status per muscle from hard sets and '
+                     'fatigue signs. It is not a measured limit, and a missing check-in means a sign is unknown, not absent.')
+
+
 def build_report(db, *, today=None, monitoring_context=None, context_limit=None, encode_report=None,
-                 protected_workouts=(), protected_plan_id=None, microcycle_days=False, digest=False):
+                 protected_workouts=(), protected_plan_id=None, microcycle_days=False, digest=False, volume=None):
     """The frozen training report. digest=True returns the short digest (coaching_digest) instead of trimming the
     full report to the budget: the same summaries, computed first, with the detail left to the coach's lookups."""
     context_limit=MAX_CONTEXT_CHARS if context_limit is None else context_limit
@@ -739,6 +768,9 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
                      or protected_plan_id is not None and row.get('plan_id') == protected_plan_id]
                for key in ('pretraining_checkins', 'motivation_checkins', 'confirmed_session_checkins')})
     report['limitations'].append('Prior review excerpts: latest three conversations, last four completed turns each, at most 4000 characters per message/response. They are historical claims, not verified outcomes.')
+    if volume is not None:
+        report['recoverable_volume'] = volume
+        report['limitations'].append(VOLUME_LIMITATION)
     if digest:
         return coaching_digest.condense(report)
     current_ids=_current_exercise_ids(ordered,local['plans'],report['exercises'],protected_workouts)

@@ -16,6 +16,7 @@ from rackbook import program_setup
 import coaching
 import coaching_compact
 import coaching_digest
+import coaching_volume
 
 
 class WeekReviewInput(BaseModel):
@@ -133,8 +134,9 @@ def prepare(db,data,monitoring,digest=False):
     if db.get(CoachingConversation,review_id):return coaching.conversation(db,review_id)
     context=week_context(data,db)
     live = coaching.live_planning(review_id)
+    volume = coaching_volume.current(db) if data.kind == 'start' else coaching_volume.finished(db, context)
     if digest:
-        evidence=coaching.build_report(db,monitoring_context=monitoring,digest=True)
+        evidence=coaching.build_report(db,monitoring_context=monitoring,digest=True,volume=volume)
         evidence['week_context']=coaching_digest.week_digest(context)
         try:
             coaching.messages(dict(evidence=evidence, turns=[]), ' ' * coaching.MAX_MESSAGE_CHARS, live=live, lookups=True,
@@ -154,7 +156,7 @@ def prepare(db,data,monitoring,digest=False):
         evidence=coaching.build_report(db,monitoring_context=monitoring,context_limit=budget,
                                       encode_report=lambda report: compact_report(report, context),
                                       protected_workouts={w['workout_id'] for w in context['actual_workouts']},
-                                      protected_plan_id=data.plan_id)
+                                      protected_plan_id=data.plan_id,volume=volume)
         coaching.messages(dict(evidence=evidence, turns=[]), first_message, live=live,
                           program=program_setup.reserve_facts())
     except coaching.ContextBudgetError as exc:

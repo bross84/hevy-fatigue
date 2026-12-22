@@ -2574,3 +2574,45 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   "→ Squat, Low Bar w/ Belt" with "1/6"; Down stepped to the next match and Enter added it to that box; before
   typing, Down showed "Squat (Barbell)" and hid the placeholder. Nothing saved. Not checked: physical phone,
   deployed data.
+
+## Recoverable volume card release evidence (2026-12-21, local; #340)
+
+- `tests/test_recoverable_volume_card.py`: untrained muscles hidden, signs only when near or past, signs before a
+  break left out, ranges only compared with the same counting method, break days, no microcycle.
+- `node tests/test_recoverable_volume_card_ui.cjs`: figure, headline, order, bars, range marker, reasons, missing-RPE
+  label, empty and failed states, exercise names as text, help stays open on refresh.
+- Python suites at baseline (7 known `test_host_lifespan` failures; missing `pywebpush`, #300). All `.cjs` tests pass.
+- Dev container (data copy, port 8136): real card at 1600px and 375px, light and dark, no sideways overflow or
+  console errors; hover picks out the same muscle in the figure and bars; route answers in about 0.4s. Flagged and
+  range looks were checked with made-up rows, because the data copy has none.
+- `tools/check_dashboard_layout_browser.py` does not pass on the previous commit either (#356), so it did not finish.
+  With its stale limits relaxed, the card positions passed at 2560px and it then stopped at a missing "8 Weeks" button.
+- Not checked: physical phone, deployed data.
+
+## AI Coach recoverable-volume release evidence (2026-12-21, local; #341)
+
+- `tests/test_coaching_volume.py` (new): `compact_rows` signs deduped and capped at four per day; `cut_candidates`
+  full-credit/tied/half-credit/one-set/near-or-fine/warm-up cases; `proven_extras` accepted-and-fine, a half-credit
+  muscle turning near later, not-enough-data, not-in-plan/in-it-twice, plan-already-at-or-past-done-sets, no-credit and
+  an uncredited muscle flagging later not blocking it; `day_start` with a named zone, no TZ and a DST change day;
+  `accepted_extras` accept+done kept and every excluded case (dismiss/not_now/modify/no decision/accepted-not-done/
+  hold/another workout); `finished` no-trained-sessions, an exception giving `unavailable`, the finished plan's own
+  day count (not the active plan's), muscles from just after the last trained session (not now), and four-vs-three
+  rest days gating cuts; a size check (10 past muscles, full signs and ranges) under 8,000 characters; the BRIEF and
+  daily instructions name `cut_candidates`/`proven_extra_sets` and never a plan change from a daily note.
+- `tests/test_recoverable_volume_status.py`: `recoverable_volume_replay` at one cutoff equals `recoverable_volume_status`
+  at that cutoff with the same window size.
+- `tests/test_coaching.py`: general chat and a joint call carry `recoverable_volume`; a weekly `start` and `call`
+  carry it in both the digest and full paths; the Week in review card does not; a large completed week's weekly-call
+  preparation leaves the logger database file byte-identical and records no plan change; a malformed completion
+  timestamp still lets the weekly call prepare, with the section marked `unavailable`.
+- `tests/test_daily_coaching.py`: the daily digest and full paths both carry `recoverable_volume` with
+  `basis: 'before_checkin'` and `as_of` at that day's local midnight.
+- Python suites at baseline (7 known `test_host_lifespan` failures; missing `pywebpush`, #300). All `.cjs` tests pass
+  (none touch this feature; it has no route or screen).
+- Dev container (data copy, port 8136): clean startup and shutdown-free logs; `/api/recoverable-volume` and
+  `POST /api/ai/conversations` both answer 200, and the created conversation's evidence carries a `recoverable_volume`
+  section built from the data copy's own history (status `ok`, 10 muscle rows). No AI provider was contacted.
+- Not checked: a weekly coaching call against the data copy (its 2026-12-21 copy has no finished microcycle with a
+  past-limit muscle and a proven extra set to show one; covered instead by the mocked `finished()` tests above),
+  physical device, deployed data.

@@ -396,6 +396,17 @@ class LoaderTests(TZTestCase):
         signs = result['muscles']['Chest']['sessions'][-1]['signs']
         self.assertIn('joint_above_usual', [s['kind'] for s in signs])
 
+    def test_replay_at_one_cutoff_matches_status_at_that_cutoff_with_the_same_window_size(self):
+        self.exact('w0', date(2026, 12, 1), rpe=8)
+        self.db.add(ExerciseMapping(exercise_title='Squat', pct_m_quads=1.0))
+        self.db.commit()
+        self.activate_plan(4)
+        cutoff = datetime(2026, 12, 10, tzinfo=timezone.utc)
+        status = recoverable_volume.recoverable_volume_status(self.db, cutoff=cutoff)
+        status['volume']['window'].pop('source', None)
+        replay = recoverable_volume.recoverable_volume_replay(self.db, [cutoff], size=4)
+        self.assertEqual(replay, [status])
+
 
 if __name__ == '__main__':
     unittest.main()

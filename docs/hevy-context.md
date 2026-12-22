@@ -3017,3 +3017,65 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
   their old model version. This step adds no route, no table and no screen/JavaScript change: the
   live workout already shows advice `message`/`reasons` as plain text, so the new wording (the
   muscle, its status and its evidence) shows up without a UI change.
+
+## Recoverable volume card on the dashboard (2026-12-21; #340)
+
+- `GET /api/recoverable-volume` is a thin route over `recoverable_volume.recoverable_volume_card()`,
+  which reads the #337 status and #338 MRV ranges as of one cutoff. `card_rows()` is the pure half: one
+  row per muscle credited in the window. Signs are sent only for a muscle near or past its limit, and
+  never from before a break. A range is sent only when it was counted the same way as the row (RPE 7+, or
+  all sets with RPEs missing). No table and no writes.
+- `static/recoverable-volume.js` draws the card under Pattern stress: a front and back body figure drawn
+  in the file (nothing fetched), a headline, and bars. Flagged muscles lead, then the most hard sets.
+  Figure brightness and bar length share the card's highest count (or range) as their scale, so they
+  compare muscles within this window and are not a share of a limit. "Recovering fine" is said once, in
+  the headline. The back figure's rear shoulder belongs to Back, matching the muscle-group definition.
+- An earlier table version was rejected as too plain for the space it took.
+- The smoothed fatigue score is shown as context only (higher is more fatigued) and changes no status.
+- The card loads with the dashboard and again when the window regains focus. A failed read shows
+  "unavailable" on this card and leaves the rest of the dashboard alone.
+- The card can stay quiet for a long time: signs need check-ins on training days, and an MRV range needs two turning
+  points. The 2026-12-21 data copy had none, so no range showed.
+
+## AI Coach sees recoverable volume (#341)
+
+- `coaching_volume.py` is a new, read-only host module: it never writes, never contacts Hevy and never
+  raises to its caller. It shares #337/#338/#340's numbers (`recoverable_volume.card_rows()`) rather than
+  running a second calculation, and reuses rackbook's `_sign_label` for the same evidence text sessions
+  advice (#339) already uses.
+- Three moments, three bases: `coaching_volume.current(db)` for general chat, a joint call and the old
+  `start` review ('now'); `coaching_volume.current(db, cutoff=day_start(day), basis='before_checkin')`
+  for a daily check-in, cut off at that day's local midnight so no same-day session leaks in; and
+  `coaching_volume.finished(db, week_context_result)` for the weekly coaching call (and the old `end`
+  review), describing the end of the just-finished microcycle rather than right now.
+- `finished()` replays the #337 status once per trained session of the finished microcycle plus once more
+  at "now" (`recoverable_volume.recoverable_volume_replay()`, new, loads history once for the whole span),
+  using that microcycle's own day count throughout — never the currently active plan's, even when a
+  different one is active. Its last-but-one replay (just after the last trained day) is what the coach
+  sees; the final one (now) only supplies the rest-days-since-finish count.
+- **Cut proposals**: a muscle **Past your limit** at the end of the finished microcycle lists its
+  `cut_candidates` — lifts whose main muscle (full credit; ties included) it is and that plan more than
+  one working set. The coach may only propose from this list, never invent one. Four or more rest days
+  since the microcycle finished (`break_since_finish_days`) empties the list: a break starts the muscle
+  over (#344).
+- **Proven extra sets**: `coaching_volume.accepted_extras()` reads which session-advice "add a set"
+  suggestions (#339's `optional_set`) were accepted and actually done, from `advisory_outcomes` joined to
+  `session_advisories` (read-only, parameterized). `proven_extras()` then keeps only the ones where every
+  muscle the lift credits — half credit included — stayed Recovering fine from that session to the end of
+  the microcycle; a muscle that was Not enough data yet does not count as fine. Each proven extra carries
+  `planned_sets` and `proposed_sets` (planned + 1) so the coach can propose writing it in, never a number
+  it invents.
+- The coach's `BRIEF` and `DAILY_RECOMMENDATION_INSTRUCTIONS` (`coaching.py`) were extended, not replaced:
+  a daily check-in may mention a near/past muscle with its hard sets and latest sign but never proposes a
+  change from it; a weekly call may cut from `cut_candidates` or add from `proven_extra_sets` only, tagged
+  `volume` in the existing weekly-summary reasons, and the athlete's tap still applies everything.
+- `coaching.build_report(..., volume=None)` stores the section under `recoverable_volume` and adds one
+  limitation when `volume` is given; it is in no trimming list, so it always survives budget cuts, and
+  `coaching_digest.condense()` carries it across when present. Callers: `main.coaching_create`,
+  `joint_coaching.prepare` and the old `start` review pass `current(db)`; `daily_coaching.prepare` (both
+  paths) passes `current(..., basis='before_checkin')`; `weekly_coaching.prepare` passes `current(db)` for
+  `start` and `finished(db, context)` for `call`/`end`. The Week in review card (`weekly_review.review`)
+  does not receive it.
+- A failed read (anywhere in the chain) gives `status: 'unavailable'` and an empty muscle list rather than
+  breaking the conversation; `DAILY_RECOMMENDATION_VERSION` and `training-digest-v1` are unchanged, so
+  already-saved daily notes and digests simply have no section.

@@ -1380,6 +1380,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <li><strong>Coaching call banner</strong> — appears only when a joint rating has been above your usual for 3 of your last 7 check-ins, with a link to the call; after a "carry on" decision it shrinks to one quiet line (see §09).</li>
         <li><strong>Readiness</strong> — the fatigue score out of 20 with its Subjective / Objective / Combined breakdown, a <strong>Log Workout</strong> button, the check-in banner when today has no check-in, and the AI coach's daily recommendation when one is available.</li>
         <li><strong>Pattern stress</strong> — Load, Soreness and Trend for Knee, Hip, Push, Pull and Arms (see §06).</li>
+        <li><strong>Recoverable volume</strong> — hard sets per muscle over your last microcycle's worth of training sessions. A body figure glows brighter where you did more, and ranked bars show the counts. A muscle turns amber near your limit and red past it, with the dates and fatigue signs behind it. A striped part of a bar marks the hard sets at which that muscle went past your limit before, once that has happened twice in 12 months. These are provisional rules, and the card never changes your plan.</li>
         <li><strong>Fatigue Trend</strong> — the 7-day chart described in §08c.</li>
         <li><strong>Volume · Fatigue</strong> — daily Tonnage / RPE Load / Sets bars with the 7-day fatigue line; 4 / 8 / 12 weeks or a custom range (see §06d).</li>
         <li><strong>Per-Pattern Fatigue Trend</strong> — five lines (Knee, Hip, Push, Pull, Arms) over the last 30 days. Toggle between ATL (stress-weighted load) and Tonnage, with 7 / 14 / 30-day smoothing.</li>
@@ -1506,6 +1507,8 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <li><strong>Available equipment</strong> lists what you can train with, plus notes on limits. The coach only proposes movements you have checked; anything left unset makes it ask rather than assume.</li>
         <li><strong>show context</strong> previews the training context that is sent to the model with your message.</li>
         <li>Any program change the coach suggests is a proposal only; nothing changes until you accept it.</li>
+        <li>The daily note mentions a muscle near or past its limit. The weekly call may suggest fewer sets, or
+          writing in an extra set you accepted and recovered from. Nothing changes until you accept it.</li>
       </ul>
 
       <p>The coach also appears on the Dashboard: a short daily recommendation on the Readiness card after you check in, and a weekly review notice when a planned week is finished.</p>
