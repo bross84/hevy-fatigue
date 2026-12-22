@@ -60,6 +60,18 @@ assert.match(bodyRows(card)[0].textContent, /7½.*Went past your limit at 9–12
 assert.match(bodyRows(card)[1].textContent, /Went past your limit at 8 before/);
 assert.equal(part(bodyRows(card)[2], 'rv-zone'), undefined);
 
+// The lifts a range was found with follow it: at most three names, shown as text.
+const limitLine = range_lifts => bodyRows(show(data([row('Quads', 'recovering_fine', {range: {low: 9, high: 12}, range_lifts})])))[0]
+  .all('div').find(n => n.className === 'rv-detail').textContent;
+const before = 'Went past your limit at 9–12 before';
+assert.equal(limitLine(['Squat']), before + ', with Squat');
+assert.equal(limitLine(['Squat', 'Split Squat']), before + ', with Squat and Split Squat');
+assert.equal(limitLine(['Squat', 'Split Squat', 'Leg Press']), before + ', with Squat, Split Squat and Leg Press');
+assert.equal(limitLine(['A', 'B', 'C', 'D', 'E']), before + ', with A, B, C and 2 more');
+assert.equal(limitLine(['<b>Squat</b>']), before + ', with <b>Squat</b>');
+assert.equal(limitLine(undefined), before);
+assert.ok(!figures(show(data([row('Quads', 'recovering_fine', {range: {low: 9, high: 12}, range_lifts: ['<b>Squat</b>']})]))).join('').includes('<b>'));
+
 // No hard sets at all never divides by zero.
 card = show(data([row('Quads', 'recovering_fine', {hard_sets: 0})]));
 assert.equal(part(bodyRows(card)[0], 'rv-fill').vars.width, '0.0%');

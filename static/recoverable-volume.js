@@ -21,6 +21,13 @@ const RecoverableVolume = (() => {
       ? 'Whole-body fatigue today is ' + Number(today.smoothed_score).toFixed(1) + ' / 20 (lower is fresher), shown for context only.' : null;
   }
 
+  // "Squat", "A and B", "A, B and C", then "A, B, C and 2 more".
+  function liftList(titles) {
+    const shown = titles.slice(0, 3);
+    if (titles.length > 3) return shown.join(', ') + ' and ' + (titles.length - 3) + ' more';
+    return shown.length < 2 ? shown.join('') : shown.slice(0, -1).join(', ') + ' and ' + shown.at(-1);
+  }
+
   function help(rows, open) {
     const details = node('details', null, 'today-grid-note');
     details.open = open;
@@ -120,7 +127,8 @@ const RecoverableVolume = (() => {
       }
       if (row.range) {
         const r = row.range;
-        item.append(node('div', 'Went past your limit at ' + (r.low === r.high ? sets(r.low) : sets(r.low) + '–' + sets(r.high)) + ' before', 'rv-detail'));
+        const lifts = row.range_lifts?.length ? ', with ' + liftList(row.range_lifts) : '';
+        item.append(node('div', 'Went past your limit at ' + (r.low === r.high ? sets(r.low) : sets(r.low) + '–' + sets(r.high)) + ' before' + lifts, 'rv-detail'));
       }
       list.append(item);
     }

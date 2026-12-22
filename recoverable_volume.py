@@ -395,6 +395,33 @@ def _status_at(sessions, credit_for, cut, window_size, checkins, joint_above, tm
     return volume_status(sessions_at, credit_for, cut, window_size, checkins, joint_above, tm_at)
 
 
+def _point_lifts(window, muscle, method):
+    """The lifts in `window` (`_training_sessions` entries) with full credit for `muscle`, most sets
+    first, counted the same way as a turning point's `method`: dict(exercise_id, title, hard_sets)."""
+    lifts = {}
+    for session in window:
+        for s, credit in session['working']:
+            if credit.get(muscle, 0) < muscle_groups.LARGEST_SHARE_CREDIT:
+                continue
+            if method == 'rpe_7_plus':
+                has_rpe = s['actual_rpe'] is not None and s.get('rpe_source') != 'copied_target'
+                if not has_rpe or s['actual_rpe'] < HARD_SET_RPE:
+                    continue
+            lift = lifts.setdefault(s['exercise_id'].casefold(),
+                                    dict(exercise_id=s['exercise_id'], title=s['title'], hard_sets=0.0))
+            lift['hard_sets'] += credit[muscle]
+    return sorted(lifts.values(), key=lambda x: (-x['hard_sets'], x['title']))
+
+
+def _range_lifts(points):
+    """The lifts across the turning points behind a range, no repeats."""
+    lifts = {}
+    for point in points:
+        for lift in point['lifts']:
+            lifts.setdefault(lift['exercise_id'].casefold(), dict(exercise_id=lift['exercise_id'], title=lift['title']))
+    return list(lifts.values())
+
+
 def mrv_ranges(sessions, credit_for, cutoff, window_size, checkins, joint_above, tm_rows):
     """Per-muscle MRV range (#338): the lowest-to-highest hard-set count across the muscle's
     turning points - sessions where its status first becomes Past your limit, after being
@@ -408,7 +435,8 @@ def mrv_ranges(sessions, credit_for, cutoff, window_size, checkins, joint_above,
     cutoff_iso = cutoff.isoformat()
     if not window_size:
         muscles = {muscle: dict(status='not_enough_data', reason='no_microcycle', turning_points=[],
-                                 range=None, fallback_range=None) for muscle in muscle_groups.MUSCLE_GROUPS}
+                                 range=None, fallback_range=None, range_lifts=[], fallback_range_lifts=[])
+                   for muscle in muscle_groups.MUSCLE_GROUPS}
         return dict(model_version=MRV_VERSION, provisional=True, cutoff=cutoff_iso,
                     look_back_days=TURNING_POINT_DAYS, muscles=muscles)
 
@@ -417,6 +445,7 @@ def mrv_ranges(sessions, credit_for, cutoff, window_size, checkins, joint_above,
     trained = _training_sessions(sessions, credit_for, cutoff)
     replay_sessions = [s for s in trained if s.get('start_time') and local_day.local_day(s['date']) >= earliest]
 
+    by_id = {s['id']: s for s in trained}
     turning_points = {muscle: [] for muscle in muscle_groups.MUSCLE_GROUPS}
     previous_status = {}
     for s in replay_sessions:
@@ -426,20 +455,25 @@ def mrv_ranges(sessions, credit_for, cutoff, window_size, checkins, joint_above,
         for muscle in credited:
             status = r['muscles'][muscle]['status']
             if status == 'past_limit' and previous_status.get(muscle) != 'past_limit':
+                method = r['volume']['muscles'][muscle]['method']
+                window = [by_id[x['id']] for x in r['volume']['window']['sessions']]
                 turning_points[muscle].append(dict(
                     session_id=s['id'], date=s['date'],
                     hard_sets=r['volume']['muscles'][muscle]['hard_sets'],
-                    method=r['volume']['muscles'][muscle]['method']))
+                    method=method, lifts=_point_lifts(window, muscle, method)))
             previous_status[muscle] = status
 
     muscles = {}
     for muscle in muscle_groups.MUSCLE_GROUPS:
         points = turning_points[muscle]
-        mrv_range = _mrv_range([p for p in points if p['method'] == 'rpe_7_plus'])
-        fallback_range = _mrv_range([p for p in points if p['method'] == 'all_sets_rpe_missing'])
+        counted = [p for p in points if p['method'] == 'rpe_7_plus']
+        fallback = [p for p in points if p['method'] == 'all_sets_rpe_missing']
+        mrv_range, fallback_range = _mrv_range(counted), _mrv_range(fallback)
         status = 'range' if mrv_range is not None else 'not_enough_data'
         muscles[muscle] = dict(status=status, reason=None if mrv_range is not None else 'fewer_than_2_turning_points',
-                                turning_points=points, range=mrv_range, fallback_range=fallback_range)
+                                turning_points=points, range=mrv_range, fallback_range=fallback_range,
+                                range_lifts=_range_lifts(counted) if mrv_range else [],
+                                fallback_range_lifts=_range_lifts(fallback) if fallback_range else [])
 
     return dict(model_version=MRV_VERSION, provisional=True, cutoff=cutoff_iso,
                 look_back_days=TURNING_POINT_DAYS, muscles=muscles)
@@ -651,11 +685,15 @@ def card_rows(status, mrv):
             sessions = sessions[1:]
         ranges = mrv['muscles'][muscle]
         # A range is only comparable with a count made the same way, so follow the row's method.
-        found = ranges['range'] if counted['method'] == 'rpe_7_plus' else ranges['fallback_range']
-        rows.append(dict(muscle=muscle, hard_sets=counted['hard_sets'], method=counted['method'],
-                         status=state['status'],
-                         signs=[dict(date=s['date'], signs=s['signs']) for s in sessions if s['signs']],
-                         range=dict(low=found['low'], high=found['high']) if found else None))
+        kind = 'range' if counted['method'] == 'rpe_7_plus' else 'fallback_range'
+        found = ranges[kind]
+        row = dict(muscle=muscle, hard_sets=counted['hard_sets'], method=counted['method'],
+                   status=state['status'],
+                   signs=[dict(date=s['date'], signs=s['signs']) for s in sessions if s['signs']],
+                   range=dict(low=found['low'], high=found['high']) if found else None)
+        if found:
+            row['range_lifts'] = [lift['title'] for lift in ranges.get(kind + '_lifts', [])]
+        rows.append(row)
     return rows
 
 
