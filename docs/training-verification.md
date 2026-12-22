@@ -2634,3 +2634,23 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   microcycle on the copy: adds were proposed, none was unavailable and there were no error lines.
 - Mocked preview with made-up rows: the card's lift names wrap without sideways overflow at 1024px and 375px.
 - No AI provider or Hevy account was contacted. Not checked: a real coach reply, physical device, deployed data.
+
+## Starting limits and onboarding questions release evidence (2026-12-22, local; #361)
+
+- `tests/test_starting_limits.py` (new): save, load and clear; every validation rule; unreadable values; weekly to
+  microcycle conversion; which rows get a starting limit; a failed step leaving the card unchanged; `recent_summary`
+  (14-day minimum, clamping, one count per area, copied-target and missing RPEs); all routes, including the 422.
+- `tests/test_starting_limits_ui.cjs` (new): every suggestion rule and its order, questions per area, Back and changed
+  answers, steps and both ends, failed saves, Undo with and without an earlier value, Not now, opening from Settings.
+- `tests/test_coaching_volume.py`: `at_entered_limit` at its boundary, a learned range winning, suggested limits never
+  blocking, the reason ending an open search, and `starting_limit` reaching the coach. Its shared fixture now closes the
+  session before disposing the engine, because `current()` and `finished()` read a setting.
+- `tests/test_recoverable_volume_card_ui.cjs`: the unchanged card without the `starting` key, the offer, both labels, a
+  learned range hiding the starting limit, weekly lists, and no redraw while a form is open.
+- Python suites: host 789 tests and Rackbook 743, at baseline (7 `test_host_lifespan` failures and one
+  `test_rest_alerts` error; missing `pywebpush`, #300). All 80 `.cjs` tests pass.
+- Mocked preview at 1280px and 375px, dark and light: both paths, a rejected save, Undo, Edit, Not now, the Settings
+  button and a focus refresh halfway through both forms. No sideways overflow at 375px.
+- Dev container (data copy, port 8136) rebuilt and started cleanly. Through its API only: save, conversion on the card,
+  a rejected save and clearing; no test limit was left. Its page was not opened, because that starts a real Hevy sync.
+- No AI provider or Hevy account was contacted. Not checked: a real coach reply, physical device, deployed data.

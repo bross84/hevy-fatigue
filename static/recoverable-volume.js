@@ -21,6 +21,11 @@ const RecoverableVolume = (() => {
       ? 'Whole-body fatigue today is ' + Number(today.smoothed_score).toFixed(1) + ' / 20 (lower is fresher), shown for context only.' : null;
   }
 
+  const span = r => r.low === r.high ? sets(r.low) : sets(r.low) + '–' + sets(r.high);
+  const startLine = limit => (limit.source === 'answers' ? 'Starting limit: about ' : 'You entered ') + span(limit);
+  // The limit drawn on a row's bar: the learned range, else the starting limit (#361), which never sets a status.
+  const marked = row => row.range || row.starting_limit;
+
   // "Squat", "A and B", "A, B and C", then "A, B, C and 2 more".
   function liftList(titles) {
     const shown = titles.slice(0, 3);
@@ -38,6 +43,7 @@ const RecoverableVolume = (() => {
     details.append(node('p', 'Signs are a drop in estimated max, high tiredness or poor recovery, joints above your usual, and high soreness. These are provisional rules, not proven limits.'));
     if (!rows.some(r => r.range)) details.append(node('p', 'Once a muscle has gone past its limit twice in 12 months, this card also marks how many hard sets it took.'));
     else details.append(node('p', 'The striped part of a bar is the range of hard sets where that muscle went past its limit in the last 12 months.'));
+    if (rows.some(r => !r.range && r.starting_limit)) details.append(node('p', 'The white mark or dashed outline is your starting limit or the number you entered. It never marks a muscle as past its limit. Once training shows your real range, that replaces it.'));
     return details;
   }
 
@@ -114,10 +120,11 @@ const RecoverableVolume = (() => {
       track.setAttribute('aria-hidden', 'true');
       fill.style.setProperty('width', (most > 0 ? 100 * row.hard_sets / most : 0).toFixed(1) + '%');
       track.append(fill);
-      if (row.range) {
-        const zone = node('div', null, 'rv-zone');
-        zone.style.setProperty('left', (100 * row.range.low / most).toFixed(1) + '%');
-        zone.style.setProperty('width', (100 * (row.range.high - row.range.low) / most).toFixed(1) + '%');
+      const limit = marked(row);
+      if (limit) {
+        const zone = node('div', null, row.range ? 'rv-zone' : 'rv-zone rv-start' + (limit.low === limit.high ? ' rv-one' : ''));
+        zone.style.setProperty('left', (100 * limit.low / most).toFixed(1) + '%');
+        zone.style.setProperty('width', (100 * (limit.high - limit.low) / most).toFixed(1) + '%');
         track.append(zone);
       }
       item.append(top, track);
@@ -126,10 +133,9 @@ const RecoverableVolume = (() => {
         item.append(node('div', shortDate(session.date) + ': ' + labels.join(', '), 'rv-detail'));
       }
       if (row.range) {
-        const r = row.range;
         const lifts = row.range_lifts?.length ? ', with ' + liftList(row.range_lifts) : '';
-        item.append(node('div', 'Went past your limit at ' + (r.low === r.high ? sets(r.low) : sets(r.low) + '–' + sets(r.high)) + ' before' + lifts, 'rv-detail'));
-      }
+        item.append(node('div', 'Went past your limit at ' + span(row.range) + ' before' + lifts, 'rv-detail'));
+      } else if (row.starting_limit) item.append(node('div', startLine(row.starting_limit), 'rv-detail'));
       list.append(item);
     }
     return list;
@@ -145,18 +151,42 @@ const RecoverableVolume = (() => {
     body.addEventListener('mouseleave', () => pick(null));
   }
 
+  // With no bars to put them on, the saved starting limits are listed as given, per week.
+  function weekly(starting) {
+    const given = Object.entries(starting?.limits || {});
+    if (!given.length) return [];
+    const list = node('ul', null, 'rv-bars rv-weekly');
+    for (const [muscle, limit] of given) {
+      const item = node('li', null, 'rv-row'), top = node('div', null, 'rv-row-top');
+      top.append(node('span', muscle, 'rv-name'));
+      item.append(top, node('div', startLine({...limit, source: starting.source}) + ' a week', 'rv-detail'));
+      list.append(item);
+    }
+    return [list];
+  }
+
+  let reload = () => {};
   const RANK = {past_limit: 0, near_limit: 1};
   function render(card, data, training) {
     const open = !!card.querySelector('details')?.open;
     const title = node('h2', 'Recoverable volume', 'dashboard-card-title');
     title.id = 'dashboard-volume-title';
-    const empty = text => card.replaceChildren(title, node('div', text, 'today-chart-empty'));
+    // Without the `starting` key (an older or failed read) the card is drawn as if starting limits did not exist.
+    const starts = data?.starting !== undefined && typeof StartingLimits !== 'undefined';
+    const panel = starts ? [StartingLimits.panel(data.starting, !data.rows.length || data.rows.some(r => !r.range), () => reload())] : [];
+    const place = (...nodes) => {
+      // Moving the panel into the redrawn card drops keyboard focus, so put it back.
+      const focused = panel[0]?.contains(document.activeElement) ? document.activeElement : null;
+      card.replaceChildren(title, ...panel, ...nodes);
+      focused?.focus({preventScroll: true});
+    };
+    const empty = text => place(node('div', text, 'today-chart-empty'), ...(starts ? weekly(data.starting) : []));
     if (!data) return empty('Recoverable volume is unavailable right now.');
     if (data.status === 'no_microcycle') return empty('Set up a microcycle to see hard sets per muscle.');
     if (!data.rows.length) return empty('No recent training to count yet.');
     // Flagged muscles first, then the most hard sets. Ties keep the usual muscle order.
     const rows = [...data.rows].sort((a, b) => (RANK[a.status] ?? 2) - (RANK[b.status] ?? 2) || b.hard_sets - a.hard_sets);
-    const most = Math.max(...rows.map(r => Math.max(r.hard_sets, r.range ? r.range.high : 0)));
+    const most = Math.max(...rows.map(r => Math.max(r.hard_sets, marked(r)?.high ?? 0)));
     const byMuscle = Object.fromEntries(rows.map(r => [r.muscle, r]));
     const lines = [data.session_count === 1 ? 'Your last training session.' : 'Your last ' + data.session_count + ' training sessions.'];
     if (data.break_days) lines.push(data.break_days + ' days off since then, so earlier fatigue signs are set aside.');
@@ -167,18 +197,21 @@ const RecoverableVolume = (() => {
     main.append(headline(rows), node('p', lines.join(' '), 'rv-context'), bars(rows, most));
     body.append(figures, main);
     link(body);
-    card.replaceChildren(title, body, help(rows, open));
+    place(body, help(rows, open));
   }
 
   let request = 0;
   async function load(card, loadTraining) {
     if (!card) return;
+    reload = () => load(card, loadTraining);
     const mine = ++request;
     const [data, training] = await Promise.all([
       fetch('/api/recoverable-volume').then(r => { if (!r.ok) throw Error('Recoverable volume unavailable'); return r.json(); }).catch(() => null),
       Promise.resolve().then(loadTraining).catch(() => null),
     ]);
-    if (mine === request) render(card, data, training);
+    // This also runs on every window focus: a half-finished form must not be redrawn. It reloads the card when it closes.
+    if (mine !== request || (typeof StartingLimits !== 'undefined' && StartingLimits.isOpen())) return;
+    render(card, data, training);
   }
 
   return {load, render};

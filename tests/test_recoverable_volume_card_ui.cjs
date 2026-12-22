@@ -3,18 +3,22 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), path = re
 
 class Node {
   constructor(tag) { this.tag = tag; this.children = []; this.own = ''; this.attrs = {}; this.className = ''; this.vars = {}; this.style = {setProperty: (k, v) => { this.vars[k] = v; }}; }
-  addEventListener() {}
+  addEventListener(k, f) { (this.on ??= {})[k] = f; }
+  click() { this.on.click(); }
   set textContent(v) { this.own = String(v); this.children = []; }
   get textContent() { return this.own + this.children.map(c => c.textContent).join(' '); }
-  append(...nodes) { this.children.push(...nodes); }
-  replaceChildren(...nodes) { this.own = ''; this.children = nodes; }
+  append(...nodes) { this.children.push(...nodes); for (const n of nodes) n.parent = this; }
+  replaceChildren(...nodes) { this.own = ''; for (const c of this.children) c.parent = null; this.children = []; this.append(...nodes); }
   setAttribute(k, v) { this.attrs[k] = v; }
+  get isConnected() { return !!this.live || !!this.parent?.isConnected; }
+  contains(n) { return n === this || this.children.some(c => c.contains(n)); }
+  focus() { context.document.activeElement = this; }
   all(tag) { return this.children.flatMap(c => [...(c.tag === tag ? [c] : []), ...c.all(tag)]); }
   querySelector(tag) { return this.all(tag)[0] || null; }
 }
 let respond;
 const context = {document: {createElement: tag => new Node(tag)}, fetch: url => { assert.equal(url, '/api/recoverable-volume'); return respond(); },
-  Promise, Date, Error, Number, String, Math, Set, Object};
+  setTimeout, structuredClone, Promise, Date, Error, Number, String, Math, Set, Object};
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/recoverable-volume.js'), 'utf8') + ';this.RecoverableVolume=RecoverableVolume', context);
 const RV = context.RecoverableVolume;
@@ -111,5 +115,57 @@ assert.match(show(data([])).textContent, /No recent training/);
   box.querySelector('details').open = true;
   await RV.load(box, async () => null);
   assert.equal(box.querySelector('details').open, true);
+
+  // ── Starting limits (#361), with the real panel ──
+  const plain = show(data([row('Quads', 'recovering_fine')])).textContent;
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../static/starting-limits.js'), 'utf8') + ';this.StartingLimits=StartingLimits', context);
+  assert.equal(show(data([row('Quads', 'recovering_fine')])).textContent, plain, 'no starting key: the card is unchanged');
+  assert.ok(!plain.includes('head start'));
+  const offered = d => show(d).textContent.includes('Give it a head start');
+  const learned = {range: {low: 9, high: 12}}, both = {low: 14, high: 16, source: 'entered'}, one = {low: 16, high: 16, source: 'answers'};
+  assert.ok(offered(data([row('Quads', 'recovering_fine')], {starting: null})));
+  assert.ok(offered(data([row('Quads', 'recovering_fine', learned), row('Lats', 'recovering_fine')], {starting: null})));
+  assert.ok(!offered(data([row('Quads', 'recovering_fine', learned)], {starting: null})), 'nothing left to give a start to');
+  assert.ok(offered(data([], {starting: null})) && offered(data([], {status: 'no_microcycle', starting: null})));
+
+  const entered = {source: 'entered', days_per_week: 4, answers: null, saved_at: 'a', limits: {Quads: {low: 14, high: 16}, Lats: {low: 20.5, high: 20.5}}};
+  card = show(data([row('Quads', 'recovering_fine', {starting_limit: both}), row('Chest', 'recovering_fine', {starting_limit: one}),
+    row('Lats', 'recovering_fine', {...learned, starting_limit: both})], {starting: entered}));
+  const text = i => bodyRows(card)[i].textContent, zone = i => bodyRows(card)[i].all('div').find(n => n.className.startsWith('rv-zone'));
+  assert.match(text(0), /You entered 14–16$/);
+  assert.match(text(1), /Starting limit: about 16$/);
+  assert.match(text(2), /Went past your limit at 9–12 before$/);
+  assert.ok(!text(2).includes('You entered'), 'a learned range replaces the starting limit');
+  assert.deepEqual([0, 1, 2].map(i => zone(i).className), ['rv-zone rv-start', 'rv-zone rv-start rv-one', 'rv-zone']);
+  assert.deepEqual(zone(0).vars, {left: '87.5%', width: '12.5%'}, 'the starting limit sets the shared scale too');
+  assert.ok(bodyRows(card).every(r => r.className.trim() === 'rv-row'), 'and never a status');
+  assert.match(card.textContent, /It never marks a muscle as past its limit/);
+
+  // Without bars the weekly numbers are listed.
+  for (const extra of [{status: 'no_microcycle'}, {}]) {
+    const list = show(data([], {...extra, starting: entered})).textContent;
+    assert.match(list, /Quads You entered 14–16 a week/);
+    assert.match(list, /Lats You entered 20½ a week/);
+  }
+
+  // A refresh while a form is open leaves the form alone; closing it refreshes the card.
+  const page = new Node('div');
+  page.live = true;
+  let loads = 0;
+  respond = async () => { loads++; return {ok: true, json: async () => data([row('Quads', 'recovering_fine')], {starting: null})}; };
+  await RV.load(page, async () => null);
+  const press = name => page.all('button').find(b => b.textContent === name).click();
+  press('I know my numbers');
+  const input = page.all('input')[0];
+  input.value = '14';
+  await RV.load(page, async () => null);
+  assert.equal(page.all('input')[0], input);
+  assert.equal(input.value, '14');
+  const before361 = loads;
+  press('Cancel');
+  await new Promise(r => setTimeout(r));
+  assert.equal(loads, before361 + 1);
+  assert.equal(page.all('input').length, 0);
+  assert.ok(page.textContent.includes('Give it a head start'));
   console.log('Recoverable volume card: figure, headline, bars, reasons, ranges, fallback, empty states passed.');
 })();

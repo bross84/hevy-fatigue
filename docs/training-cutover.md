@@ -1459,3 +1459,10 @@ check after a rebuild, move or Cloudflare change: on the home network,
 `no-cache` (the app), and in a signed-in browser the Network tab must show `cache-control: no-cache` on
 `hevy-sync.js` (through Cloudflare). A request from a shell that is not signed in gets the Cloudflare Access
 sign-in page instead, which has no `Cache-Control`.
+
+## Starting limits (2026-12-22, pending; #361)
+
+No migration and no logging-storage change. One new `app_settings` row, `starting_limits_v1`, appears once someone
+saves or taps Not now. New routes under `/api/starting-limits`. The dashboard also loads `/static/starting-limits.js?v=1`,
+`recoverable-volume.js?v=2` and `dashboard.css?v=4`. After a release, open the dashboard and confirm the Recoverable
+volume card shows the offer or the saved line. Rollback is the previous image; it leaves that one row unused.

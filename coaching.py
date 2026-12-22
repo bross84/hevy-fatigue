@@ -242,7 +242,12 @@ over about one microcycle of training sessions, a status, and the dated fatigue 
 statuses are Recovering fine, Near your limit, Past your limit and Not enough data yet. They are provisional app
 rules, not a diagnosis. method all_sets_rpe_missing means most RPEs were blank, so all working sets were counted; say so
 when you quote that number. range is the hard-set counts at which that muscle went past its limit before; null means
-that is not known yet, so never estimate a limit. Not enough data yet is unknown, not fine. When the section is
+that is not known yet, so never estimate a limit.
+starting_limit is the athlete's own starting point for a muscle with no range yet, in hard sets for this microcycle:
+source entered means they told the app their limit, answers means a rough suggestion they accepted. Say which it is when
+you quote it, never call it proven, and never call a muscle near or past its limit because of it. at_entered_limit means
+no set was added because the count is already just under the limit they entered.
+Not enough data yet is unknown, not fine. When the section is
 missing or its status is not ok, do not mention it. Judge from muscles, sets, reps, RPE and check-ins, never from a
 lift-type label. Do not suggest more work for a muscle that is near or past its limit, even when something else
 shows room to push.

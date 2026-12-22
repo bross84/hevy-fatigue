@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, aliased
 from sqlalchemy import func, text
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from pydantic import BaseModel, Field
-from typing import Annotated, Optional
+from typing import Annotated, Literal, Optional
 from datetime import date as date_type, timedelta, datetime
 from contextlib import asynccontextmanager
 from uuid import UUID
@@ -27,6 +27,7 @@ import coaching_provider
 import coaching_volume
 import program_setup_draft
 import recoverable_volume
+import starting_limits
 import coaching_stream
 import exercise_metrics
 import weekly_coaching
@@ -167,6 +168,30 @@ class CoachingMessage(BaseModel):
 class CoachEquipmentInput(BaseModel):
     items: list[str] = Field(default_factory=list, max_length=len(coaching_equipment.CATALOG))
     notes: str = Field('', max_length=coaching_equipment.MAX_NOTES * 2)
+
+
+class StartingLimitRange(BaseModel):
+    low: float
+    high: float
+
+
+class StartingAreaAnswers(BaseModel):
+    count: Literal['few', 'some', 'lot', 'tons', 'unsure'] | None = None
+    feel: Literal['fresh', 'ok', 'beat']
+    more: Literal['bit', 'much', 'never'] | None = None
+
+
+class StartingAnswers(BaseModel):
+    lower: StartingAreaAnswers
+    upper: StartingAreaAnswers
+    slow: list[str] = Field(default_factory=list, max_length=len(muscle_groups.MUSCLE_GROUPS))
+
+
+class StartingLimitsInput(BaseModel):
+    source: Literal['entered', 'answers', 'dismissed']
+    days_per_week: int | None = None
+    limits: dict[str, StartingLimitRange] = Field(default_factory=dict)
+    answers: StartingAnswers | None = None
 
 
 class PatternSensitivityInput(BaseModel):
@@ -1645,7 +1670,34 @@ def weekly_review_card(plan_id: str, db: Session = Depends(get_db)):
 
 @app.get('/api/recoverable-volume')
 def recoverable_volume_card(db: Session = Depends(get_db)):
-    return recoverable_volume.recoverable_volume_card(db)
+    return starting_limits.attach_card(db, recoverable_volume.recoverable_volume_card(db))
+
+
+# ── Starting limits (#361) ────────────────────────────────────────────────────
+
+@app.get('/api/starting-limits')
+def starting_limits_get(db: Session = Depends(get_db)):
+    saved = starting_limits.load(db)
+    try:
+        recent = starting_limits.recent_summary(db)
+    except Exception:
+        logging.getLogger(__name__).error('Could not summarize recent training for starting limits')
+        recent = dict(days_per_week=None, sets=dict(lower=None, upper=None))
+    return dict(saved=saved, recent=recent)
+
+
+@app.put('/api/starting-limits')
+def starting_limits_put(data: StartingLimitsInput, db: Session = Depends(get_db)):
+    try:
+        return dict(saved=starting_limits.save(db, data.model_dump()))
+    except starting_limits.StartingLimitError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.delete('/api/starting-limits')
+def starting_limits_delete(db: Session = Depends(get_db)):
+    starting_limits.clear(db)
+    return dict(saved=None)
 
 
 # ── Joint baseline (#154) ─────────────────────────────────────────────────────
