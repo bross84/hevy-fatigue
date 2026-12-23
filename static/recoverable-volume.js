@@ -37,7 +37,7 @@ const RecoverableVolume = (() => {
     const details = node('details', null, 'today-grid-note');
     details.open = open;
     details.append(node('summary', 'How to read this'));
-    details.append(node('p', 'A brighter muscle or longer bar means more hard sets. Amber is near your limit and red is past it.'));
+    details.append(node('p', 'A brighter muscle or longer bar means more hard sets, not that you are closer to a limit. A grey track appears only on a muscle with a limit to show. Amber is near your limit and red is past it.'));
     details.append(node('p', 'Hard sets are working sets at RPE 7 or higher. A lift counts a full set for its main muscle and half a set for its others.'));
     details.append(node('p', 'A muscle is near its limit when fatigue signs show up in its last two sessions, or two different signs show up in the latest one. It is past its limit when the latest session has two or more different signs and the one before had at least one.'));
     details.append(node('p', 'Signs are a drop in estimated max, high tiredness or poor recovery, joints above your usual, and high soreness. These are provisional rules, not proven limits.'));
@@ -90,7 +90,8 @@ const RecoverableVolume = (() => {
     return box;
   }
   const flag = row => row.status === 'past_limit' ? 'rv-past' : row.status === 'near_limit' ? 'rv-near' : '';
-  const heat = (row, most) => row.hard_sets > 0 && most > 0 ? Math.round(15 + 85 * (row.hard_sets / most) ** 1.3) : 0;
+  // Capped well short of solid, so the most-trained muscle never looks full.
+  const heat = (row, most) => row.hard_sets > 0 && most > 0 ? Math.round(15 + 40 * (row.hard_sets / most) ** 1.3) : 0;
 
   function headline(rows) {
     const named = status => rows.filter(r => r.status === status).map(r => r.muscle).join(', ');
@@ -106,28 +107,35 @@ const RecoverableVolume = (() => {
     return box;
   }
 
+  // The track is this share of a row, so the longest bar never looks full and its number fits after it.
+  const TRACK = 0.62;
   function bars(rows, most) {
+    const at = value => most > 0 ? 100 * value / most : 0;
     const list = node('ul', null, 'rv-bars');
     for (const row of rows) {
       const item = node('li', null, 'rv-row ' + flag(row));
       item.setAttribute('data-muscle', row.muscle);
-      const top = node('div', null, 'rv-row-top'), name = node('span', row.muscle, 'rv-name');
-      if (row.status !== 'recovering_fine') name.append(node('small', STATUS[row.status] || STATUS.not_enough_data));
-      const count = node('span', null, 'rv-count');
-      count.append(node('strong', sets(row.hard_sets)), node('small', row.method === 'all_sets_rpe_missing' ? 'all sets (RPEs missing)' : row.hard_sets === 1 ? 'hard set' : 'hard sets'));
-      top.append(name, count);
-      const track = node('div', null, 'rv-track'), fill = node('div', null, 'rv-fill');
-      track.setAttribute('aria-hidden', 'true');
-      fill.style.setProperty('width', (most > 0 ? 100 * row.hard_sets / most : 0).toFixed(1) + '%');
-      track.append(fill);
+      const line = node('div', null, 'rv-line'), plot = node('div', null, 'rv-plot');
       const limit = marked(row);
+      const track = node('div', null, limit ? 'rv-track rv-limited' : 'rv-track'), fill = node('div', null, 'rv-fill');
+      track.setAttribute('aria-hidden', 'true');
+      fill.style.setProperty('width', at(row.hard_sets).toFixed(1) + '%');
+      track.append(fill);
       if (limit) {
         const zone = node('div', null, row.range ? 'rv-zone' : 'rv-zone rv-start' + (limit.low === limit.high ? ' rv-one' : ''));
-        zone.style.setProperty('left', (100 * limit.low / most).toFixed(1) + '%');
-        zone.style.setProperty('width', (100 * (limit.high - limit.low) / most).toFixed(1) + '%');
+        zone.style.setProperty('left', at(limit.low).toFixed(1) + '%');
+        zone.style.setProperty('width', at(limit.high - limit.low).toFixed(1) + '%');
         track.append(zone);
       }
-      item.append(top, track);
+      // The number follows the bar, or the limit mark when that reaches further.
+      const count = node('span', null, 'rv-count');
+      count.style.setProperty('left', (TRACK * at(Math.max(row.hard_sets, limit?.high ?? 0))).toFixed(1) + '%');
+      count.append(node('strong', sets(row.hard_sets)), node('small', row.method === 'all_sets_rpe_missing' ? 'all sets (RPEs missing)' : row.hard_sets === 1 ? 'hard set' : 'hard sets'));
+      plot.append(track, count);
+      const state = node('span', (row.status === 'recovering_fine' ? '✓ ' : '') + (STATUS[row.status] || STATUS.not_enough_data),
+        row.status === 'recovering_fine' ? 'rv-state rv-fine' : 'rv-state');
+      line.append(node('span', row.muscle, 'rv-name'), plot, state);
+      item.append(line);
       for (const session of row.signs) {
         const labels = [...new Set(session.signs.map(signLabel))];
         item.append(node('div', shortDate(session.date) + ': ' + labels.join(', '), 'rv-detail'));
@@ -190,6 +198,8 @@ const RecoverableVolume = (() => {
     const byMuscle = Object.fromEntries(rows.map(r => [r.muscle, r]));
     const lines = [data.session_count === 1 ? 'Your last training session.' : 'Your last ' + data.session_count + ' training sessions.'];
     if (data.break_days) lines.push(data.break_days + ' days off since then, so earlier fatigue signs are set aside.');
+    lines.push(rows.some(marked) ? 'Bars compare how much you did. A grey track means that muscle has a limit marked.'
+      : 'Bars compare how much you did. No limit has been found yet.');
     const fatigue = fatigueLine(training);
     if (fatigue) lines.push(fatigue);
     const body = node('div', null, 'rv'), figures = node('div', null, 'rv-figures'), main = node('div', null, 'rv-main');

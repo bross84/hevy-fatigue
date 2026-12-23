@@ -607,19 +607,25 @@ main { max-width: 1200px; margin: 0 auto; padding: 74px 24px 20px; }
 .rv-muscle.rv-past, .rv-past .rv-fill { fill: var(--danger); background: var(--danger); }
 .rv-main { min-width: 0; }
 .rv-headline p { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; }
-.rv-headline .rv-near, .rv-near .rv-name small { color: var(--warn); }
-.rv-headline .rv-past, .rv-past .rv-name small { color: var(--danger); }
+.rv-headline .rv-fine { color: var(--success); }
+.rv-headline .rv-near, .rv-near .rv-state { color: var(--warn); }
+.rv-headline .rv-past, .rv-past .rv-state { color: var(--danger); }
 .rv-context { margin: 6px 0 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.rv-bars { list-style: none; margin: 0 0 -14px; padding: 0; column-gap: 40px; }
+.rv-bars { list-style: none; margin: 0 0 -14px; padding: 0; }
 .rv-weekly { margin-top: 18px; }
 .rv-row { break-inside: avoid; padding-bottom: 14px; transition: opacity .15s ease; }
 .rv-row-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 5px; }
 .rv-name { font-size: 14px; font-weight: 600; }
-.rv-name small { margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--muted); }
-.rv-count { white-space: nowrap; }
+.rv-line { display: grid; grid-template-columns: 92px minmax(0, 1fr) 128px; align-items: center; gap: 12px; }
+.rv-plot { position: relative; min-height: 28px; }
+.rv-state { font-size: 12px; font-weight: 500; color: var(--muted); text-align: right; }
+.rv-state.rv-fine { color: var(--success); }
+.rv-count { position: absolute; top: 50%; right: 0; transform: translateY(-50%); padding-left: 8px; line-height: 1.1; }
 .rv-count strong { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .rv-count small { margin-left: 5px; color: var(--muted); font-size: 12px; }
-.rv-track { position: relative; height: 10px; border-radius: 5px; background: var(--chip); overflow: hidden; }
+.rv-track { position: absolute; top: 9px; left: 0; width: 62%; height: 10px; border-radius: 5px; overflow: hidden; }
+/* A visible track only where there is a limit to show. Its width matches TRACK in recoverable-volume.js. */
+.rv-track.rv-limited { background: var(--chip); }
 .rv-fill { height: 100%; border-radius: 5px; background: var(--accent); }
 .rv-zone { position: absolute; top: 0; bottom: 0; min-width: 4px;
   background: repeating-linear-gradient(135deg, var(--danger) 0 3px, var(--card) 3px 6px); }
@@ -632,8 +638,9 @@ main { max-width: 1200px; margin: 0 auto; padding: 74px 24px 20px; }
   .rv { grid-template-columns: minmax(230px, 320px) minmax(0, 1fr); gap: 36px; align-items: center; }
   .rv-figure { flex-basis: 150px; }
 }
-@media(min-width:1000px) {
-  .rv-bars { column-count: 2; }
+@media(max-width:560px) {
+  .rv-line { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .rv-plot { grid-column: 1 / -1; grid-row: 2; }
 }
 @media(prefers-reduced-motion:reduce) { .rv-muscle, .rv-row { transition: none; } }
 /* ── Starting limits (#361): the offer, both forms and the saved line inside the card above ── */

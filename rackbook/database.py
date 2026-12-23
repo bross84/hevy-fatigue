@@ -344,6 +344,16 @@ def init_db() -> None:
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );
 
+            -- #192: the app's own exercise pictures. exercise_key is hevy_exercise_cache.id; no foreign key,
+            -- so an exercise sync never deletes a picture.
+            CREATE TABLE IF NOT EXISTS exercise_pictures (
+                exercise_key TEXT PRIMARY KEY,
+                start_jpeg BLOB,
+                finish_jpeg BLOB NOT NULL,
+                card_jpeg BLOB NOT NULL,
+                version TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS logged_sets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 hevy_workout_id TEXT,

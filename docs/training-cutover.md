@@ -1466,3 +1466,9 @@ No migration and no logging-storage change. One new `app_settings` row, `startin
 saves or taps Not now. New routes under `/api/starting-limits`. The dashboard also loads `/static/starting-limits.js?v=1`,
 `recoverable-volume.js?v=2` and `dashboard.css?v=4`. After a release, open the dashboard and confirm the Recoverable
 volume card shows the offer or the saved line. Rollback is the previous image; it leaves that one row unused.
+
+## Own exercise pictures (2026-12-22, pending; #192)
+
+One additive logging table, `exercise_pictures`, created at startup; no migration. The Log page loads
+`exercise-pictures.js?v=1` and `.css?v=1`. The logging database and its backups grow with each
+exercise given pictures. Rollback is the previous image, which ignores the table.

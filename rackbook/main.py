@@ -38,6 +38,7 @@ from . import fatigue_relationships
 from . import body_weight
 from . import hevy_client
 from . import exercise_state
+from . import exercise_pictures
 from . import progress
 from . import refs_store
 from . import rpe_observed
@@ -1437,6 +1438,56 @@ def save_api_key(data: ApiKeyInput):
     if not key:
         raise HTTPException(status_code=422, detail="API key cannot be empty.")
     hevy_client.save_api_key(key)
+
+
+# ── Exercise pictures (#192) ─────────────────────────────────────────────────
+
+class ExercisePicturesInput(BaseModel):
+    start: str | None = Field(default=None, max_length=1_400_000)   # none for a hold with one picture
+    finish: str = Field(max_length=1_400_000)
+    card: str = Field(max_length=1_400_000)
+
+
+@app.get("/pictures")
+def pictures_page():
+    return FileResponse(PACKAGE_DIR / "pictures.html", headers=NO_CACHE)
+
+
+@app.get("/exercise-pictures")
+def list_exercise_pictures():
+    with get_db() as conn:
+        return {"pictures": exercise_pictures.index(conn), "usage": exercise_pictures.usage(conn)}
+
+
+@app.put("/exercise-pictures/{key}")
+def save_exercise_pictures(key: str, data: ExercisePicturesInput):
+    try:
+        start = None if data.start is None else exercise_pictures.decode(data.start)
+        finish, card = exercise_pictures.decode(data.finish), exercise_pictures.decode(data.card)
+        with get_db() as conn:
+            return exercise_pictures.save(conn, key, start, finish, card)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.delete("/exercise-pictures/{key}")
+def remove_exercise_pictures(key: str):
+    with get_db() as conn:
+        exercise_pictures.remove(conn, key)
+    return {"removed": True}
+
+
+@app.get("/exercise-pictures/{key}/{which}")
+def exercise_picture(key: str, which: Literal["start", "finish", "card"]):
+    with get_db() as conn:
+        data = exercise_pictures.image(conn, key, which)
+    if data is None:
+        raise HTTPException(404, "No picture")
+    # Cached for good: every address carries ?v=<version>, and a new save makes a new version.
+    return Response(data, media_type="image/jpeg", headers={
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable"})
 
 
 # ── Exercises ──────────────────────────────────────────────────────────────────

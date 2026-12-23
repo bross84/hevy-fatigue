@@ -2822,6 +2822,9 @@ user's CSV table, still the default and the only chart for every other movement)
 
 Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `MuscleIcon` for the picker block.
 
+Later the app gained pictures of its own, which take the figure's place on an exercise that has them: see
+"Own exercise pictures" (2026-12-22). Hevy's thumbnails stay ruled out.
+
 ## Dashboard styles in their own file (2026-12-18, local; #315 step 1)
 
 - The dashboard page's one `<style>` block (3,048 lines) moved byte-for-byte into `static/dashboard.css`. The page
@@ -3028,8 +3031,11 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
 - `static/recoverable-volume.js` draws the card under Pattern stress: a front and back body figure drawn
   in the file (nothing fetched), a headline, and bars. Flagged muscles lead, then the most hard sets.
   Figure brightness and bar length share the card's highest count (or range) as their scale, so they
-  compare muscles within this window and are not a share of a limit. "Recovering fine" is said once, in
-  the headline. The back figure's rear shoulder belongs to Back, matching the muscle-group definition.
+  compare muscles within this window and are not a share of a limit. The back figure's rear shoulder
+  belongs to Back, matching the muscle-group definition.
+- 2026-12-22: a full bar on the most-trained muscle read as "at its limit". The longest bar or limit
+  mark now stops at 62% of the row, figure shading is capped at 55% of the accent, a grey track shows
+  only on a muscle with a limit, each row states its own status, and the bars are one column.
 - An earlier table version was rejected as too plain for the space it took.
 - The smoothed fatigue score is shown as context only (higher is more fatigued) and changes no status.
 - The card loads with the dashboard and again when the window regains focus. A failed read shows
@@ -3153,3 +3159,25 @@ and RP Strength's usual weekly limits. For each muscle the first rule that appli
 logged count under 6 (low end); otherwise the middle. An area with a logged count skips the counting question.
 `RecoverableVolume.load` runs on every window focus and does not redraw the card while a form is open. Settings has a
 Muscle limits card that opens the same form on the dashboard.
+
+## Own exercise pictures (2026-12-22, local; #192)
+
+- **What it is.** The app shows its own pictures, added over time on a plain drag-and-drop page,
+  `/training/pictures`, so no workout has to be started. It is a tool, not a feature: deliberately not in the menu,
+  reached by typing its address. Each exercise can have a start
+  and a finish picture, which fade between each other in a 3 second loop (no GIFs). Start is optional. With reduced
+  motion only the finish picture shows.
+- **Where they show.** A picker card with a picture has the picture on top, then the name and muscle, at the same size
+  as every other card; one without is unchanged, muscle figure included. In a workout the loop is at the top of the
+  Info sheet.
+- **Storage.** Logging table `exercise_pictures` (`rackbook/exercise_pictures.py`), keyed by
+  `hevy_exercise_cache.id` (a draft's `template_id`), with no foreign key so an exercise sync never deletes a picture.
+  Database backups include the pictures. The browser pads to a square with the corner colour, resizes to 720×720 JPEG
+  and crops a 320×320 card picture around the figure; the server only checks base64, size (1 MB) and the JPEG header.
+  No new Python dependency.
+- **Page behaviour.** One row open at a time, no dialogs. Two files dropped together fill both slots (names with
+  "start" and "finish" decide, else the order given). Replacing means choosing the pictures again; Remove copies them
+  first, so Undo (while the page stays open) restores the same bytes.
+- **Rule.** Never commit a picture to this repository, including as a test fixture or in documentation.
+
+Tests: `rackbook/tests/test_exercise_pictures.py`, `rackbook/tests/test_exercise_pictures_ui.cjs`.

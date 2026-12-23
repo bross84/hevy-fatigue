@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script src="/training/static/training.js?v=2"></script>
+  <link rel="icon" type="image/png" sizes="192x192" href="/training/static/icon-192.png" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <link rel="manifest" href="/training/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/training/static/apple-touch-icon.png" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f8" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111923" />
+  <title>Exercise Pictures</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 900px; margin: 0 auto; padding: 16px; }
+    [hidden] { display: none !important; }
+    .find { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
+    .find input { font: inherit; font-size: 14px; height: 32px; width: 280px; max-width: 100%; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); }
+    .count { font-size: 13px; color: var(--muted); }
+    .error { color: var(--danger); font-size: 13px; margin: 8px 0 0; }
+    .warn { color: var(--warn); font-size: 13px; margin: 8px 0 0; }
+    .rows { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+    .rows > li + li { border-top: 1px solid var(--line); }
+    .row-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .thumb { flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 6px; overflow: hidden; }
+    .thumb img { width: 100%; height: 100%; object-fit: contain; background: #dbdbdb; }
+    .thumb svg { height: 100%; width: auto; }
+    .mi .mi-body { fill: var(--line); }
+    .mi .mi-hi { fill: var(--accent); }
+    .name { flex: 1; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+    .muscle { font-size: 12px; color: var(--muted); }
+    .removed { padding: 0 12px 10px 62px; font-size: 13px; color: var(--muted); }
+    .editor { padding: 4px 12px 14px; }
+    .work { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+    .slot { width: 140px; font-size: 13px; color: var(--muted); }
+    .drop { display: flex; align-items: center; justify-content: center; width: 140px; height: 140px; margin-top: 4px; padding: 0; overflow: hidden; border: 1px dashed var(--line); border-radius: 10px; background: var(--soft); color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+    .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+    .drop img { width: 100%; height: 100%; object-fit: contain; }
+    .editor .ex-loop { width: 200px; margin: 0; }
+    .sample { width: 110px; height: 110px; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    .sample img { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; background: #dbdbdb; }
+    .sample .t { flex: none; margin: 3px 6px 0; font-size: 12px; font-weight: 500; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+    .sample .m { flex: none; margin: 0 6px 4px; font-size: 11px; line-height: 1.25; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .btn { font: inherit; font-size: 14px; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); cursor: pointer; }
+    .btn.primary { background: var(--accent); border-color: transparent; color: var(--card); }
+    .btn:disabled { opacity: .5; cursor: default; }
+    .link { font: inherit; border: 0; padding: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
+  </style>
+  <link rel="stylesheet" href="/training/static/theme.css?v=3" />
+  <link rel="stylesheet" href="/training/static/exercise-pictures.css?v=1" />
+  <script src="/training/static/muscle-icon.js?v=1"></script>
+  <script src="/training/static/exercise-pictures.js?v=1"></script>
+  <script src="/training/static/app-menu.js?v=5"></script>
+</head>
+<body>
+<main>
+  <header class="app-header">
+    <div class="page-heading"><div class="page-title"><span class="eyebrow">Hevy-Fatigue</span><h1>Exercise Pictures</h1></div></div>
+    <nav class="app-nav" aria-label="Pages" data-app-menu="shell"></nav>
+  </header>
+  <div class="find">
+    <input id="search" type="search" placeholder="Search exercises" aria-label="Search exercises" />
+    <span class="count" id="count" role="status"></span>
+  </div>
+  <p class="error" id="pageError" role="alert" hidden></p>
+  <ul class="rows" id="rows" hidden></ul>
+</main>
+
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register(trainingUrl("/sw.js")).catch(function () {});</script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const button = (cls, text, action) => { const b = el("button", cls, text); b.type = "button"; b.addEventListener("click", action); return b; };
+  const NOT_A_PICTURE = "That file isn't a picture this browser can open.";
+
+  let exercises = [];
+  const removed = new Map();   // exercise id → the pictures just removed, for Undo
+  let open = null;             // the one open row: { id, start, finish, prepared, error, busy, turn }
+
+  function figure(e) {
+    const box = el("span"); box.innerHTML = MuscleIcon.svg(e.primary_muscle);
+    return box.firstChild;
+  }
+  function thumb(e) {
+    const box = el("span", "thumb");
+    if (!ExercisePictures.has(e.id)) { box.append(figure(e)); return box; }
+    const img = el("img"); img.alt = ""; img.loading = "lazy";
+    img.addEventListener("error", () => box.replaceChildren(figure(e)));
+    img.src = ExercisePictures.url(e.id, "card");
+    box.append(img);
+    return box;
+  }
+
+  function count() {
+    const have = exercises.filter((e) => ExercisePictures.has(e.id)).length;
+    $("count").textContent = have + " of " + exercises.length + " have pictures";
+  }
+
+  function renderList() {
+    const terms = $("search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = exercises.filter((e) => terms.every((t) => e.title.toLowerCase().includes(t)));
+    $("rows").replaceChildren(...shown.map(row));
+    $("rows").hidden = !shown.length;
+    count();
+  }
+
+  function row(e) {
+    const li = el("li"); li.dataset.id = e.id;
+    fillRow(li, e);
+    return li;
+  }
+
+  function fillRow(li, e) {
+    const isOpen = open?.id === e.id;
+    const head = button("row-head", null, () => toggle(e));
+    head.setAttribute("aria-expanded", String(isOpen));
+    head.append(thumb(e), el("span", "name", e.title), el("span", "muscle", e.primary_muscle || ""));
+    li.replaceChildren(head);
+    if (removed.has(e.id)) {
+      const note = el("div", "removed", "Removed. ");
+      note.append(button("link", "Undo", () => undo(e)));
+      li.append(note);
+    }
+    if (isOpen) li.append(editor(e));
+  }
+
+  function redraw(e) {
+    const li = [...$("rows").children].find((n) => n.dataset.id === e.id);
+    if (li) fillRow(li, e);
+    count();
+  }
+
+  function toggle(e) {
+    const before = open && exercises.find((x) => x.id === open.id);
+    discard();
+    open = before?.id === e.id ? null : { id: e.id, start: null, finish: null, prepared: null, error: "", busy: false, turn: 0 };
+    if (before && before.id !== e.id) redraw(before);
+    redraw(e);
+  }
+
+  function discard() {
+    for (const slot of [open?.start, open?.finish]) if (slot) URL.revokeObjectURL(slot.src);
+  }
+
+  function editor(e) {
+    const state = open;
+    const box = el("div", "editor"), work = el("div", "work");
+    work.append(slot(e, "start", "Start (optional)"), slot(e, "finish", "Finish"));
+    const ready = state.prepared;
+    if (ready) {
+      const src = (data) => "data:image/jpeg;base64," + data;
+      const sample = el("div", "sample");
+      const img = el("img"); img.alt = "Picker card"; img.src = src(ready.card);
+      sample.append(img, el("span", "t", e.title), el("span", "m", e.primary_muscle || ""));
+      work.append(ExercisePictures.loopOf(ready.start && src(ready.start), src(ready.finish), e.title), sample);
+    } else if (ExercisePictures.has(e.id)) {
+      const current = ExercisePictures.loop(e.id, e.title);
+      work.append(current);
+    }
+    box.append(work);
+    if (ready?.mismatch) box.append(el("p", "warn", "These two pictures have different shapes, so the loop may jump."));
+    if (state.error) { const p = el("p", "error", state.error); p.setAttribute("role", "alert"); box.append(p); }
+
+    const actions = el("div", "actions");
+    if (state.start || state.finish) {
+      if (ready) {
+        const swap = button("btn", "Swap", () => { [state.start, state.finish] = [state.finish, state.start]; prepare(e); });
+        swap.disabled = !state.start || state.busy;
+        const save = button("btn primary", state.busy ? "Saving…" : "Save", () => saveRow(e));
+        save.disabled = state.busy;
+        actions.append(swap, save);
+      }
+      const cancel = button("btn", "Cancel", () => toggle(e));
+      cancel.disabled = state.busy;
+      actions.append(cancel);
+    } else if (ExercisePictures.has(e.id)) {
+      const remove = button("btn", "Remove", () => removeRow(e));
+      remove.disabled = state.busy;
+      actions.append(remove);
+    }
+    box.append(actions);
+    return box;
+  }
+
+  function slot(e, name, label) {
+    const state = open, wrap = el("div", "slot", label);
+    const input = el("input"); input.type = "file"; input.accept = "image/*"; input.multiple = true; input.hidden = true;
+    input.addEventListener("change", () => choose(e, name, [...input.files]));
+    const drop = button("drop", null, () => input.click());
+    drop.setAttribute("aria-label", (state[name] ? "Replace the " : "Choose the ") + name + " picture");
+    if (state[name]) { const img = el("img"); img.alt = name + " file"; img.src = state[name].src; drop.append(img); }
+    else drop.textContent = "Choose or drop";
+    drop.addEventListener("dragover", (event) => { event.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (event) => {
+      event.preventDefault(); drop.classList.remove("over");
+      choose(e, name, [...event.dataTransfer.files]);
+    });
+    wrap.append(drop, input);
+    return wrap;
+  }
+
+  async function choose(e, name, files) {
+    const state = open;
+    if (!files.length || state.busy) return;
+    state.error = "";
+    const good = [];
+    for (const file of files.slice(0, 2)) {
+      try { (await createImageBitmap(file)).close(); good.push(file); }
+      catch (err) { state.error = NOT_A_PICTURE; }
+    }
+    if (open !== state) return;
+    const put = (key, file) => {
+      if (state[key]) URL.revokeObjectURL(state[key].src);
+      state[key] = { file, src: URL.createObjectURL(file) };
+    };
+    if (good.length === 2) {
+      // Names with "start" and "finish" decide; otherwise the order given.
+      const [a, b] = good;
+      const reversed = /finish/i.test(a.name) || /start/i.test(b.name);
+      put("start", reversed ? b : a); put("finish", reversed ? a : b);
+    } else if (good.length === 1) put(name, good[0]);
+    await prepare(e);
+  }
+
+  async function prepare(e) {
+    const state = open, turn = ++state.turn;
+    state.prepared = null;
+    redraw(e);
+    if (!state.finish) return;
+    try {
+      const prepared = await ExercisePictures.prepare(state.start?.file, state.finish.file);
+      if (open !== state || turn !== state.turn) return;
+      state.prepared = prepared;
+    } catch (err) {
+      if (open !== state || turn !== state.turn) return;
+      state.error = err.message;
+    }
+    redraw(e);
+  }
+
+  async function saveRow(e) {
+    const state = open;
+    state.busy = true; state.error = ""; redraw(e);
+    try {
+      await ExercisePictures.save(e.id, state.prepared);
+      removed.delete(e.id);
+      if (open === state) { discard(); state.start = state.finish = state.prepared = null; }
+    } catch (err) { state.error = err.message; }   // the chosen files stay for another try
+    state.busy = false; redraw(e);
+  }
+
+  async function removeRow(e) {
+    const state = open;
+    state.busy = true; state.error = ""; redraw(e);
+    try {
+      const images = await ExercisePictures.download(e.id);
+      await ExercisePictures.remove(e.id);
+      removed.set(e.id, images);
+    } catch (err) { state.error = err.message; }
+    state.busy = false; redraw(e);
+  }
+
+  async function undo(e) {
+    try {
+      await ExercisePictures.save(e.id, removed.get(e.id));
+      removed.delete(e.id);
+    } catch (err) { $("pageError").hidden = false; $("pageError").textContent = err.message; return; }
+    $("pageError").hidden = true;
+    redraw(e);
+  }
+
+  // A file dropped beside a slot must not replace the page.
+  for (const type of ["dragover", "drop"]) window.addEventListener(type, (event) => event.preventDefault());
+  $("search").addEventListener("input", renderList);
+
+  async function init() {
+    try {
+      const [response] = await Promise.all([fetch(trainingUrl("/exercises"), { cache: "no-store" }), ExercisePictures.load()]);
+      if (!response.ok) throw new Error("The exercise list could not be loaded.");
+      exercises = await response.json();
+    } catch (err) { $("pageError").hidden = false; $("pageError").textContent = err.message; return; }
+    exercises.sort((a, b) => ExercisePictures.usage(b.id) - ExercisePictures.usage(a.id) || a.title.localeCompare(b.title));
+    renderList();
+  }
+  init();
+</script>
+
+</body>
+</html>

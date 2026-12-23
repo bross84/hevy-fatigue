@@ -11,6 +11,8 @@
   <script src="/training/static/rest-beeps.js?v=2" defer></script>
   <script src="/training/static/exercise-create.js?v=4"></script>
   <script src="/training/static/muscle-icon.js?v=1"></script>
+  <script src="/training/static/exercise-pictures.js?v=1"></script>
+  <link rel="stylesheet" href="/training/static/exercise-pictures.css?v=1" />
   <link rel="stylesheet" href="/training/static/exercise-create.css?v=4" />
   <script src="/training/static/save-recovery.js?v=5"></script>
   <script src="/training/static/session-review.js?v=4"></script>
@@ -223,6 +225,12 @@
     .sq .hevy-chip { max-width: 58%; }
     .sq .fig { position: absolute; right: 6px; bottom: 5px; height: 44%; pointer-events: none; }
     .sq .fig svg { display: block; height: 100%; width: auto; }
+    /* #192: a card with its own picture. Same square; the text takes what it needs and the picture the rest. */
+    .sq.pic { padding: 0; justify-content: flex-start; align-items: stretch; }
+    .sq.pic img { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; background: #dbdbdb; }
+    .sq.pic .t { flex: none; font-size: 12px; -webkit-line-clamp: 2; margin: 3px 6px 0; }
+    .sq.pic .m { flex: none; max-width: none; margin: 0 6px 4px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sq.pic .hevy-chip { position: absolute; top: 3px; left: 3px; max-width: calc(100% - 6px); margin: 0; padding: 1px 4px; font-size: 10px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--card); }
     .mi .mi-body { fill: var(--line); }
     .mi .mi-hi { fill: var(--accent); }
     .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
@@ -2382,6 +2390,7 @@
     chipButton("⋯", moreMenu, "ex-chip-more").setAttribute("aria-label", "More for " + ex.title);
 
     left.append(panelHead("Numbers", ex.title));
+    const pictureLoop = ExercisePictures.loop(ex.template_id, ex.title); if (pictureLoop) left.append(pictureLoop);
     const trialBox = el("section"); renderTrial(ex, trialBox); left.append(trialBox);
     if (typeof SessionAdvice !== 'undefined' && draft) {
       const adviceBox=el('section'); left.append(adviceBox);
@@ -2748,9 +2757,19 @@
 
   function squareCard(e, isRecent, muscle) {
     const b = el("button", "sq" + (isRecent ? " recent" : "")); b.type = "button"; b.title = e.title;
-    b.append(el("span", "t", e.title), el("span", "m", muscle || ""));
-    const icon = el("span", "fig"); icon.innerHTML = MuscleIcon.svg(muscle); b.append(icon);   // #192: drawn here, not fetched
-    const hevyChip = ExerciseCreate.chip(e); if (hevyChip) b.append(hevyChip);
+    const hevyChip = ExerciseCreate.chip(e);
+    const words = () => [el("span", "t", e.title), el("span", "m", muscle || "")];
+    const withFigure = () => {
+      const icon = el("span", "fig"); icon.innerHTML = MuscleIcon.svg(muscle);   // #192: drawn here, not fetched
+      b.replaceChildren(...words(), icon); if (hevyChip) b.append(hevyChip);
+    };
+    if (ExercisePictures.has(e.id)) {
+      b.className += " pic";
+      const img = el("img"); img.alt = ""; img.loading = "lazy";
+      img.onerror = () => { b.className = b.className.replace(" pic", ""); withFigure(); };
+      img.src = ExercisePictures.url(e.id, "card");
+      b.append(img, ...words()); if (hevyChip) b.append(hevyChip);
+    } else withFigure();
     b.addEventListener("click", () => {
       if (swapTarget?.choose) {
         swapTarget.choose(e); closeExercisePicker();
@@ -2863,6 +2882,7 @@
     if (!recentPage) { try { recentPage = await api("/hevy/workouts?page=1&page_size=10"); } catch (err) { /* no recents */ } }
     if ($("picker").hidden || swapTarget !== openedFor) return;
     renderResults(); $("search").focus();
+    ExercisePictures.load().then(() => { if (!$("picker").hidden) renderResults(); });   // added in another tab
     refreshCatalogIfStale();
   }
 
@@ -3526,7 +3546,7 @@
     refreshTrialDaily();
   });
   Promise.all([loadReference(), api("/soreness/patterns").then(value => { sorenessPatterns = value; }).catch(() => {}),
-    loadTrialPreference()]).then(() => {
+    loadTrialPreference(), ExercisePictures.load()]).then(() => {
     refreshTrialDaily();
     draft = loadDraft();
     if (draft && !draft.client_workout_id) { draft.client_workout_id=trainingUUID(); localStorage.setItem(KEY, JSON.stringify(draft)); }

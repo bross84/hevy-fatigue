@@ -1,4 +1,5 @@
 // #192: exercise picker cards show a muscle-group figure drawn by the app, never an image fetched from Hevy.
+// A card whose exercise has one of the app's own pictures shows that instead (test_exercise_pictures_ui.cjs).
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../static/muscle-icon.js'), 'utf8');
@@ -12,7 +13,8 @@ assert.match(html, /<script src="\/training\/static\/muscle-icon\.js\?v=\d+"><\/
 assert.ok(html.indexOf('muscle-icon.js') < html.indexOf('  function squareCard('), 'Icons load before the picker');
 const card = html.slice(html.indexOf('  function squareCard('), html.indexOf('  function section('));
 assert.match(card, /MuscleIcon\.svg\(muscle\)/, 'Each card draws the figure for its muscle');
-assert.doesNotMatch(card + source, /thumbnail_url|<img|https?:\/\//, 'No fetched or Hevy-hosted image');
+assert.match(card, /\} else withFigure\(\);/, 'A card without a picture still draws the figure');
+assert.doesNotMatch(card + source, /thumbnail_url|<img|https?:\/\//, 'No Hevy-hosted or outside image');
 
 const view = (s) => /data-view="(front|back)"/.exec(s)[1];
 const highlights = (s) => (s.match(/class="mi-hi"/g) || []).length;
