@@ -94,7 +94,7 @@ models, except additive save-recovery fields and the retired 5/3/1 designer rout
 | `/training/workout-record/{hevy_workout_id}` | Read-only: one saved workout as recorded here (order, warm-ups, planned and exact RPE) and whether soreness is editable, for the host Session Log |
 | `/training/progress` | Bodyweight, e1RM and strength score |
 | `/training/rpe-charts` | General and observed charts, assignments and historical chart import |
-| `/training/pictures` | Unlisted tool page (not in the menu): add, replace, remove and undo the app's own start and finish pictures (#192) |
+| `/training/pictures` | Unlisted tool page (not in the menu): add, replace, remove and undo this install's start and finish pictures (#192); pictures shipped in `rackbook/bundled_pictures/` show underneath them |
 | `/training/exercise-pictures`, `/{key}`, `/{key}/{start,finish,card}` | Index and workout counts (GET), save or remove one exercise's pictures (PUT, DELETE), and one JPEG, cached for good because its address carries the version |
 | `/training/stress`, `/training/stress/details` | Existing stress model, history and relationships |
 | `/training/trial` | Stored prospective observations and frozen shadows |

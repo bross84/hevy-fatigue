@@ -1470,5 +1470,6 @@ volume card shows the offer or the saved line. Rollback is the previous image; i
 ## Own exercise pictures (2026-12-22, pending; #192)
 
 One additive logging table, `exercise_pictures`, created at startup; no migration. The Log page loads
-`exercise-pictures.js?v=1` and `.css?v=1`. The logging database and its backups grow with each
+`exercise-pictures.js?v=2` and `.css?v=1`. Pictures shipped in `rackbook/bundled_pictures/` come with the image
+and are not written to the database, so rolling back removes them. The logging database and its backups grow with each
 exercise given pictures. Rollback is the previous image, which ignores the table.

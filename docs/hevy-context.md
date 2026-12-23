@@ -3167,6 +3167,11 @@ Muscle limits card that opens the same form on the dashboard.
   reached from the "Add pictures" button in Settings (added 2026-12-23) or by its address. Each exercise can have a start
   and a finish picture, which fade between each other in a 3 second loop (no GIFs). Start is optional. With reduced
   motion only the finish picture shows.
+- **Shipped pictures (2026-12-23).** Brian wants their own pictures in the public repo for everyone, which replaces the
+  build plan's "never commit a picture" for those (tests still use made-up bytes). They live in
+  `rackbook/bundled_pictures/`, matched by exercise id and otherwise by exact name; an upload on the install wins, and
+  removing it brings the shipped one back. Upload on the dev copy, then `python -m tools.export_pictures` copies them
+  into the folder for commit. To withdraw one, delete its folder and its line in `index.json` (git history keeps it).
 - **Where they show.** A picker card with a picture has the picture on top, then the name and muscle, at the same size
   as every other card; one without is unchanged, muscle figure included. In a workout the loop is at the top of the
   Info sheet.

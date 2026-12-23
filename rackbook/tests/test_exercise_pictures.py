@@ -1,10 +1,12 @@
 """#192: the app's own exercise pictures. All image bytes here are made up; no real picture belongs in this repo."""
 import base64
+import json
 import os
 import shutil
 import tempfile
 import unittest
 import warnings
+from pathlib import Path
 from unittest import mock
 
 warnings.filterwarnings("ignore", category=ResourceWarning)
@@ -15,7 +17,9 @@ os.environ.setdefault("RACKBOOK_DB_PATH", os.path.join(_IMPORT_DIR, "import.db")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from rackbook import database  # noqa: E402
+from rackbook import exercise_pictures  # noqa: E402
 from rackbook import main  # noqa: E402
+from tools import export_pictures  # noqa: E402
 
 START = b"\xff\xd8\xff" + b"start-bytes"
 FINISH = b"\xff\xd8\xff" + b"finish-bytes\x00\x01"
@@ -38,6 +42,12 @@ class PicturesCase(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"RACKBOOK_DB_PATH": os.path.join(self.tmp, "t.db")})
         env.start()
         self.addCleanup(env.stop)
+        # Tests see only the shipped pictures they make themselves, never the ones committed to the repo.
+        self.bundle = Path(self.tmp) / "bundle"
+        self.bundle.mkdir()
+        patch = mock.patch.object(exercise_pictures, "BUNDLE_DIR", self.bundle)
+        patch.start()
+        self.addCleanup(patch.stop)
         self.client = TestClient(main.app)
         self.client.__enter__()
         self.addCleanup(self.client.__exit__, None, None, None)
@@ -122,6 +132,52 @@ class PicturesCase(unittest.TestCase):
         self.assertEqual(200, r.status_code)
         self.assertEqual("no-cache", r.headers["cache-control"])
         self.assertIn("Exercise Pictures", r.text)
+
+
+    # ── Pictures shipped with the app ──
+
+    def ship(self, key, title, start=True):
+        folder = self.bundle / key
+        folder.mkdir()
+        for which, data in (("start", START), ("finish", FINISH), ("card", CARD)):
+            if which != "start" or start:
+                (folder / f"{which}.jpg").write_bytes(data)
+        path = self.bundle / "index.json"
+        entries = json.loads(path.read_text()) if path.exists() else []
+        entries.append({"id": key, "title": title, "folder": key, "v": "shipped", "loop": start})
+        path.write_text(json.dumps(entries))
+
+    def test_shipped_pictures_match_by_id_then_by_name(self):
+        self.ship("tpl", "Another name")
+        self.ship("someone-elses-id", "my lift", start=False)
+        pictures = self.client.get("/exercise-pictures").json()["pictures"]
+        self.assertEqual({"v": "shipped", "loop": True, "bundled": True}, pictures["tpl"])
+        self.assertEqual({"v": "shipped", "loop": False, "bundled": True}, pictures["local-made-here"])
+        self.assertEqual(FINISH, self.client.get("/exercise-pictures/local-made-here/finish").content)
+        self.assertEqual(404, self.client.get("/exercise-pictures/local-made-here/start").status_code)
+
+    def test_an_upload_wins_and_removing_it_brings_the_shipped_one_back(self):
+        self.ship("tpl", "Squat")
+        mine = b"\xff\xd8\xff" + b"mine"
+        self.client.put("/exercise-pictures/tpl", json=body(start=None, finish=mine))
+        self.assertNotIn("bundled", self.client.get("/exercise-pictures").json()["pictures"]["tpl"])
+        self.assertEqual(mine, self.client.get("/exercise-pictures/tpl/finish").content)
+        self.assertEqual(404, self.client.get("/exercise-pictures/tpl/start").status_code)
+        self.client.delete("/exercise-pictures/tpl")
+        self.assertEqual(FINISH, self.client.get("/exercise-pictures/tpl/finish").content)
+
+    def test_export_copies_uploads_into_the_shipped_folder(self):
+        self.client.put("/exercise-pictures/local-made-here", json=body())
+
+        def get(path):
+            return self.client.get(path).content
+
+        self.assertEqual(["My Lift"], export_pictures.export(get, self.bundle))
+        self.assertEqual(FINISH, (self.bundle / "my-lift" / "finish.jpg").read_bytes())
+        self.client.delete("/exercise-pictures/local-made-here")
+        entry = self.client.get("/exercise-pictures").json()["pictures"]["local-made-here"]
+        self.assertTrue(entry["bundled"])
+        self.assertEqual([], export_pictures.export(get, self.bundle), "shipped pictures are not exported again")
 
 
 if __name__ == "__main__":

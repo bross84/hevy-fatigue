@@ -203,7 +203,8 @@ You can give any exercise your own pictures. Open **Settings → Add pictures**,
 **finish** picture (the hard position, such as the bottom of a squat) and, if you like, a **start** picture, then save.
 The finish picture shows on the exercise's tile in Log. Both fade back and forth under its **Info** button.
 
-No pictures ship with the app. To make ones that match each other, use the prompts below in Gemini or any image
+Pictures that come with the app show without any upload, and your own upload replaces one. To make ones
+that match each other, use the prompts below in Gemini or any image
 generator that accepts reference images. For the pose reference, pause a YouTube video of the lift and take a
 screenshot of each position, or take a quick photo of yourself. The prompts use it only for the body position, so the
 person and scene don't carry over.

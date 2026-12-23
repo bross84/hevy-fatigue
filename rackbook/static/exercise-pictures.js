@@ -17,6 +17,7 @@ const ExercisePictures = (() => {
 
   const has = (id) => Object.prototype.hasOwnProperty.call(pictures, id);
   const usage = (id) => used[id] || 0;
+  const bundled = (id) => !!pictures[id]?.bundled;   // shipped with the app, so there is nothing here to remove
   const address = (id) => trainingUrl("/exercise-pictures/" + encodeURIComponent(id));
   const url = (id, which) => address(id) + "/" + which + "?v=" + encodeURIComponent(pictures[id]?.v || "");
 
@@ -134,7 +135,8 @@ const ExercisePictures = (() => {
   async function remove(id) {
     await send(id, "DELETE");
     delete pictures[id];
+    await load();   // a shipped picture comes back once the upload over it is gone
   }
 
-  return Object.freeze({ load, has, usage, url, loop, loopOf, figureBox, prepare, download, save, remove });
+  return Object.freeze({ load, has, bundled, usage, url, loop, loopOf, figureBox, prepare, download, save, remove });
 })();
