@@ -14,37 +14,42 @@ from pathlib import Path
 BUNDLE_DIR = Path(__file__).resolve().parents[1] / "rackbook" / "bundled_pictures"
 
 
+def read_entries(folder: Path) -> list:
+    path = folder / "index.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+def write(folder: Path, key: str, title: str, images: dict) -> None:
+    """Store one exercise's JPEGs (``finish``, ``card`` and optionally ``start``), replacing any with the same name."""
+    entries = read_entries(folder)
+    old = next((entry for entry in entries if entry["title"].casefold() == title.casefold()), None)
+    name = old["folder"] if old else re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-") or "exercise"
+    if not old and any(entry["folder"] == name for entry in entries):
+        name += "-" + hashlib.sha1(key.encode()).hexdigest()[:6]
+    (folder / name).mkdir(parents=True, exist_ok=True)
+    (folder / name / "start.jpg").unlink(missing_ok=True)
+    for which, data in images.items():
+        (folder / name / f"{which}.jpg").write_bytes(data)
+    version = hashlib.sha1(b"".join(images.values())).hexdigest()[:16]
+    if old:
+        entries.remove(old)
+    entries.append({"id": key, "title": title, "folder": name, "v": version, "loop": "start" in images})
+    entries.sort(key=lambda entry: entry["title"].casefold())
+    (folder / "index.json").write_text(json.dumps(entries, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
 def export(get, folder: Path = BUNDLE_DIR) -> list:
     """``get(path)`` returns the bytes of a training address. Returns the names of the exercises copied."""
     pictures = json.loads(get("/exercise-pictures"))["pictures"]
     titles = {row["id"]: row["title"] for row in json.loads(get("/exercises"))}
-    index_path = folder / "index.json"
-    entries = json.loads(index_path.read_text(encoding="utf-8")) if index_path.exists() else []
-    by_title = {entry["title"].casefold(): entry for entry in entries}
     copied = []
     for key, picture in pictures.items():
         if picture.get("bundled") or key not in titles:
             continue
-        title = titles[key]
-        old = by_title.get(title.casefold())
-        name = old["folder"] if old else re.sub(r"[^a-z0-9]+", "-", title.casefold()).strip("-") or "exercise"
-        if not old and any(entry["folder"] == name for entry in entries):
-            name += "-" + hashlib.sha1(key.encode()).hexdigest()[:6]
         images = {which: get(f"/exercise-pictures/{key}/{which}")
                   for which in ("start", "finish", "card") if which != "start" or picture["loop"]}
-        (folder / name).mkdir(parents=True, exist_ok=True)
-        (folder / name / "start.jpg").unlink(missing_ok=True)
-        for which, data in images.items():
-            (folder / name / f"{which}.jpg").write_bytes(data)
-        version = hashlib.sha1(b"".join(images.values())).hexdigest()[:16]
-        entry = {"id": key, "title": title, "folder": name, "v": version, "loop": picture["loop"]}
-        if old:
-            entries.remove(old)
-        entries.append(entry)
-        by_title[title.casefold()] = entry
-        copied.append(title)
-    entries.sort(key=lambda entry: entry["title"].casefold())
-    index_path.write_text(json.dumps(entries, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        write(folder, key, titles[key], images)
+        copied.append(titles[key])
     return sorted(copied)
 
 

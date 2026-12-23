@@ -11,3 +11,4 @@ artifacts/
 # Operator configuration/checks are tracked separately from application images.
 deploy/
 rest-alert-vapid.pem
+pictures-inbox/
