@@ -166,6 +166,12 @@ class PicturesCase(unittest.TestCase):
         self.client.delete("/exercise-pictures/tpl")
         self.assertEqual(FINISH, self.client.get("/exercise-pictures/tpl/finish").content)
 
+    def test_a_listed_folder_outside_the_shipped_folder_is_not_read(self):
+        (self.bundle.parent / "finish.jpg").write_bytes(FINISH)
+        (self.bundle / "index.json").write_text(json.dumps(
+            [{"id": "tpl", "title": "Squat", "folder": "..", "v": "x", "loop": False}]))
+        self.assertEqual(404, self.client.get("/exercise-pictures/tpl/finish").status_code)
+
     def test_export_copies_uploads_into_the_shipped_folder(self):
         self.client.put("/exercise-pictures/local-made-here", json=body())
 

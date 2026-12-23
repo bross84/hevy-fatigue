@@ -10,6 +10,7 @@ on this install always wins over a shipped one, and removing the upload brings t
 import base64
 import binascii
 import json
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ BUNDLE_DIR = Path(__file__).parent / "bundled_pictures"
 MAX_BYTES = 1_000_000
 JPEG_START = b"\xff\xd8\xff"
 _COLUMNS = {"start": "start_jpeg", "finish": "finish_jpeg", "card": "card_jpeg"}
+_FILES = {"start": "start.jpg", "finish": "finish.jpg", "card": "card.jpg"}
 
 
 def decode(text: str) -> bytes:
@@ -77,8 +79,13 @@ def image(conn, key: str, which: str) -> bytes | None:
     entry = bundled(conn).get(key)
     if entry is None or (which == "start" and not entry["loop"]):
         return None
+    root = os.path.realpath(BUNDLE_DIR)
+    path = os.path.realpath(os.path.join(root, entry["folder"], _FILES[which]))
+    if not path.startswith(root + os.sep):   # never read outside the shipped folder
+        return None
     try:
-        return (BUNDLE_DIR / entry["folder"] / f"{which}.jpg").read_bytes()
+        with open(path, "rb") as picture:
+            return picture.read()
     except FileNotFoundError:
         return None
 
