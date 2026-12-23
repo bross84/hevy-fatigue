@@ -3164,9 +3164,19 @@ Muscle limits card that opens the same form on the dashboard.
 
 - **What it is.** The app shows its own pictures, added over time on a plain drag-and-drop page,
   `/training/pictures`, so no workout has to be started. It is a tool, not a feature: deliberately not in the menu,
-  reached by typing its address. Each exercise can have a start
+  reached from the "Add pictures" button in Settings (added 2026-12-23) or by its address. Each exercise can have a start
   and a finish picture, which fade between each other in a 3 second loop (no GIFs). Start is optional. With reduced
   motion only the finish picture shows.
+- **Shipped pictures (2026-12-23).** Brian wants their own pictures in the public repo for everyone, which replaces the
+  build plan's "never commit a picture" for those (tests still use made-up bytes). They live in
+  `rackbook/bundled_pictures/`, matched by exercise id and otherwise by exact name; an upload on the install wins, and
+  removing it brings the shipped one back. Upload on the dev copy, then `python -m tools.export_pictures` copies them
+  into the folder for commit. The usual route instead (2026-12-23): Brian drops originals into `pictures-inbox/` at the
+  root of their own checkout (ignored by git and Docker) with loose names such as "bb bench bottom", then asks Claude to
+  "import pictures". Claude matches each file to an exercise (looking at the picture, asking where unsure), writes a plan
+  `[{"exercise": title, "finish": path, "start": path or null}]`, runs `python -m tools.import_pictures plan.json`
+  (same square/resize/card rules as the upload page), shows the matches and results, and commits only on their yes.
+  Imported originals move to `pictures-inbox/done/`. To withdraw one, delete its folder and its line in `index.json` (git history keeps it).
 - **Where they show.** A picker card with a picture has the picture on top, then the name and muscle, at the same size
   as every other card; one without is unchanged, muscle figure included. In a workout the loop is at the top of the
   Info sheet.

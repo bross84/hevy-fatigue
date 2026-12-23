@@ -51,7 +51,7 @@
   <link rel="stylesheet" href="/training/static/theme.css?v=3" />
   <link rel="stylesheet" href="/training/static/exercise-pictures.css?v=1" />
   <script src="/training/static/muscle-icon.js?v=1"></script>
-  <script src="/training/static/exercise-pictures.js?v=1"></script>
+  <script src="/training/static/exercise-pictures.js?v=2"></script>
   <script src="/training/static/app-menu.js?v=5"></script>
 </head>
 <body>
@@ -175,7 +175,7 @@
       const cancel = button("btn", "Cancel", () => toggle(e));
       cancel.disabled = state.busy;
       actions.append(cancel);
-    } else if (ExercisePictures.has(e.id)) {
+    } else if (ExercisePictures.has(e.id) && !ExercisePictures.bundled(e.id)) {
       const remove = button("btn", "Remove", () => removeRow(e));
       remove.disabled = state.busy;
       actions.append(remove);

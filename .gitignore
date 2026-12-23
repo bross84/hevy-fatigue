@@ -9,5 +9,8 @@ data/analysis/
 artifacts/
 rest-alert-vapid.pem
 
+# Originals waiting to be imported as exercise pictures (tools/import_pictures.py)
+/pictures-inbox/
+
 # Local dev-copy refresh script (kept at the repo root, not in git)
 /dev-copy.ps1

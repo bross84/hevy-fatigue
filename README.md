@@ -197,6 +197,51 @@ Notes:
 - They do not change the total fatigue score directly
 - Excluding a movement from stress calculations removes it from stress totals entirely
 
+## Exercise Pictures
+
+You can give any exercise your own pictures. Open **Settings → Add pictures**, pick the exercise, drop in a
+**finish** picture (the hard position, such as the bottom of a squat) and, if you like, a **start** picture, then save.
+The finish picture shows on the exercise's tile in Log. Both fade back and forth under its **Info** button.
+
+Pictures that come with the app show without any upload, and your own upload replaces one. To make ones
+that match each other, use the prompts below in Gemini or any image
+generator that accepts reference images. For the pose reference, pause a YouTube video of the lift and take a
+screenshot of each position, or take a quick photo of yourself. The prompts use it only for the body position, so the
+person and scene don't carry over.
+
+**1. Finish picture.** Attach your screenshot or photo of the finish position, fill in the brackets and send:
+
+```text
+Use the attached image only as a reference for body position and equipment setup. Create a new illustration, not a
+cartoon version of it, and don't copy the person, clothes or background.
+
+Exercise: [name, for example "safety bar squat"], shown at the [position, for example "bottom of the squat"].
+
+Style: clean modern cartoon illustration, bold dark outlines, flat colors with soft simple shading.
+Character: an athletic man with short dark hair and a short beard, black long-sleeve top, black shorts, white socks
+and white sneakers.
+Background: one plain flat light gray (#DBDBDB), with only a soft shadow under the feet or equipment. No gym, walls,
+floor lines or other objects.
+Framing: square image, three-quarter view from the front, whole body and all equipment in frame, some space above
+the head.
+No text, logos or brand marks anywhere.
+```
+
+**2. Start picture.** In the same chat, attach the picture it just made and your screenshot or photo of the start position:
+
+```text
+The first image is the finished illustration. Keep its character, clothes, equipment, camera angle, framing, size,
+background and art style exactly.
+The second image is only a reference for body position. Don't copy its person, clothes or background.
+Redraw the first illustration in the second image's position: [describe it, for example "standing fully upright,
+legs straight, bar higher"]. Keep whatever doesn't move in the lift in exactly the same place and at the same size.
+The body and the weight should move as far as they do in the reference.
+```
+
+Before saving, flip between the two. If the feet or bench jump, or the weight barely moves, tell the generator what is
+wrong and have it redo that one picture. A hold or stretch only needs the finish picture. Change the character line if
+you want someone else, and keep it the same across exercises for a matching set.
+
 ## Tech Stack
 
 | Layer | Technology |

@@ -3,14 +3,23 @@
 The browser resizes and crops them, so this module only checks and stores JPEG bytes. The key is the exercise's
 ``hevy_exercise_cache.id`` (the ``template_id`` of a workout draft). There is deliberately no foreign key: an exercise
 sync must never delete a picture.
+
+Pictures that ship with the app live in ``bundled_pictures/`` (written by ``tools/export_pictures.py``). An upload made
+on this install always wins over a shipped one, and removing the upload brings the shipped one back.
 """
 import base64
 import binascii
+import json
+import os
+from pathlib import Path
 from uuid import uuid4
+
+BUNDLE_DIR = Path(__file__).parent / "bundled_pictures"
 
 MAX_BYTES = 1_000_000
 JPEG_START = b"\xff\xd8\xff"
 _COLUMNS = {"start": "start_jpeg", "finish": "finish_jpeg", "card": "card_jpeg"}
+_FILES = {"start": "start.jpg", "finish": "finish.jpg", "card": "card.jpg"}
 
 
 def decode(text: str) -> bytes:
@@ -26,9 +35,26 @@ def decode(text: str) -> bytes:
     return data
 
 
+def bundled(conn) -> dict:
+    """The shipped pictures for this install's exercises: matched by exercise id, otherwise by exact name."""
+    try:
+        entries = json.loads((BUNDLE_DIR / "index.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    exercises = conn.execute("SELECT id, title FROM hevy_exercise_cache").fetchall()
+    ids = {row["id"] for row in exercises}
+    by_id = {entry["id"]: entry for entry in entries}
+    by_title = {entry["title"].casefold(): entry for entry in entries}
+    found = {row["id"]: by_title[row["title"].casefold()] for row in exercises if row["title"].casefold() in by_title}
+    found.update({key: by_id[key] for key in ids & by_id.keys()})
+    return found
+
+
 def index(conn) -> dict:
+    result = {key: {"v": entry["v"], "loop": entry["loop"], "bundled": True} for key, entry in bundled(conn).items()}
     rows = conn.execute("SELECT exercise_key, version, start_jpeg IS NOT NULL AS loop FROM exercise_pictures")
-    return {row["exercise_key"]: {"v": row["version"], "loop": bool(row["loop"])} for row in rows}
+    result.update({row["exercise_key"]: {"v": row["version"], "loop": bool(row["loop"])} for row in rows})
+    return result
 
 
 def save(conn, key: str, start: bytes | None, finish: bytes, card: bytes) -> dict:
@@ -48,7 +74,20 @@ def save(conn, key: str, start: bytes | None, finish: bytes, card: bytes) -> dic
 def image(conn, key: str, which: str) -> bytes | None:
     column = _COLUMNS[which]   # a fixed column name, never the request's text
     row = conn.execute(f"SELECT {column} FROM exercise_pictures WHERE exercise_key = ?", (key,)).fetchone()
-    return None if row is None or row[0] is None else bytes(row[0])
+    if row is not None:
+        return None if row[0] is None else bytes(row[0])
+    entry = bundled(conn).get(key)
+    if entry is None or (which == "start" and not entry["loop"]):
+        return None
+    root = os.path.realpath(BUNDLE_DIR)
+    path = os.path.realpath(os.path.join(root, entry["folder"], _FILES[which]))
+    if not path.startswith(root + os.sep):   # never read outside the shipped folder
+        return None
+    try:
+        with open(path, "rb") as picture:
+            return picture.read()
+    except FileNotFoundError:
+        return None
 
 
 def remove(conn, key: str) -> None:
