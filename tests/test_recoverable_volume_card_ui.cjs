@@ -37,7 +37,7 @@ assert.deepEqual(named(card), ['Quads', 'Chest', 'Back', 'Lats', 'Calves']);
 assert.deepEqual(card.all('p').slice(0, 2).map(p => p.textContent), ['Quads: past your limit', 'Chest: near your limit']);
 assert.deepEqual(bodyRows(card).map(r => r.className.trim()), ['rv-row rv-past', 'rv-row rv-near', 'rv-row', 'rv-row', 'rv-row']);
 assert.match(bodyRows(card)[0].textContent, /Past your limit/);
-assert.ok(!bodyRows(card)[2].textContent.includes('Recovering fine'), 'the headline says it once');
+assert.match(bodyRows(card)[2].textContent, /✓ Recovering fine/);
 assert.match(bodyRows(card)[4].textContent, /Not enough data yet/);
 assert.match(card.textContent, /Your last 4 training sessions\./);
 assert.match(card.textContent, /provisional rules/);
@@ -46,7 +46,7 @@ assert.match(card.textContent, /provisional rules/);
 const [front, back] = figures(card);
 assert.match(front, /class="rv-muscle rv-past" data-muscle="Quads"/);
 assert.match(front, /class="rv-muscle rv-near" data-muscle="Chest"/);
-assert.match(back, /data-muscle="Back" style="--heat:100%"/);
+assert.match(back, /data-muscle="Back" style="--heat:55%"/, 'the most-trained muscle is never solid');
 assert.ok(!front.includes('data-muscle="Biceps"') && !back.includes('data-muscle="Glutes"'));
 
 // Headline with nothing flagged.
@@ -58,8 +58,13 @@ assert.equal(head([row('Quads', 'not_enough_data')]), 'Not enough data yet');
 // Bars and the earlier limit range share one scale.
 card = show(data([row('Quads', 'recovering_fine', {hard_sets: 7.5, range: {low: 9, high: 12}}), row('Chest', 'recovering_fine', {range: {low: 8, high: 8}}), row('Lats', 'recovering_fine', {hard_sets: 3})]));
 const part = (r, cls) => r.all('div').find(n => n.className === cls);
+const count = r => r.all('span').find(n => n.className === 'rv-count');
 assert.equal(part(bodyRows(card)[0], 'rv-fill').vars.width, '62.5%');
 assert.deepEqual(part(bodyRows(card)[0], 'rv-zone').vars, {left: '75.0%', width: '25.0%'});
+assert.equal(count(bodyRows(card)[0]).vars.left, '62.0%', 'the number sits past the limit mark');
+assert.ok(part(bodyRows(card)[0], 'rv-track rv-limited'), 'a muscle with a limit has a track');
+assert.ok(part(bodyRows(card)[2], 'rv-track'), 'one without a limit has none');
+assert.match(card.textContent, /A grey track means that muscle has a limit marked\./);
 assert.match(bodyRows(card)[0].textContent, /7½.*Went past your limit at 9–12 before/);
 assert.match(bodyRows(card)[1].textContent, /Went past your limit at 8 before/);
 assert.equal(part(bodyRows(card)[2], 'rv-zone'), undefined);
@@ -75,6 +80,13 @@ assert.equal(limitLine(['A', 'B', 'C', 'D', 'E']), before + ', with A, B, C and 
 assert.equal(limitLine(['<b>Squat</b>']), before + ', with <b>Squat</b>');
 assert.equal(limitLine(undefined), before);
 assert.ok(!figures(show(data([row('Quads', 'recovering_fine', {range: {low: 9, high: 12}, range_lifts: ['<b>Squat</b>']})]))).join('').includes('<b>'));
+
+// With no limit anywhere the longest bar stops short and the card says there is none.
+card = show(data([row('Chest', 'recovering_fine', {hard_sets: 15.5}), row('Quads', 'recovering_fine', {hard_sets: 10})]));
+assert.equal(part(bodyRows(card)[0], 'rv-fill').vars.width, '100.0%');
+assert.equal(count(bodyRows(card)[0]).vars.left, '62.0%');
+assert.ok(bodyRows(card).every(r => !part(r, 'rv-track rv-limited')));
+assert.match(card.textContent, /No limit has been found yet\./);
 
 // No hard sets at all never divides by zero.
 card = show(data([row('Quads', 'recovering_fine', {hard_sets: 0})]));

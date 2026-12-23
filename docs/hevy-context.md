@@ -3031,8 +3031,11 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
 - `static/recoverable-volume.js` draws the card under Pattern stress: a front and back body figure drawn
   in the file (nothing fetched), a headline, and bars. Flagged muscles lead, then the most hard sets.
   Figure brightness and bar length share the card's highest count (or range) as their scale, so they
-  compare muscles within this window and are not a share of a limit. "Recovering fine" is said once, in
-  the headline. The back figure's rear shoulder belongs to Back, matching the muscle-group definition.
+  compare muscles within this window and are not a share of a limit. The back figure's rear shoulder
+  belongs to Back, matching the muscle-group definition.
+- 2026-12-22: a full bar on the most-trained muscle read as "at its limit". The longest bar or limit
+  mark now stops at 62% of the row, figure shading is capped at 55% of the accent, a grey track shows
+  only on a muscle with a limit, each row states its own status, and the bars are one column.
 - An earlier table version was rejected as too plain for the space it took.
 - The smoothed fatigue score is shown as context only (higher is more fatigued) and changes no status.
 - The card loads with the dashboard and again when the window regains focus. A failed read shows
