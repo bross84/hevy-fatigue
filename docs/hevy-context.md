@@ -3164,7 +3164,7 @@ Muscle limits card that opens the same form on the dashboard.
 
 - **What it is.** The app shows its own pictures, added over time on a plain drag-and-drop page,
   `/training/pictures`, so no workout has to be started. It is a tool, not a feature: deliberately not in the menu,
-  reached by typing its address. Each exercise can have a start
+  reached from the "Add pictures" button in Settings (added 2026-12-23) or by its address. Each exercise can have a start
   and a finish picture, which fade between each other in a 3 second loop (no GIFs). Start is optional. With reduced
   motion only the finish picture shows.
 - **Where they show.** A picker card with a picture has the picture on top, then the name and muscle, at the same size
