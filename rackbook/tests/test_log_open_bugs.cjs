@@ -71,6 +71,7 @@ const pctx = vm.createContext({
   swapTarget: null, addExercise() {}, swapExercise() {}, Date,
   ExerciseCreate: { open() {}, chip: () => null, notice: () => null },   // the shared dialog script, not under test here
   MuscleIcon: { svg: () => '<svg></svg>' },                                // card icons, tested in test_muscle_icon.cjs
+  ExercisePictures: { has: () => false },                                  // own pictures, tested in test_exercise_pictures_ui.cjs
   api: async (path, opts) => { calls.push((opts && opts.method) || 'GET'); if (path === '/exercises') return hevyList; return {}; },
 });
 vm.runInContext('let catalog = null, refreshTried = false, missRefreshed = false, catalogSyncing = false;\n'

@@ -1,0 +1,15 @@
+/* The start-to-finish loop of an exercise's own pictures (#192). */
+.ex-loop { position: relative; width: 100%; max-width: 420px; aspect-ratio: 1 / 1; margin: 0 auto 12px;
+  border-radius: 14px; overflow: hidden; }
+.ex-loop img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+/* A short fade on purpose: a slow one shows two bodies on top of each other. */
+.ex-loop.two img.finish { animation: ex-loop-fade 3s linear infinite; }
+@keyframes ex-loop-fade {
+  0%, 42% { opacity: 0; }
+  48%, 92% { opacity: 1; }
+  98%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ex-loop.two img.finish { animation: none; }
+  .ex-loop.two img.start { visibility: hidden; }
+}

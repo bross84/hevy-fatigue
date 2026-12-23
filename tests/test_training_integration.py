@@ -823,7 +823,7 @@ from fastapi.testclient import TestClient
 import main, sqlite3, os
 for i in range(2):
  with TestClient(main.app) as c:
-  for path in ('/','/training/log','/training/microcycles','/training/mesocycles','/training/progress','/training/rpe-charts','/training/stress','/training/stress/details','/training/trial'):
+  for path in ('/','/training/log','/training/microcycles','/training/mesocycles','/training/progress','/training/rpe-charts','/training/pictures','/training/stress','/training/stress/details','/training/trial'):
    r=c.get(path); assert r.status_code==200,(path,r.status_code)
   for path in ('/training/static/training.js','/training/static/draft-transfer.js','/training/static/save-recovery.js','/training/static/vendor/chart-4.4.0.umd.js','/training/sw.js'):
    assert c.get(path).status_code==200,path

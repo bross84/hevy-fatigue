@@ -2654,3 +2654,16 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
 - Dev container (data copy, port 8136) rebuilt and started cleanly. Through its API only: save, conversion on the card,
   a rejected save and clearing; no test limit was left. Its page was not opened, because that starts a real Hevy sync.
 - No AI provider or Hevy account was contacted. Not checked: a real coach reply, physical device, deployed data.
+
+## Own exercise pictures (2026-12-22, local; #192)
+
+- New: `rackbook/tests/test_exercise_pictures.py` (10 tests) and `test_exercise_pictures_ui.cjs`; updated picker,
+  muscle icon, collapse, menu and page-list tests. All image bytes are made up.
+- Host suite 789 tests passed with `PYTHONUTF8=1` (without it, 7 `test_host_lifespan` tests fail on Windows console
+  encoding). Rackbook 753 tests with one error at baseline (`test_rest_alerts`, `pywebpush` not installed, #300).
+  All `.cjs` tests passed.
+- Mocked browser checks with drawn placeholder pictures at 1280px and 375px, light and dark: add, swap, failed save,
+  save, replace, remove, Undo, a file that is not a picture, different shapes, both card kinds at equal size, a long
+  name, the Hevy chip, the Info loop, reduced motion, no sideways overflow.
+- `tools/check_training_browser.py` stops at the known wording check (#354); with that line skipped it stops later at
+  the saved-workout lookup, the same as on unchanged `main`.
