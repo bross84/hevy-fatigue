@@ -204,14 +204,15 @@ You can give any exercise your own pictures. Open **Settings → Add pictures**,
 The finish picture shows on the exercise's tile in Log. Both fade back and forth under its **Info** button.
 
 No pictures ship with the app. To make ones that match each other, use the prompts below in Gemini or any image
-generator that accepts reference images. Take a quick photo of yourself in each position to use as the pose reference;
-don't feed it other people's photos or videos.
+generator that accepts reference images. For the pose reference, pause a YouTube video of the lift and take a
+screenshot of each position, or take a quick photo of yourself. The prompts use it only for the body position, so the
+person and scene don't carry over.
 
-**1. Finish picture.** Attach your photo of the finish position, fill in the brackets and send:
+**1. Finish picture.** Attach your screenshot or photo of the finish position, fill in the brackets and send:
 
 ```text
-Use the attached photo only as a reference for body position and equipment setup. Create a new illustration, not a
-cartoon version of the photo, and don't copy the person, clothes or background.
+Use the attached image only as a reference for body position and equipment setup. Create a new illustration, not a
+cartoon version of it, and don't copy the person, clothes or background.
 
 Exercise: [name, for example "safety bar squat"], shown at the [position, for example "bottom of the squat"].
 
@@ -225,7 +226,7 @@ the head.
 No text, logos or brand marks anywhere.
 ```
 
-**2. Start picture.** In the same chat, attach the picture it just made and your photo of the start position:
+**2. Start picture.** In the same chat, attach the picture it just made and your screenshot or photo of the start position:
 
 ```text
 The first image is the finished illustration. Keep its character, clothes, equipment, camera angle, framing, size,
