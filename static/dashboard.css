@@ -409,7 +409,7 @@ main { max-width: 1200px; margin: 0 auto; padding: 74px 24px 20px; }
   font-weight: 600;
   color: var(--text);
 }
-/* Same ✕ as every other sheet and window (rackbook/static/theme.css .close-x). */
+/* Same ✕ as every other sheet and window (training/static/theme.css .close-x). */
 .checkin-modal-close, .host-workspace #hostCloseMenu {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 44px; height: 44px; min-height: 44px; padding: 0;
@@ -2880,7 +2880,7 @@ body.ai-open main {
 
 /* Approved dashboard workspace. Design study: unslop by Damir Sokolovsky
    (@heydamir), CC BY 4.0. Existing chart/data behavior is unchanged.
-   Colours match the training pages' shared theme (rackbook/static/theme.css):
+   Colours match the training pages' shared theme (training/static/theme.css):
    bg, card, card-raised = soft, border = line, accent-sub = accent-soft.
    --on-accent is the text colour on an accent-filled button. */
 [data-theme="dark"] {
@@ -3094,7 +3094,7 @@ body.ai-open main {
   .host-workspace.ai-open main { padding:80px 16px 16px!important; }
 }
 [data-theme="dark"] .host-workspace .btn-primary,[data-theme="dark"] .host-workspace .checkin-prompt-btn { color:var(--on-accent); }
-/* Buttons match the training pages: 44px to tap, 10px corners (rackbook/static/theme.css). */
+/* Buttons match the training pages: 44px to tap, 10px corners (training/static/theme.css). */
 .host-workspace .btn { min-height:44px; border-radius:10px; font-size:14px; }
 .host-workspace .btn-sm { min-height:44px; padding:6px 12px; font-size:13px; }
 /* Chart option groups: a grey track with the selected option as a white chip inside it (#174).

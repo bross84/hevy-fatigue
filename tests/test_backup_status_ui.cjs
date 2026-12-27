@@ -10,7 +10,7 @@ const context=vm.createContext({
   confirm:q=>{asked.push(q);return confirmAnswer},
   fetch:async(url,options)=>{calls.push([options?.method||'GET',url]);const a=answers.shift()||{body:{}};return {ok:!(a.code>=400),status:a.code||200,json:async()=>a.body}}
 });
-vm.runInContext(fs.readFileSync(path.join(__dirname,'../rackbook/static/save-recovery.js'),'utf8')+';this.ws=WorkoutSave',context);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../training/static/save-recovery.js'),'utf8')+';this.ws=WorkoutSave',context);
 const flush=()=>new Promise(r=>setImmediate(r));
 const box=()=>done.children.find(c=>c.id==='backupStatus');
 const kids=()=>box().children,text=()=>kids()[0].textContent,btn=t=>kids().find(k=>k.tag==='button'&&k.textContent===t);

@@ -16,7 +16,7 @@ import main
 import recoverable_volume
 import starting_limits as sl
 from database import AppSetting, Base, ExerciseMapping, WorkoutLog
-from rackbook import database as logger
+from training import storage as logger
 
 CUTOFF = datetime(2026, 12, 21, 18, tzinfo=timezone.utc)
 TODAY = date(2026, 12, 21)

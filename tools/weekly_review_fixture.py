@@ -1,11 +1,11 @@
 """Synthetic completed week for isolated tests and disposable previews only."""
 import json
 from datetime import timedelta
-from rackbook import database as logger
+from training import storage as logger
 
 
 def seed_completed_week():
-    from rackbook import mesocycles, session_review
+    from training import mesocycles, session_review
     from datetime import datetime, timezone
     sessions = [dict(id=f'day{day}', name=f'Day {day}', exercises=[dict(
         exercise_template_id=f'movement-{ex}', title=f'Long exercise title {ex}',

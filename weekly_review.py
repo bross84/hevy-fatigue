@@ -9,7 +9,7 @@ import coaching
 import coaching_stress
 import database as host_database
 import joint_baseline
-from rackbook import local_day
+from training import local_day
 
 # Display-only heuristics for the card's stress label; they do not change the stress model,
 # score, trial or any recommendation.

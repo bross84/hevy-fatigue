@@ -17,7 +17,7 @@ from sqlalchemy.pool import StaticPool
 
 import weekly_review
 from database import Base, DailyReadiness, ExerciseMapping
-from rackbook import database as logger
+from training import storage as logger
 
 DAY = date(2026, 11, 29)
 

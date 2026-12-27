@@ -12,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 import coaching
 from database import Base
-from rackbook import database as logger
+from training import storage as logger
 
 TODAY = date(2026, 12, 20)
 

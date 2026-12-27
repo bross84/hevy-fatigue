@@ -18,8 +18,8 @@ from sqlalchemy.pool import StaticPool
 import muscle_groups
 import recoverable_volume
 from database import Base, ExerciseMapping, WorkoutLog, WorkoutSession
-from rackbook import database as logger
-from rackbook import mesocycles
+from training import storage as logger
+from training import mesocycles
 
 hard_sets = recoverable_volume.hard_sets
 

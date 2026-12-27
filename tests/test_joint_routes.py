@@ -19,7 +19,7 @@ import coaching
 import database
 from database import Base, DailyReadiness, ExerciseMapping, WorkoutLog, WorkoutSession
 import main
-from rackbook import database as logger
+from training import storage as logger
 
 DAY = date(2026, 11, 26)
 

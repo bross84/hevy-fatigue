@@ -12,7 +12,7 @@ const context=vm.createContext({
   localStorage:{setItem:(k,v)=>storage.set(k,v)},location:{reload(){reloads++}},
   fetch:async(url,options)=>{if(options?.method==='POST'){posts++;sent.push(options.body);destinations.push(url);}return {status:response.code||200,ok:!(response.code>=400),json:async()=>response.body};}
 });
-vm.runInContext(fs.readFileSync(path.join(__dirname,'../rackbook/static/save-recovery.js'),'utf8')+';this.recovery=WorkoutSave',context);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../training/static/save-recovery.js'),'utf8')+';this.recovery=WorkoutSave',context);
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 const buttons=box=>box.children.filter(n=>n.tag==='button');
 const button=(box,text)=>buttons(box).find(b=>b.textContent===text);
@@ -89,11 +89,11 @@ const draft=()=>({client_workout_id:'old-id',title:'Edited title',planned_sessio
   assert.ok(quota.advisory_links,'Storage failure must retain the existing advisory identity links too');
   // A delayed status response from an old draft cannot clear a newly loaded
   // session while the logger's deep-link request is completing.
-  const log=fs.readFileSync(path.join(__dirname,'../rackbook/log.html'),'utf8');
+  const log=fs.readFileSync(path.join(__dirname,'../training/log.html'),'utf8');
   let cleared=0;const current={client_workout_id:'new-session'};
   const recoveryContext=vm.createContext({draft:current,clearDraft(){cleared++},document:{getElementById:()=>null},
     show(){},$:()=>({querySelector:()=>({})}),WorkoutSave:{monitoring(){},backup(){}}});
-  vm.runInContext(fs.readFileSync(path.join(__dirname,'../rackbook/static/session-review.js'),'utf8'),recoveryContext);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../training/static/session-review.js'),'utf8'),recoveryContext);
   vm.runInContext(log.slice(log.indexOf('  function completeRecoveredSave('),log.indexOf('  // ── Rest timer')),recoveryContext);
   recoveryContext.completeRecoveredSave({client_workout_id:'old-session',monitoring_refresh:'pending'});
   assert.equal(cleared,0);assert.equal(recoveryContext.draft,current);

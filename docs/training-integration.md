@@ -1,6 +1,6 @@
 # Phase 1 integration and release record
 
-This branch combines Hevy-Fatigue monitoring and the Rackbook workout workflow.
+This branch combines Hevy-Fatigue monitoring and the workout logging workflow.
 Production cutover is a separate action. No homelab services or source deployment
 were changed during implementation.
 
@@ -10,14 +10,13 @@ were changed during implementation.
 | --- | --- |
 | Hevy-Fatigue starting local main | `7a82eb8` |
 | Hevy-Fatigue fetched remote main, integration baseline | `5bef649275e81c589937786010ba854ea24a04f9` |
-| Rackbook source (`531BBB-AR`) | `2e317280b07051e104c37a1126b8eff9c98b1d37` |
-| Integration branch | `codex/rackbook-integration` |
+| Workout logger source (`531BBB-AR`) | `2e317280b07051e104c37a1126b8eff9c98b1d37` |
+| Integration branch | The `codex/` integration branch, since merged as PR #70 |
 
 Both starting worktrees were clean. Remote main was fetched before creating the
 branch. The host baseline passed 45 Python tests and its JavaScript checks.
-The source checkout's origin is `https://github.com/bross84/rackbook.git`;
-`531BBB-AR` is its existing local directory name.
-Rackbook's baseline ran 467 tests: one failure, one expected failure; every CJS
+`531BBB-AR` is the logger source checkout's local directory name; the origin is
+recorded in [the archive](archive/README.md). The logger's baseline ran 467 tests: one failure, one expected failure; every CJS
 check passed. The failure was the legacy replay assertion that an incomplete
 host check-in has fatigue score `0`. Current host monitoring correctly returns
 `None`. Its imported regression asserts that exact current behavior, retaining
@@ -30,8 +29,8 @@ verification retains the project's Python 3.14 and pinned dependencies.
 
 ## Boundaries
 
-`rackbook/` contains MIT-attributed source services, HTML, CSVs, icons, local chart
-vendors, legacy planner and trial/replay helpers. `rackbook/LICENSE` retains the
+`training/` contains MIT-attributed source services, HTML, CSVs, icons, local chart
+vendors, legacy planner and trial/replay helpers. `training/LICENSE` retains the
 original license; imported vendor attribution remains in `static/vendor/README.md`.
 Internal imports are package-relative. Assets resolve from package files.
 
@@ -94,7 +93,7 @@ models, except additive save-recovery fields and the retired 5/3/1 designer rout
 | `/training/workout-record/{hevy_workout_id}` | Read-only: one saved workout as recorded here (order, warm-ups, planned and exact RPE) and whether soreness is editable, for the host Session Log |
 | `/training/progress` | Bodyweight, e1RM and strength score |
 | `/training/rpe-charts` | General and observed charts, assignments and historical chart import |
-| `/training/pictures` | Unlisted tool page (not in the menu): add, replace, remove and undo this install's start and finish pictures (#192); pictures shipped in `rackbook/bundled_pictures/` show underneath them |
+| `/training/pictures` | Unlisted tool page (not in the menu): add, replace, remove and undo this install's start and finish pictures (#192); pictures shipped in `training/bundled_pictures/` show underneath them |
 | `/training/exercise-pictures`, `/{key}`, `/{key}/{start,finish,card}` | Index and workout counts (GET), save or remove one exercise's pictures (PUT, DELETE), and one JPEG, cached for good because its address carries the version |
 | `/training/stress`, `/training/stress/details` | Existing stress model, history and relationships |
 | `/training/trial` | Stored prospective observations and frozen shadows |
@@ -137,10 +136,10 @@ wake. `save` never calls Hevy.
 Record key and Hevy link: `workout_saves.record_key` is the key every local table uses (the columns
 still called `hevy_workout_id` hold it). `workout_saves.hevy_workout_id` is the real Hevy ID, set only
 once Hevy has a copy. Code that calls Hevy, or matches Hevy history, translates through
-`rackbook/hevy_links.py`.
+`training/hevy_links.py`.
 
 Backup states: `queued`, `sending`, `backed_up`, `needs_check`, `rejected`, `off`.
-`rackbook/hevy_backup.py` (`run_once`, started by host `startup()` unless `HEVY_BACKUP_WORKER=0`):
+`training/hevy_backup.py` (`run_once`, started by host `startup()` unless `HEVY_BACKUP_WORKER=0`):
 
 - Create: claim `sending` and commit before Hevy is called. Success links the Hevy ID. A write that
   was never sent, or a connection failure, re-queues with back-off (1, 5, 15, then 60 minutes).
@@ -154,7 +153,7 @@ Backup states: `queued`, `sending`, `backed_up`, `needs_check`, `rejected`, `off
 - Update: a changed local copy is sent as a full `PUT` (safe to retry). A 404 means the Hevy copy is
   gone: `needs_check` with "Hevy copy not found".
 - `HEVY_WRITES_ENABLED=0` marks new saves `off`; turning it on queues them.
-- `python -m rackbook.hevy_backup --report` prints counts by state (no workout content).
+- `python -m training.hevy_backup --report` prints counts by state (no workout content).
 
 Importer rules for a workout that comes back from Hevy (`hevy_links.handle_hevy_workout`): archived
 workouts are skipped; our own echo (hash equals `sent_hash`) is skipped; when the server has unsent
@@ -186,11 +185,11 @@ no longer block a save; the backup waits as `queued` ("Add the Hevy key in Setti
 
 ```powershell
 python -X utf8 -m unittest discover -s tests
-python -X utf8 -m unittest discover -s rackbook/tests -t .
+python -X utf8 -m unittest discover -s training/tests -t .
 node tests/test_recommendation_ui.cjs
 node tests/test_draft_transfer.cjs
 node tests/test_save_recovery_ui.cjs
-Get-ChildItem rackbook/tests/*.cjs | ForEach-Object { node $_.FullName; if ($LASTEXITCODE) { throw $_.Name } }
+Get-ChildItem training/tests/*.cjs | ForEach-Object { node $_.FullName; if ($LASTEXITCODE) { throw $_.Name } }
 docker build -t hevy-fatigue:phase1-local .
 python -X utf8 -m uvicorn tools.preview_app:app --host 127.0.0.1 --port 18127
 # Separate terminal, uses only the disposable mocked preview above:
@@ -204,8 +203,10 @@ block outbound workout creation inside that client unless
 `HEVY_WRITES_ENABLED=1`; `RACKBOOK_READ_ONLY_PREVIEW=1` blocks it regardless.
 Never enable writes to inspect a copied production database.
 
-Final results and remaining checks are recorded in `training-verification.md`.
-See `training-cutover.md` for draft transfer, backup, switch and rollback steps.
+Final results and remaining checks up to 2026-12-26 are recorded in
+[archive/training-verification.md](archive/training-verification.md); newer evidence and the release and rollback
+rules are in [release-and-rollback.md](release-and-rollback.md). The original draft transfer and switch steps are in
+[archive/training-cutover.md](archive/training-cutover.md).
 
 The snapshot-specific `tools/verify_production_copy.py` verifies the operator's
 20261101T025736Z backup hashes, starts disposable copies twice, fingerprints all
@@ -218,7 +219,7 @@ Latest review: preview middleware now matches app-relative paths for mounted
 and nested logging requests, rejecting preview writes before the client/journal
 while retaining reads. The Recent credential-error screen directs users to
 shared host Settings. Host/integration count is now 74; see the current status
-at the top of training-verification.md. Both old services are running again;
+at the top of archive/training-verification.md. Both old services are running again;
 the previously staged uncommitted image is superseded and must remain unused.
 The user authorized and completed branch publication as `25bba2b`, then requested
 merge preparation. A PR-only test workflow now verifies the Python suites, all
@@ -227,7 +228,7 @@ Merge/deployment and real Hevy writes remain on hold. Tablet acceptance is defer
 
 Current state supersedes that earlier hold: the user authorized PR #70's merge,
 GitHub image publication, cutover and write enablement. Production runs the
-`eb76a99` release by digest, with old Rackbook stopped. The exact running
+`eb76a99` release by digest, with the old standalone logger stopped. The exact running
 configuration is tracked in `deploy/production.compose.yml`, distinct from the
 write-disabled root development configuration. Read-only comparison with the
 operator's captured CasaOS stack reports no differences. See `deploy/README.md`
@@ -590,7 +591,7 @@ can actually open the modal; stress fields remain untouched.
 
 Daily evidence includes exact current ratings, raw/smoothed scores, causal personal
 range/coverage and recent daily scores. Training evidence ends before the check-in
-date using existing deduplicated Hevy/Rackbook reporting. Compact context retains
+date using existing deduplicated Hevy/local reporting. Compact context retains
 four sessions, recent exercise summaries, 14 prior daily observations, motivation,
 current saved plan intent and bounded prior programming-review discussions. Context
 is capped at 36k characters with explicit omissions. Original check-in/trial/plan
@@ -765,7 +766,7 @@ These two UI fixes are local, pending release and phone acceptance.
 
 [#157](https://github.com/bross84/hevy-fatigue/issues/157) records the checked owner
 acceptance and remaining testing. #109/#110/#130/#149 now link that status and remain
-open for their unverified scope. See training-verification.md for full evidence.
+open for their unverified scope. See archive/training-verification.md for full evidence.
 
 Create and Duplicate now have distinct entry flows: Create has blank details and
 no source picker; Duplicate requires a searched, selected source and prefills its
@@ -863,7 +864,7 @@ permanently on the card (2026-12-07, superseding the first cut of this section, 
 turn and linked out to the AI Coach tab for any reply) — reading the whole conversation
 (GET /api/ai/conversations/{call_id}, the host's existing route) and, for a complete last turn, POSTing it to
 the existing POST /training/api/weekly-call/{plan_id}/preview for both the plan diff and a new additive
-`weekly_summary` field (parsed by `rackbook/weekly_summary.py` from a `weekly-summary-v1` block the
+`weekly_summary` field (parsed by `training/weekly_summary.py` from a `weekly-summary-v1` block the
 weekly-call prompt now also produces: verdict, a two-sentence take, a watch line, per-movement reasons;
 display text only, hidden from the AI Coach chat bubble like the existing plan-proposal/plan-change
 blocks, never stored in a plan). `weekly_call.preview` additionally returns `day_changes`: a per-day diff
@@ -963,7 +964,7 @@ scope changed.
 
 ## Local exercise catalog (2026-11-25, local; #168)
 
-`rackbook/local_exercises.py` owns the `local_exercises` table (logging database only). Exercise
+`training/local_exercises.py` owns the `local_exercises` table (logging database only). Exercise
 creation writes the local record with the `sending` journal row, before remote I/O, then links the
 confirmed Hevy ID; `HevyClient.sync_exercise_cache` mirrors every Hevy template into it by Hevy
 ID. A sync copy of an exercise that a pending creation later confirms is folded into the app
@@ -989,7 +990,7 @@ storage or service-worker scope changed.
 
 The Performance model trial card is now on the host Settings tab (`static/index.html`,
 `<script id="trial-settings">`). It calls the unchanged `GET`/`PUT /training/fatigue-trial/settings`
-and `GET /training/fatigue-trial/dashboard` through `trainingUrl`. `rackbook/index.html` (the old
+and `GET /training/fatigue-trial/dashboard` through `trainingUrl`. `training/index.html` (the old
 multi-tab settings page) is deleted and `GET /training/legacy` returns a no-cache redirect to
 `/#settings`. Its other sections were redundant: the Hevy key already lived in host Settings,
 Exercise sync is in the Log and Plans pickers, and its Theme and kg/lbs controls affected nothing
@@ -998,7 +999,7 @@ page's `#themeSelect`. No storage, trial timing or service-worker scope changed.
 
 ## Builder movement replacement (2026-11-28, local, #204)
 
-`rackbook/mesocycles.html` extends the existing picker and edits the selected
+`training/mesocycles.html` extends the existing picker and edits the selected
 movement in the browser draft. The existing revision-checked plan `PUT` saves
 it and compares trained and skipped prescriptions in the same transaction.
 There are no new routes or schema changes. The browser and Coach have separate
@@ -1079,7 +1080,7 @@ history at the draft's exact start time is excluded when the draft has scored se
 Finish uses checked sets,
 counts each movement template once, and shows the workout's share of the total
 for those movements. It identifies unavailable stress and missing usual baselines.
-The calculation uses Rackbook's existing stress scores without changing the host
+The calculation uses the training app's existing stress scores without changing the host
 readiness, pattern or trial models. Session capture and the read-only review
 endpoint remain available for saved evidence. Log and Recent no longer render
 the separate review.
@@ -1131,9 +1132,9 @@ See ADR 0003 (Phase 3). Interface changes:
   Send again, link and reconcile routes and `POST /rpe-history/import-bs-bridge` answer 409; the worker does nothing.
 - Host: `training_integration.hevy_mode()` (default `on`); `_execute`-level gates in `run_incremental_sync` and
   `trigger_sync_full` return `{"status": "paused"|"off"}` before any import or wipe. `host_history.py` (host) is
-  registered with `rackbook.host_reader` by `training_integration.enable()`; it reads `WorkoutSession`/`WorkoutLog`
+  registered with `training.host_reader` by `training_integration.enable()`; it reads `WorkoutSession`/`WorkoutLog`
   read-only, excludes `source='app'` sessions, and converts pounds to kg. `recoverable_volume.py` (host) is
-  registered with `rackbook.session_advice` by the same `training_integration.enable()` call (#339), as the
+  registered with `training.session_advice` by the same `training_integration.enable()` call (#339), as the
   main-muscle recoverable-volume-status provider for live session advice.
 - The worker refreshes the picker catalog every six hours (`exercise_catalog_synced_at` in `app_settings`), only when On.
 
@@ -1181,7 +1182,7 @@ intercepted HTTP. All 49 JavaScript checks passed after normalizing CRLF in the
 mid-rest test fixture. The disposable Edge check passed opt-in, preview test
 suppression, timer changes, reload, cancellation, recorded delivery and opt-out.
 Live provider acceptance, physical iPhone sound and deployed data remain untested.
-Full offline Docker suites passed with temporary SQLite storage (675 Rackbook and 449 host tests).
+Full offline Docker suites passed with temporary SQLite storage (675 logging and 449 host tests).
 
 ## Foreground rest beep checks (2026-12-13)
 
@@ -1194,7 +1195,7 @@ remain unverified.
 
 ## Unified rest alert verification (2026-12-13)
 
-Docker build and mocked startup passed. Offline tests passed for Rackbook
+Docker build and mocked startup passed. Offline tests passed for logging
 (676), host (449) and JavaScript (50). Edge at 390px verified one settings
 row, all five modes, mid-rest changes, reload and skip. Automatic produced
 three oscillator starts and no recorded push while visible, then one recorded

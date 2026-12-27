@@ -7,7 +7,7 @@ from datetime import timedelta
 from tools import preview_app
 from tools.preview_app import seed_mapping
 from database import DailyReadiness, SessionLocal, WorkoutLog, WorkoutSession
-from rackbook.local_day import local_today
+from training.local_day import local_today
 
 app = preview_app.app
 

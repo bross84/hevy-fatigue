@@ -22,7 +22,7 @@ from sqlalchemy.pool import StaticPool
 import coach_tools
 import coaching_agent
 from database import Base
-from rackbook import database as logger
+from training import storage as logger
 
 DAY = date(2026, 11, 29)
 
@@ -273,8 +273,8 @@ class SafetyTests(CoachToolsTests):
         imported = {n.module if isinstance(n, ast.ImportFrom) else a.name
                     for n in ast.walk(ast.parse(source)) if isinstance(n, (ast.Import, ast.ImportFrom))
                     for a in getattr(n, 'names', [])}
-        self.assertEqual({'contextlib', 'datetime', 'json', 'sqlite3', 'coaching', 'coaching_agent', 'rackbook',
-                          'rackbook.config'}, imported)
+        self.assertEqual({'contextlib', 'datetime', 'json', 'sqlite3', 'coaching', 'coaching_agent', 'training',
+                          'training.config'}, imported)
 
     def test_every_tool_has_an_object_schema_and_a_label(self):
         for tool in self.tools.values():

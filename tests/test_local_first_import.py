@@ -18,8 +18,8 @@ import importer
 import host_archive
 import training_integration
 from database import SessionLocal, WorkoutLog, WorkoutSession, ArchivedWorkout
-from rackbook import main as training, workout_saves, hevy_backup, hevy_links
-from rackbook.database import get_db
+from training import app as training, workout_saves, hevy_backup, hevy_links
+from training.storage import get_db
 
 main.startup()
 remote = Mock()

@@ -161,7 +161,7 @@ Do not touch without an explicit spec. Log any incidental observation under "Out
 | Constraint | Rule |
 |---|---|
 | ORM | SQLAlchemy only. No Alembic, no Flask. |
-| Frontend libraries | Chart.js and marked.js only, served from `rackbook/static/vendor/` (pinned, hashes in its README; no CDN). No bundler, no build step. |
+| Frontend libraries | Chart.js and marked.js only, served from `training/static/vendor/` (pinned, hashes in its README; no CDN). No bundler, no build step. |
 | Frontend structure | `index.html` holds all HTML, CSS, JS. Do not split. |
 | DB path | Read from `os.environ` as `DB_PATH`. Never hardcode. |
 | Output language | No directives. App informs, does not instruct. |
@@ -172,23 +172,22 @@ Do not touch without an explicit spec. Log any incidental observation under "Out
 ## Cross-project continuation (2026-10-30)
 
 Daily recommendations use `recovery-confirmation-v1`; the pattern card uses
-`pattern-recovery-v1`. Rackbook records the pinned daily model as a separate
+`pattern-recovery-v1`. The training app records the pinned daily model as a separate
 `hf-recovery-shadow-v1` arm while retaining its existing `shared-trial-v0` trial.
 Two homelab shadow observations were unavailable, while a later read-only probe
-succeeded; the original failure cause is unknown. Rackbook now logs safe capture
+succeeded; the original failure cause is unknown. The training app now logs safe capture
 phase/cause diagnostics without rewriting trial records or changing model rules.
 
-Continue with Rackbook's [fatigue handoff guide](https://github.com/bross84/rackbook/blob/main/docs/fatigue-handoff.md),
-plus its `AGENTS.md`, context and backlog. It contains deployment, bridge/logging
-checks, preserved-record guarantees and next steps. This logging follow-up needs
-only a Rackbook rebuild; this Hevy Fatigue follow-up is documentation-only.
+The archived [fatigue handoff guide](archive/fatigue-handoff.md) records that incident:
+deployment, bridge/logging checks and preserved-record guarantees at the time, when
+the two apps still ran separately.
 Private replay exports under `data/analysis/` are ignored by Git and are not
 transferred to another PC. Production databases/keys remain on the homelab.
 
 
 ## Phase 1 combined application (2026-10-31)
 
-The workout workflow now lives in the isolated rackbook package at /training.
+The workout workflow now lives in the isolated `training/` package at /training.
 The host retains its monitoring engine, SQLAlchemy database and input selection;
 logging retains sqlite3 and a separate RACKBOOK_DB_PATH. These are explicit
 exceptions to the old host-only ORM/file-layout constraints above. credentials.py
@@ -199,7 +198,8 @@ Log Workout and Plans are separate destinations; the old Log tab label is Check-
 History. Settings can be opened with /#settings using an allowlisted tab hash.
 
 Save recovery, source revisions, tests and inventory: [integration](training-integration.md).
-Draft transfer, backup, controlled switch and rollback: [cutover](training-cutover.md).
+Updates, backups and rollback: [release and rollback](release-and-rollback.md). The original draft transfer and
+switch: [archived cutover](archive/training-cutover.md).
 No production deployment or old-service retirement is part of implementation.
 The coding assistant implements directly; no Copilot handoff is required.
 
@@ -208,14 +208,14 @@ snapshots: key-pair decryption, existing-record preservation, frozen trials and
 same-cutoff host outputs verified offline. Private copies are outside Git under
 the user's hevy-phase1-verification directory. No deployment occurred; final
 quiesced backups and the remaining cutover gates still apply. See the release
-evidence in training-verification.md for the explained RPE CSV fingerprint change.
+evidence in archive/training-verification.md for the explained RPE CSV fingerprint change.
 
 The write-disabled cutover-review Compose override pins discovered external
 volumes/network and requires a reviewed image. Local and homelab merged config
 rendering passed (homelab Compose v5.4.0, exit code 0); CasaOS metadata is inherited
 from the active host Compose. The combined app retains the existing Cloudflare
 origin and requires no Tailscale route change. The operator reports
-no unfinished work on the only two Rackbook devices (PC and tablet on Tailscale
+no unfinished work on the only two logger devices (PC and tablet on Tailscale
 HTTPS); recheck before cutover if either is used again. No services were stopped.
 
 Deployment image `hevy-fatigue:phase1-cutover-20261031-233737` is staged in the
@@ -237,7 +237,7 @@ and acceptance precede any separately authorized commit/push and GitHub-based
 release; do not resume the manual server sequence.
 
 The user subsequently authorized committing the reviewed integration and
-pushing only `codex/rackbook-integration`. Deployment, merging main and image
+pushing only the integration branch. Deployment, merging main and image
 publication remain unauthorized. The image workflow runs on main/manual dispatch,
 so this branch push does not publish an image or change either running app.
 
@@ -262,7 +262,7 @@ Current deployment supersedes the earlier status notes: PR #70 merged as
 `sha256:b6a4799f644714cf5379f6bbb5138cbf9d101ab58bfe0b8d0d7fdedee6aa5f22`.
 Final backups and deployed-record preservation passed; the combined app is
 healthy, Cloudflare pages work, workout saving was explicitly enabled (1/0
-write/preview flags) and old Rackbook remains stopped. Tablet/PWA checks are
+write/preview flags) and the old standalone logger remains stopped. Tablet/PWA checks are
 still deferred. The deployment configuration is now tracked under `deploy/`;
 its resolved production file matches the operator's exact server capture.
 Future configuration changes go through a GitHub PR before application.
@@ -315,7 +315,7 @@ read-only. The logger shows the review after a completed save/recovery and Recen
 can reopen it. Working-set/reps comparisons and like-for-like e1RM endpoints are
 descriptive only; copied/unknown effort is excluded from performance estimates.
 No cross-session/block recommendations, host model changes or automatic program
-edits are included. Release evidence and limitations: training-verification.md.
+edits are included. Release evidence and limitations: archive/training-verification.md.
 
 ## Optional weight-source selection (local, 2026-11-05)
 
@@ -521,7 +521,7 @@ messages in a daily conversation already receive the full live plan.
 
 ## Compact logger workspace (local, 2026-11-06)
 
-The approved logger design is implemented in `rackbook/log.html` with view-only
+The approved logger design is implemented in `training/log.html` with view-only
 `static/logger-layout.js` and `static/logger-layout.css`. Navigation stays on the
 left from 1100px; narrower screens use the same grouped links in a keyboard-
 dismissible drawer. From 1900px the workspace has compact set columns, selected
@@ -539,7 +539,7 @@ prevent duplicates after card replacement. Grip drags reacquire pointer capture
 after DOM moves so release persists the displayed order. UUIDs, frozen payloads,
 TS/TM, canonical completed weights and monitoring/trial rules are unchanged.
 
-Validation uses disposable previews only. See training-verification.md for the
+Validation uses disposable previews only. See archive/training-verification.md for the
 six-exercise/23-set regression and remaining physical-device checks. This is local
 implementation, not a commit, push, publication or production deployment.
 
@@ -561,7 +561,7 @@ display limit, score sources and missing-data gaps are retained. No backend/mode
 history window, same-day cutoff, frozen trial or database changes belong to this
 UI pass. `tools/check_dashboard_layout_browser.py` checks actual shipped Chart.js
 against synthetic, temporary host records with mocked Hevy. No real account or
-deployed data is used; see training-verification.md for evidence and test-harness
+deployed data is used; see archive/training-verification.md for evidence and test-harness
 correction. Commit/push/publication/deployment are separate actions.
 
 ## Session motivation for coaching (local, 2026-11-06)
@@ -777,19 +777,12 @@ and a separate disclosure accepts the ID of an existing Hevy workout.
 `coaching_stress.py` adds a read-only `stress` block to every exercise in the
 `build_report` evidence, plus a top-level `stress_model` description and two
 limitation notes. It scores the sessions the report has already merged (exact
-local sets replace the matching import) with `rackbook/stress_index.py`
+local sets replace the matching import) with `training/stress_index.py`
 (`training-stress-v2`), so the coach, `/log` and `/stress` share one calculation.
 No Hevy request, database write or new table is involved; the module is pure.
 
-Three version tags were renamed on 2026-12-26 (#366). Each old and new tag means the
-same calculation, so evidence under either can be compared directly. Reports saved
-before the rename keep the old tag and wording; nothing rewrites them.
-
-| Old tag (saved reports) | New tag (new reports) | Calculation |
-|---|---|---|
-| `rackbook-stress-v2` | `training-stress-v2` | `rackbook/stress_index.py` |
-| `rackbook-progress-v1` | `training-progress-v1` | `coaching_progress.py` |
-| `rackbook-microcycles-v1` | `training-microcycles-v1` | `coaching_microcycles.py` |
+Older saved reports may carry earlier version tags for the same calculations; the old and new tags are paired in
+[the archive](archive/README.md#version-tags).
 
 Per movement: model version, `as_of`, scored/unscored session counts, days since
 the last scored exposure, the typical session (median, usual low/high, baseline
@@ -914,7 +907,7 @@ phase change with what would change its view. A flat or declining label is conte
 never a diagnosis or proof that a block should end. Existing frozen conversations
 keep their original evidence. There is still no block or phase field on microcycles,
 no rule that changes a plan, and no check of whether a past recommendation worked.
-Tests: `tests/test_coaching_progress.py`, `rackbook/tests/test_stress_index.py`.
+Tests: `tests/test_coaching_progress.py`, `training/tests/test_stress_index.py`.
 
 ## Proposal outcomes in AI coach evidence (local, 2026-11-08)
 
@@ -967,7 +960,7 @@ has started since it finished. The check-in must have been confirmed before work
 That makes one automatic attempt per finished microcycle; the same check-in re-posted
 (reload) gets the same answer, a later check-in gets none, and the manual request remains.
 
-The browser (`rackbook/static/session-motivation.js`) then calls
+The browser (`training/static/session-motivation.js`) then calls
 `AICoach.reviewWeek(plan, 'end')` exactly like the manual link: the host's deterministic
 conversation identity and the server-owned sequence-zero message mean a review that
 already has turns is never resent. At a planned day 1 the closing review runs first and
@@ -979,8 +972,8 @@ Pre-training check-in card as "Finished microcycle · status" with a link to AI 
 
 The closing prompt and label now say microcycle and point the coach at `progress_summary`
 and `proposal_outcomes`. Stored identities (`hevy-fatigue:weekly-review:<plan>:end`) are
-unchanged. Tests: `rackbook/tests/test_closing_review_trigger.py`,
-`rackbook/tests/test_closing_review_ui.cjs`, `tests/test_coaching.py`, and the mocked
+unchanged. Tests: `training/tests/test_closing_review_trigger.py`,
+`training/tests/test_closing_review_ui.cjs`, `tests/test_coaching.py`, and the mocked
 `tools/check_weekly_coaching_browser.py`. Not changed: review evidence, pattern-stress
 calendar-week grouping, plan activation or any automatic programming change.
 
@@ -1004,8 +997,8 @@ trained, is not by itself a failure, fatigue signal or motivation problem, and t
 words. A skip is compared with when a check-in was confirmed (not when the workout started), so skipping Day 4,
 loading the next microcycle's Day 1 and confirming the check-in starts the review of the skipped microcycle
 followed by the new opening review. Proposal-outcome timing is now reported in days
-(`days_since_first_completion`). Tests: `rackbook/tests/test_skip_day.py`, `tests/test_coaching.py`,
-`tests/test_coaching_outcomes.py`, `rackbook/tests/test_log_plan_selection.cjs`, and the mocked
+(`days_since_first_completion`). Tests: `training/tests/test_skip_day.py`, `tests/test_coaching.py`,
+`tests/test_coaching_outcomes.py`, `training/tests/test_log_plan_selection.cjs`, and the mocked
 `tools/check_weekly_coaching_browser.py`. Not included: skipping several days at once, automatic skip
 detection, moving a day, or linking work done elsewhere to the skipped day.
 
@@ -1029,14 +1022,14 @@ titles, last date, exposure count and saved-plan flag) and forbids weights: load
 the athlete's TS/TM/RPE loading. The coach still cannot apply anything.
 
 The AI tab hides the machine block from the reply text and adds a Proposed week card
-(`rackbook/static/plan-proposal.js`, loaded with `training.js` and called through `trainingUrl`):
+(`training/static/plan-proposal.js`, loaded with `training.js` and called through `trainingUrl`):
 rationale, a diff against the active microcycle, the sessions, and validation issues. Everything
 from the AI is shown as text. Preview is read-only. Save as draft is the only write: it creates one
-new inactive microcycle and a provenance row through the logger (`rackbook/docs/rackbook-context.md`),
+new inactive microcycle and a provenance row through the logger (`training/docs/training-context.md`),
 repeat saves reuse the first, and the athlete reviews and activates it on `/training/microcycles`.
 No existing plan is edited and nothing is activated. ADR:
 `docs/adr/0001-ai-proposals-become-drafts.md`. Tests: `tests/test_coaching_proposals.py`,
-`rackbook/tests/test_plan_proposals.py`, `rackbook/tests/test_plan_proposal_ui.cjs`.
+`training/tests/test_plan_proposals.py`, `training/tests/test_plan_proposal_ui.cjs`.
 
 ## Weekly coaching call (local, 2026-11-09)
 
@@ -1058,9 +1051,9 @@ Weekly coaching call, includes any earlier opening discussion and `next_week` (f
 plan-proposal block when no next week exists or one plan-change block when it does; keeping the week the same is
 a good answer; a new stimulus or phase is explained and agreed before it is built. The AI tab passes the call
 context to the proposal card, so Accept as next week also works there. Daily automatic adjustments are not
-built. Tests: `tests/test_coaching.py`, `tests/test_coaching_proposals.py`, `rackbook/tests/test_weekly_call.py`,
-`rackbook/tests/test_weekly_call_card_ui.cjs`, `rackbook/tests/test_closing_review_ui.cjs`,
-`rackbook/tests/test_weekly_coach_ui.cjs`; mocked browser: `tools/check_weekly_coaching_browser.py` and the
+built. Tests: `tests/test_coaching.py`, `tests/test_coaching_proposals.py`, `training/tests/test_weekly_call.py`,
+`training/tests/test_weekly_call_card_ui.cjs`, `training/tests/test_closing_review_ui.cjs`,
+`training/tests/test_weekly_coach_ui.cjs`; mocked browser: `tools/check_weekly_coaching_browser.py` and the
 `plan-change-preview` launch entry.
 
 ## AI Coach plan changes, applied on Accept (local, 2026-11-09)
@@ -1068,11 +1061,11 @@ built. Tests: `tests/test_coaching.py`, `tests/test_coaching_proposals.py`, `rac
 Step 1 of `docs/adr/0002-coach-plan-changes-need-a-tap.md`, which reopens ADR 0001. The coach can now
 suggest a change to an existing microcycle, including the active one, in a `plan-change-v1` block: swap a
 movement, change its sets, add or remove a movement on days not yet trained or skipped. The AI tab hides
-the block and adds a Suggested change card (`rackbook/static/plan-change.js`, through `trainingUrl`) that
+the block and adds a Suggested change card (`training/static/plan-change.js`, through `trainingUrl`) that
 lists the change day by day. Nothing changes until the athlete taps Accept; the card then offers Undo and
 a link that opens that plan in the builder. Reloading a review shows whether a change was applied or undone
 and why undo is no longer available. The logger owns validation, the write and the `plan_changes` table
-(`rackbook/docs/rackbook-context.md`). The AI never calls a write route, no weight is set, nothing is
+(`training/docs/training-context.md`). The AI never calls a write route, no weight is set, nothing is
 activated and Hevy is not contacted.
 
 Coach side: `coaching.live_planning` reads the logger read-only for every message (not frozen with the
@@ -1087,9 +1080,9 @@ draft. The builder's library card notes the newest accepted change with a link b
 
 Not in this step: the weekly coaching call that replaces the opening and closing reviews, Accept making a
 new microcycle active, Run it back, and creating new custom movements. Tests:
-`tests/test_coaching_proposals.py`, `rackbook/tests/test_plan_changes.py`,
-`rackbook/tests/test_plan_change_ui.cjs`, `rackbook/tests/test_plan_proposal_ui.cjs`,
-`rackbook/tests/test_microcycle_library.cjs`. Mocked preview: `tools/plan_change_preview.py`
+`tests/test_coaching_proposals.py`, `training/tests/test_plan_changes.py`,
+`training/tests/test_plan_change_ui.cjs`, `training/tests/test_plan_proposal_ui.cjs`,
+`training/tests/test_microcycle_library.cjs`. Mocked preview: `tools/plan_change_preview.py`
 (`plan-change-preview` in `.claude/launch.json`).
 
 ## Available equipment for the AI Coach (local, 2026-11-08)
@@ -1123,7 +1116,7 @@ comparing numbers as numbers (KBR1.1, KBR1.2, … KBR1.10), instead of active-fi
 recently edited. A duplicated week therefore lands in sequence. Only the page display changed:
 `GET /api/mesocycles` and the AI Coach context keep their active-first order.
 
-Tests: `rackbook/tests/test_microcycle_library.cjs`.
+Tests: `training/tests/test_microcycle_library.cjs`.
 
 ## Day check-in: motivation and pattern soreness (local, 2026-11-12)
 
@@ -1153,8 +1146,8 @@ storage, routes, 0–3 scale and the unknown-is-not-zero rule are unchanged.
   enabled (trial inputs must not change mid-trial), session advice pain flag, combined-save flow.
 - No separate "not training today" record: the user declined it.
 
-Tests: `rackbook/tests/test_log_soreness.cjs` (rewritten for the panel),
-`rackbook/tests/test_mesocycle_ui.cjs` (save rule), `tools/check_training_browser.py`.
+Tests: `training/tests/test_log_soreness.cjs` (rewritten for the panel),
+`training/tests/test_mesocycle_ui.cjs` (save rule), `tools/check_training_browser.py`.
 
 ## Log page redesign: one exercise at a time (local, 2026-11-13)
 
@@ -1320,7 +1313,7 @@ From the read-only review of d07b3e9.
   here overwrites it. Messages still use the existing message box at the top of the page.
 - **Remove last set asks first** ("Remove set 4 of Squat? It's already ticked as done."), like Remove
   exercise.
-- **Advice database setting checked at startup.** `rackbook.config.monitoring_read_path_problem` logs a
+- **Advice database setting checked at startup.** `training.config.monitoring_read_path_problem` logs a
   warning when `HEVY_FATIGUE_DB_PATH` is unset or points at a different file from `DB_PATH`. It never changes
   the value (the explicit read-only path is deliberate); production already sets both to the same file.
 - **No unversioned training scripts.** draft-transfer.js, session-review.js, session-advice.js and
@@ -1334,13 +1327,13 @@ stores workout start and end as UTC instants (11:35 pm Eastern on the 15th is `2
 and several readers took the first ten characters as the day, so anything after 7 pm (EST) or 8 pm (EDT)
 landed on the next day.
 
-`rackbook/local_day.py` is now the one rule for which calendar day a stored timestamp belongs to. The
+`training/local_day.py` is now the one rule for which calendar day a stored timestamp belongs to. The
 zone is `TZ` when it names an IANA zone (`America/New_York` in Docker and production compose); without
 it, or for a non-IANA value, the server's own local zone is used, which is what `date.today()` read
 before. Naive timestamps are UTC (the importer's convention); plain `YYYY-MM-DD` values are already days.
 It offers `local_day`, `local_day_text`, `local_today` and `register(conn)`, which adds a `local_day()`
 SQL function to a sqlite3 connection (read-only ones included). Host modules import it as
-`rackbook.local_day`, logger modules as `.local_day`.
+`training.local_day`, logger modules as `.local_day`.
 
 Now using it:
 
@@ -1348,17 +1341,17 @@ Now using it:
   soreness, motivation, confirmed check-ins and trial input ratings by `local_day(workout_start)` instead
   of `substr(workout_start,1,10)`. Local exact sessions are dated by their local day, and
   `build_report`'s default report day is `local_today()`.
-- `rackbook/progress.py` plots each session on its local day. `progress.html` is unchanged: it only
+- `training/progress.py` plots each session on its local day. `progress.html` is unchanged: it only
   receives plain day strings and uses UTC midnight internally as a placeholder for them, which does not
   move a day.
 - `importer.py` dates imported Hevy workouts with `local_day` (it read `TZ` itself before, defaulting to
   UTC when unset; with `TZ` set, as in Docker, imported dates are unchanged).
-- `rackbook/session_advice.outcomes` (the later-check-in window) and `daily_coaching.prepare` (the
+- `training/session_advice.outcomes` (the later-check-in window) and `daily_coaching.prepare` (the
   future-date guard) use `local_today()`.
 
 Left as they are, on purpose:
 
-- `rackbook/log.html` still sends start and end as UTC instants. An instant is exact, it is what Hevy
+- `training/log.html` still sends start and end as UTC instants. An instant is exact, it is what Hevy
   receives, and it is part of each frozen save payload and its hash, so changing the format would touch
   the remote write and reconciliation paths. Readers convert it instead. The page already sends the
   browser's local date where a day is needed (trial check-in and session advice `local_date`).
@@ -1374,7 +1367,7 @@ Left as they are, on purpose:
   "before" as of the UTC day before a proposal's save; both are left for a later change.
 
 No deploy step is needed: `TZ` is already set in every compose file and checked by
-`deploy/check_config.py`. Tests: `rackbook/tests/test_local_day.py` (helper, Progress date, advice day
+`deploy/check_config.py`. Tests: `training/tests/test_local_day.py` (helper, Progress date, advice day
 at 11:35 pm and 12:35 am Eastern), `tests/test_coaching.py`
 (`test_late_evening_eastern_workout_belongs_to_its_local_day`), `tests/test_importer_local_day.py`.
 
@@ -1459,7 +1452,7 @@ can differ from the reference being compared. No speculative formula change was
 made. Original workout inputs are needed to determine its cause. Music still uses
 the existing playback audio session pending physical iPhone investigation; push
 notifications are not added. The owner now suspects Wi-Fi for Home Screen failure.
-See training-integration.md for the reconciled backlog and training-verification.md
+See training-integration.md for the reconciled backlog and archive/training-verification.md
 for automated versus physical-device evidence. No deployment occurred.
 
 ## Silent rest timer follow-up (2026-11-20)
@@ -1478,7 +1471,7 @@ included; physical iPhone/music acceptance remains outstanding.
 PRs #155/#156 are merged with passing hosted tests/container checks. Brian confirms
 the server is current, timer leaves music alone, rapid timer taps do not zoom,
 history works (presentation could improve), loader and menu closing work, and rest
-persists. See training-verification.md for release links and evidence boundaries.
+persists. See archive/training-verification.md for release links and evidence boundaries.
 
 Local follow-up replaces Start from with exercise search in Log/Plans and reserves
 the timer Keep row to stop +/- controls moving. Not committed, pushed or deployed;
@@ -1659,7 +1652,7 @@ pre-publication validation. Deployment and physical acceptance remain pending.
 Owner approved a before/after mockup on 2026-11-25. Every page now uses one navy
 palette, one button shape and one close button.
 
-- **Shared theme file.** `rackbook/static/theme.css` holds the training-page
+- **Shared theme file.** `training/static/theme.css` holds the training-page
   palette and header/nav/card styles that were pasted into seven pages. Log,
   Plans, Recent, Progress, Stress, Trial and RPE Charts link it; page-only rules
   stay inline. The 16px dropdown and inline-flex back-link fixes now apply to
@@ -1730,7 +1723,7 @@ around the app the same way Log and the dashboard already did.
   input tables no longer make the phone page scroll sideways; Docs' reference
   tables scroll inside themselves on a phone.
 - Log and the dashboard are unchanged. The menu's contents are unchanged and
-  still come from `rackbook/static/app-menu.js`; Model trial stays out of it.
+  still come from `training/static/app-menu.js`; Model trial stays out of it.
 
 No data, saving, credential, monitoring, trial or Hevy-write behaviour changed.
 
@@ -1750,18 +1743,18 @@ Owner approved the mockup on 2026-11-26.
 
 ## TS trend tracker counts every marked top set; model trial off (local, 2026-11-26)
 
-- The Stress page's Performance & soreness tracker (`rackbook/fatigue.py`, now `ts-trends-v4`)
+- The Stress page's Performance & soreness tracker (`training/fatigue.py`, now `ts-trends-v4`)
   counts every marked TS toward its 12-session baseline, whatever the reps or RPE. Each TS's
   e1RM already converts reps and RPE with the chart. v3 counted only top sets with the same reps
   and RPE within one point of the latest, so wave top sets (1@7, 1@8, 3@7, 2@8.5) restarted the
   count: Brian's low-bar squat showed 1 of 12 after six weeks, 4 of 12 under v4. The 12 sessions,
   6-versus-6 medians, 3% thresholds, BW/soreness pairing, 21-day reset and every suggestion rule
   are unchanged. Server message wording says "marked TS sessions" instead of "comparable".
-  Frozen trial snapshots keep their stored v3 output. Tests: `rackbook/tests/test_fatigue.py`.
+  Frozen trial snapshots keep their stored v3 output. Tests: `training/tests/test_fatigue.py`.
 - Brian turned the performance model trial off in Settings on 2026-11-26 (live setting; v0
   records kept). It could not score his changing top sets: 0 of 12 on every movement. A v1
   redesign (per-session e1RM from every rated set, personal check-in range, combined score) is
-  parked in `docs/trial-v1-plan.md`, pending a read-only look-back in 6–8 weeks.
+  parked in `docs/archive/trial-v1-plan.md`, pending a read-only look-back in 6–8 weeks.
 - Not deployed. Stress page wording updated with Brian's approval: the counter reads "N / 12 marked
   TS sessions" and the help text says "12 marked-TS sessions ..., at any reps or RPE".
 
@@ -1782,7 +1775,7 @@ idempotent request ID, frozen evidence). Routes: `GET /api/joint/status`,
 (`joint_coaching.py`, frozen conversation with `joint_context`). A due joint call is also
 folded into the weekly coaching call as `monitoring_context.joint_call`. The daily coach
 receives `daily_context.joint` and the BRIEF treats a steady usual rating as background.
-The logger reads host status in `rackbook/static/joint-hold.js` to show a hold note and to
+The logger reads host status in `training/static/joint-hold.js` to show a hold note and to
 flag added-set advice; planned weights, TM, TS pinning and server advice records are
 unchanged. Movement evidence compares the first check-in after days with a lift
 (imported `workout_logs` plus logger `logged_sets`, read-only) with other check-ins over
@@ -1792,12 +1785,12 @@ Advisory and the fatigue trial's own joint rule are unchanged. Mocked preview:
 
 ## Old 5/3/1 designer backend removed (2026-11-27, local; #136)
 
-Owner decision on #136. The Rackbook routes behind the retired 5/3/1 designer (programs, tiers,
+Owner decision on #136. The training routes behind the retired 5/3/1 designer (programs, tiers,
 cycles, days, slots, active blocks, `/settings/tm`, `/settings/wm-pct` and
-`/exercises/{id}/e1rm`), `rackbook/program_parser.py`, `working_weight`/`bbb_weight` and their
-tests are gone; `docs/training-routes.txt` is updated. Kept: `rackbook/training_max.py` (TS/TM
+`/exercises/{id}/e1rm`), `training/program_parser.py`, `working_weight`/`bbb_weight` and their
+tests are gone; `docs/training-routes.txt` is updated. Kept: `training/training_max.py` (TS/TM
 behaviour unchanged), the old planner tables and rows (rollback material), and the Joker math in
-`rackbook/wave_math.py` for the planned Joker set type (#185). No page called any of it.
+`training/wave_math.py` for the planned Joker set type (#185). No page called any of it.
 
 ## Unused host API routes removed (2026-11-27, local; #140)
 
@@ -1832,7 +1825,7 @@ the editor's set rows share the width (`22px repeat(3,minmax(0,1fr)) 34px 32px`)
 shortens to the unit, and TS and remove stay in view without sideways scrolling. Docs replaces its
 fixed contents sidebar and phone ☰ button with one sticky "On this page" dropdown; picking a section
 jumps there and closes it. The status colours (`--danger`, `--danger-bg`, `--ok`, `--ok-bg`, `--warn`,
-`--warn-bg`, `--hard`) now live in `rackbook/static/theme.css` instead of being repeated per page;
+`--warn-bg`, `--hard`) now live in `training/static/theme.css` instead of being repeated per page;
 values are unchanged. `theme.css` is v=3 and `app-menu.js` v=4.
 
 ## Sync outcome service, glossary and archived plans (2026-11-27, local; #148, #150, #142)
@@ -1841,16 +1834,15 @@ values are unchanged. `theme.css` is v=3 and `app-menu.js` v=4.
   (`already_running`, `complete` with the importer result, or `failed`) without raising. `POST /api/sync`
   wraps it with unchanged responses. The post-save monitoring refresh in `training_integration.py` uses
   it, so a sync that was already running leaves the save pending instead of reading another run's
-  result. The one-process rule is recorded in `docs/training-cutover.md` and beside the Dockerfile CMD.
-- **#150:** `GLOSSARY.md` explains the host app vs training app (same-named `main.py`, `database.py`,
-  `hevy_client.py`) and the three meanings of "fatigue"; Microcycle/Plan follow the owner's terms.
-  Renames remain deferred (#150 stays open); the later host lifespan change is described below.
+  result. The one-process rule is recorded in `docs/release-and-rollback.md` and beside the Dockerfile CMD.
+- **#150:** `GLOSSARY.md` explains the host app vs training app and the three meanings of "fatigue"; Microcycle/Plan follow the owner's terms.
+  The same-named logger files were renamed later (#313, below); the host lifespan change is described below.
 - **#142:** old plan logs and backlogs moved to `docs/archive/`; open work lives in GitHub issues (ideas
-  still wanted are #188 to #194). The parked hypertrophy design is `rackbook/docs/hypertrophy-design.md`.
-  `rackbook/docs/rackbook-context.md` no longer describes the retired standalone container on 8126.
+  still wanted are #188 to #194). The parked hypertrophy design is `training/docs/hypertrophy-design.md`.
+  `training/docs/training-context.md` no longer describes the retired standalone container on 8126.
 
 The host now uses a lifespan to call the existing `startup()` before starting and sharing
-rest alerts, then stops alerts on shutdown. Mounted Rackbook still initializes explicitly
+rest alerts, then stops alerts on shutdown. The mounted training app still initializes explicitly
 through `startup()`; its standalone lifespan is separate. Disposable preview fixtures
 run after host startup in registration order.
 
@@ -1871,7 +1863,7 @@ Owner-agreed design (see #199). The Log page's Finish workout box has an optiona
 As of 2026-12-13, Finish and Session Log → Edit offer Easy (4), Normal (6), Moderate (8) and Hard (9). Tap again at Finish to clear. Older values remain exact until replaced. The value is carried in the frozen save as
 `session_rpe` (omitted when blank so older saves keep their hash; a frozen retry shows its value read-only),
 validated by `WorkoutEntry`, never sent to Hevy, and recorded at finalize in the logging table `session_rpe`
-(`rackbook/session_rpe.py`). The host importer (`importer.logged_session_rpe`, read-only) and the post-save
+(`training/session_rpe.py`). The host importer (`importer.logged_session_rpe`, read-only) and the post-save
 monitoring refresh fill `WorkoutSession.srpe` only when it is empty; a re-import no longer wipes an existing
 sRPE on an unverified session, so a dashboard value wins.
 `srpe_modifier.py` is the feel check inside `calculate_stress_scores`: for each set-scored session (not
@@ -2024,7 +2016,7 @@ numbers never change.
 Owner decisions (2026-12-05): keep the dashboard's Workouts tab, show warm-ups only for workouts saved
 in this app, start saving workout descriptions, and list everything in the order it was done. The
 owner approved the mockup before building.
-- `/training/recent` and `rackbook/recent.html` are retired. The route redirects to `/#workouts` so old
+- `/training/recent` and `training/recent.html` are retired. The route redirects to `/#workouts` so old
   links and home-screen shortcuts still land somewhere useful. "Recent" left the shared menu and the
   dashboard sidebar. Log's "See it in Recent workouts" became "See it in Workouts", and the save
   recovery hint now points to the Workouts tab after a sync. `GET /training/hevy/workouts` stays (unused
@@ -2103,12 +2095,12 @@ Owner decision (ADR 0003, Phase 3): the Log page and history work from this serv
 
 On Log, the bottom row of the idle Rest timer sheet enables a notification for
 this device. On iPhone, open the installed Home Screen app and grant notification
-permission. Starting a rest sends its remaining seconds to Rackbook. Adjustments
+permission. Starting a rest sends its remaining seconds to the training app. Adjustments
 and reload replace the pending alert for that subscription. Skip or stop cancels
 it. Only the initiating device is scheduled. There is one completion notification
 and no advance warning. Tapping the notification opens or focuses the Log page.
 
-The mounted host starts the delivery worker after logging initialization. Rackbook
+The mounted host starts the delivery worker after logging initialization. The training app
 stores subscriptions and alerts beside its existing logging tables. The worker
 claims a due row before network I/O, makes one attempt, and expires rows over
 60 seconds late. A 404 or 410 removes the dead subscription. Delivery needs a
@@ -2167,7 +2159,7 @@ is applied or sent on page load, and the card reloads from the server after each
 the new state locally.
 
 New host route `GET /api/weekly-review/{plan_id}` (`weekly_review.py`) reuses `coaching.build_report`
-read-only. New parser `rackbook/weekly_summary.py` reads one `weekly-summary-v1` block the weekly-call
+read-only. New parser `training/weekly_summary.py` reads one `weekly-summary-v1` block the weekly-call
 prompt now also produces (verdict, a two-sentence take, a watch line, per-movement reasons); it is hidden
 from the AI Coach chat bubble like the existing plan-proposal/plan-change blocks, display text only, never
 stored in a plan. `weekly_call.preview` additionally returns `day_changes`, a per-day diff of the proposal
@@ -2298,7 +2290,7 @@ need a tap to unlock sound. Web Push remains independent and can also chime.
   pattern stress index and check-in rows.
 - Unchanged: the daily fatigue score and recommendation still use the original four soreness ratings, so
   `sore_arms` does not move the readiness score. The 25/25/25/25 fallback for unmapped sessions keeps Arms at 0.
-  Frozen trial records and the trial model, the Rackbook session advice and the Hevy recovery model still read
+  Frozen trial records and the trial model, the training app's session advice and the Hevy recovery model still read
   only the original four soreness ratings.
 - Check-in, entry editor (with "Not rated" for older days), check-in history, diagnostics and the exercise mapping
   editor (slider, split bar, "100% Arms" quick set, chips) show Arms in pink (`--arms`).
@@ -2371,7 +2363,7 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
   registered at `/training/`, network-only, with no `Service-Worker-Allowed` header. iOS reads the manifest
   when a shortcut is added, so an existing shortcut keeps the old scope until it is deleted and added again.
   The scope assertions in CI (`integration-checks.yml`), `tests/test_training_integration.py` and
-  `rackbook/tests/test_front_door.py` now expect `/`. Not checked by automation: that an installed iPhone
+  `training/tests/test_front_door.py` now expect `/`. Not checked by automation: that an installed iPhone
   app really stays full-screen from every Menu item (physical device, after re-adding the shortcut).
 - **Week in review chart stays inside the card on phones.** On a phone the card's two sections stack in one
   grid column. That column was `1fr`, which cannot shrink below its content, and the microcycle names under
@@ -2426,7 +2418,7 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
 - **Live reply and scrolling.** The card now shows the athlete's message and the coach's reply in the chat as it
   arrives (same formatting as the finished reply, with a small caret), instead of only a status line until the whole
   answer landed; the saved conversation still redraws the card afterwards. Both the card and the AI Coach tab use
-  one shared helper, `AICoach.followReply` (`rackbook/static/ai-coach.js`): while a reply streams the view follows
+  one shared helper, `AICoach.followReply` (`training/static/ai-coach.js`): while a reply streams the view follows
   it only while its end is on screen; scrolling up to reread leaves the view alone and shows "Jump to latest"; the
   AI Coach tab also puts the reader back where they were when the saved thread is redrawn. A send that fails with
   nothing received removes its two live bubbles. The Georgia font on the card's coach replies is gone (the app font
@@ -2530,11 +2522,11 @@ The logger centers set targets under their heading and marks the next working se
 ## Plate maths in its own file (2026-12-14, local; #146 step 1a)
 
 First piece of the gradual split of the logger script (#146). The plate lists (`PLATES_KG`, `PLATES_LB`) and
-`platePlan` moved unchanged from the inline script in `rackbook/log.html` to `rackbook/static/plate-math.js`
+`platePlan` moved unchanged from the inline script in `training/log.html` to `training/static/plate-math.js`
 (`?v=1`), which exposes one frozen `PlateMath` object and touches no page, draft or storage. The logger loads it
 before its own script and keeps its local names (`const { PLATES_KG, PLATES_LB } = PlateMath;`,
 `const platePlan = PlateMath.platePlan;`), so drawing, bar and chain pickers, pinning and canonical kg weights
-are untouched. `rackbook/tests/test_plate_math.cjs` runs the real file (barbell, no bar, chains, under the bar,
+are untouched. `training/tests/test_plate_math.cjs` runs the real file (barbell, no bar, chains, under the bar,
 small plates, remainders, rounding noise, no mutation) instead of cutting page text; `test_log_redesign.cjs`
 dropped its copy of those checks and `test_log_stabilization.cjs` loads the file before its page slice.
 No behaviour, look, schema, route or dependency change. Next pieces, one at a time: warm-up plan, e1RM/TM
@@ -2543,23 +2535,23 @@ maths, clock text, save payload building.
 ## Warm-up maths in its own file (2026-12-14, local; #146 step 1b)
 
 The warm-up ladder, the plan from last session's warm-ups and the set-building loop moved unchanged from
-`rackbook/log.html` to `rackbook/static/warmup-math.js` (`?v=1`): one frozen `WarmupMath` object with `LADDER`,
+`training/log.html` to `training/static/warmup-math.js` (`?v=1`): one frozen `WarmupMath` object with `LADDER`,
 `plan(ex)` and `sets(topKg, stepKg, steps)`, no page, draft or storage access. `addWarmups` stays in the page and
 still owns the messages, ticked warm-ups, `warmupDoneKg`, the draft save and the redraw. No test covered warm-ups
-before; `rackbook/tests/test_warmup_math.cjs` runs the real file (ladder, last-time shares, rounding, doubles,
+before; `training/tests/test_warmup_math.cjs` runs the real file (ladder, last-time shares, rounding, doubles,
 too light, pound steps) and the page's `addWarmups` against it (ticked kept, done weights skipped, messages).
 No behaviour, look, schema, route or dependency change.
 
 ## e1RM and TM maths in its own file (2026-12-14, local; #146 step 1c)
 
 `setE1rm`, `lastSetE1rm`, `bestSetToday`, `anchorE1rm`, `currentE1rm` and `tmValue` moved unchanged from
-`rackbook/log.html` to `rackbook/static/e1rm-math.js` (`?v=1`). The file exposes `E1rmMath.create(deps)` and reads
+`training/log.html` to `training/static/e1rm-math.js` (`?v=1`). The file exposes `E1rmMath.create(deps)` and reads
 nothing of the page: the logger hands in the RPE table lookup (read live, so the table can arrive after start-up),
 `lbOfKg`, `num`, and its two draft checks, `staleTsPending` and `historyReference`. The logger keeps the same names
 (`const { setE1rm, … } = E1rmMath.create({...})`), so TS pinning (a ticked TS set, else the saved TS, never a higher
 set), stale-TS confirmation, the chosen e1RM source, TM from the saved TS only, LS and low exact RPEs are unchanged.
 Still in the page: reference age and notices, the e1RM tile, `baseFor`, `autoWeight` and `applyAuto`.
-`rackbook/tests/test_e1rm_math.cjs` runs the real file against the repository's RPE table. Five older tests
+`training/tests/test_e1rm_math.cjs` runs the real file against the repository's RPE table. Five older tests
 (`test_log_collapse`, `test_log_exercise_units`, `test_log_stabilization`, `test_log_weight_source`,
 `test_reference_recency`) now load the file and start their page slice at the new marker.
 No behaviour, look, schema, route or dependency change.
@@ -2568,23 +2560,23 @@ No behaviour, look, schema, route or dependency change.
 
 The workout clock text (`clockText`: m:ss, then h:mm:ss after an hour), the rest countdown text (`mmss`), the rest
 label (`restLabel`: "Off" or m:ss) and the rest lengths offered (`REST_OPTIONS`) moved unchanged from
-`rackbook/log.html` to `rackbook/static/clock-text.js` (`?v=1`), one frozen `ClockText` object. The page keeps the
+`training/log.html` to `training/static/clock-text.js` (`?v=1`), one frozen `ClockText` object. The page keeps the
 same names; the timers, `tickClock`, the stats row, the rest loop, saved rest settings and alerts stay in the page.
-`rackbook/tests/test_clock_text.cjs` runs the real file; `test_log_redesign.cjs` loads it for its clock checks and
+`training/tests/test_clock_text.cjs` runs the real file; `test_log_redesign.cjs` loads it for its clock checks and
 `test_log_collapse.cjs` loads it before a page slice that now includes `const clockText = ClockText.clock;`.
 No behaviour, look, schema, route or dependency change.
 
 ## Save payload building in its own file (2026-12-15, local; #146 step 1e)
 
 The set checks and save assembly from `buildEntry`, and the soreness patterns and payload, moved unchanged from
-`rackbook/log.html` to `rackbook/static/save-payload.js` (`?v=1`): one frozen `SavePayload` object with
+`training/log.html` to `training/static/save-payload.js` (`?v=1`): one frozen `SavePayload` object with
 `SORENESS_PATTERNS`, `soreness(ratings)` and `build(draft, { unit, pct, evidence, now })`. It reads no page, storage
 or save state. `buildEntry` still checks the motivation check-in and highlighted RPE boxes first, in that order, then
 calls `SavePayload.build`; the error messages, field order, ticked-only sets, exact logged RPEs (a cleared actual RPE
 saves as none), TS rules and optional fields are unchanged. Freezing the save, the persisted UUID and frozen payload,
 the local-first commit, recovery and the Hevy backup are untouched (ADR 0003). An old-versus-new comparison of
 `buildEntry` on 38 draft/unit cases (16 saves, every error) and the motivation gate gave identical results.
-`rackbook/tests/test_save_payload.cjs` runs the real file; six older tests (`test_log_exercise_units`,
+`training/tests/test_save_payload.cjs` runs the real file; six older tests (`test_log_exercise_units`,
 `test_log_rpe_entry`, `test_log_save_confirmation`, `test_log_soreness`, `test_mesocycle_ui`,
 `tests/test_draft_transfer`) load it before their page slice. No behaviour, look, schema, route or dependency change.
 This finishes the logger maths in #146; the host calculations and the dashboard script remain.
@@ -2596,8 +2588,8 @@ This finishes the logger maths in #146; the host calculations and the dashboard 
 (`calculate_stress_scores` and `compute`). `main.py` keeps `calculate_stress_scores` as the same name and keeps
 `_compute_training_load` as a short wrapper that reads the conditioning and hypertrophy scaling settings, the
 included-through day and today's date, then calls `training_load.compute`. Today is passed in on purpose: the historical
-fatigue-trial replay (`rackbook/fatigue_trial_legacy.py`) freezes `main.date_type`, and the moved maths must follow it.
-The module uses the host SQLAlchemy session it is given and nothing from Rackbook logging. Same-day cutoff, missing
+fatigue-trial replay (`training/fatigue_trial_legacy.py`) freezes `main.date_type`, and the moved maths must follow it.
+The module uses the host SQLAlchemy session it is given and nothing from training logging. Same-day cutoff, missing
 check-in handling, pathways, labels-retired scoring and the session RPE feel check are unchanged. No behaviour,
 schema, route or dependency change. Tests are unchanged; the recorded remote baseline, the pattern-gap test and the
 frozen-date trial replay all pass. Diagnostics and the AI prompt builder, the heavy routes and the dashboard script
@@ -2698,7 +2690,7 @@ parsing:
 Wording: the brief and the lookups now say a plan is one microcycle of any length, its `week` field is the
 microcycle's number within its cycle, a cycle has no set length, and never to assume seven days. The microcycle
 lookup's status label reads "Looking at the microcycle …". No schema change. The standing-notes text planned in
-`docs/plans/standing-notes.md` was dropped: how the main lifts rotate is now the program setup (#316). Tests:
+`docs/archive/standing-notes.md` was dropped: how the main lifts rotate is now the program setup (#316). Tests:
 `tests/test_coaching_digest.py`, `tests/test_coach_tools.py`.
 
 ## Program setup: how the main lifts rotate, told to the coach (2026-12-17; #316, first half)
@@ -2706,8 +2698,8 @@ lookup's status label reads "Looking at the microcycle …". No schema change. T
 A one-time setup on the Microcycles page says how the athlete's main lifts move from one microcycle to the next. It
 replaces the free-text standing notes (#295). The coach drafting the next microcycle is #316's second half.
 
-- **Storage.** Rackbook table `program_setup` (one row, `id = 1`): the setup document and when it was saved, created
-  by `rackbook.program_setup.ensure_schema` from `init_db`. `GET /training/api/program-setup` returns the setup
+- **Storage.** Logging table `program_setup` (one row, `id = 1`): the setup document and when it was saved, created
+  by `training.program_setup.ensure_schema` from `init_db`. `GET /training/api/program-setup` returns the setup
   (null until saved) and the position; `PUT /training/api/program-setup` saves it; `PUT
   /training/api/program-setup/anchor` answers "Where are you now?" alone. Saved once, it stays the standard until
   edited.
@@ -2732,7 +2724,7 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
   it again and, if not, points to Program setup and suggests a style; the daily note leaves that question out. The
   meter counts the block, and the weekly call's budget reserves the largest setup
   (`program_setup.reserve_facts`).
-- **The screen** (`rackbook/static/program-setup.js`, `.css`). Before saving, a "Start here" card on the Microcycles
+- **The screen** (`training/static/program-setup.js`, `.css`). Before saving, a "Start here" card on the Microcycles
   page, and the AI Coach tab points to it; after saving, a one-line summary with Edit. Each style has starter
   programs (Linear novice A/B and upper/lower, DUP heavy/medium/light, Block volume/strength/peak, Westside-style
   Conjugate, a 5/3/1-style Custom wave) whose lifts are matched to the athlete's library by name. Each loop
@@ -2757,7 +2749,7 @@ replaces the free-text standing notes (#295). The coach drafting the next microc
   movements. The result replaces the editor's draft unsaved, with Undo; the route stores nothing. This brings back
   typed entry in a new form: the old week text entry (#205) stays removed.
 
-Tests: `rackbook/tests/test_program_setup.py`, `rackbook/tests/test_program_setup_ui.cjs`,
+Tests: `training/tests/test_program_setup.py`, `training/tests/test_program_setup_ui.cjs`,
 `tests/test_coaching_program.py`, `tests/test_program_setup_draft.py`.
 
 ## Per-lift RPE charts you can switch to (2026-12-17, local; #188)
@@ -2765,13 +2757,13 @@ Tests: `rackbook/tests/test_program_setup.py`, `rackbook/tests/test_program_setu
 Squat, bench and deadlift can each plan with a chart built from their own sets instead of the shared chart (the
 user's CSV table, still the default and the only chart for every other movement). Decisions are on issue #188.
 
-- **The lift chart.** `rackbook/lift_charts.py`. The straight line a lift's rated sets from the last 182 days fit
+- **The lift chart.** `training/lift_charts.py`. The straight line a lift's rated sets from the last 182 days fit
   (the same fit the RPE Charts page shows: share of the max = 1 - slope x (reps to failure - 1)), smoothed rather than
   cell averages so one off day moves it a little. It covers a true RPE 10 single up to the easiest effort those sets
   reach; past that the shared chart fills in. Which movements belong to a lift is the existing Microcycles-page
   assignment. Ready once those sets pass the estimated-cells gate (15 sets, 3 workouts, efforts 4 reps apart); it keeps
   updating as sets come in, with no approval.
-- **The switch.** One time per lift, kept until changed: Rackbook table `rpe_chart_choices` (lift, switched_at),
+- **The switch.** One time per lift, kept until changed: Logging table `rpe_chart_choices` (lift, switched_at),
   created by `lift_charts.ensure_schema` from `init_db`. `PUT /training/rpe-chart-choices/{lift}` with
   `{"use": "lift" | "shared"}`; switching to a lift chart that isn't ready is refused (409). A switched lift whose last
   182 days stop passing the gate plans with the shared chart until they pass again.
@@ -2799,7 +2791,7 @@ user's CSV table, still the default and the only chart for every other movement)
   shape forced (a flatter top fits as readily as the RTS-style steeper one). It bends only when the sets have at least 5
   sets from 2 workouts on each side (at or below the knot, and beyond); otherwise it stays one straight line, as before.
   On the 2026-12-18 data copy no lift bends yet: each has only 2–3 sets at or below the knot in its last 182 days.
-- **Tested maxes.** Rackbook table `tested_maxes` (movement, local training day, weight in kg), created by
+- **Tested maxes.** Logging table `tested_maxes` (movement, local training day, weight in kg), created by
   `tested_maxes.ensure_schema` from `init_db`. `GET`/`POST /training/tested-maxes`, `DELETE
   /training/tested-maxes/{id}`. A tested max pins the e1RM of that movement's workout on that local day in every RPE fit
   (lift charts, the page's cells, estimates and fitted curve) instead of working it out from the ratings, which also
@@ -2822,7 +2814,7 @@ user's CSV table, still the default and the only chart for every other movement)
   lower back, traps, glutes, hamstrings, calves) use a back view with one torso and glutes, so the two read
   differently. Cardio is a heart, full body highlights everything, and a missing or unknown group is the plain figure.
   The title clamps at 3 lines and the muscle name and Hevy chip keep to the left 58% so nothing sits under the figure.
-- **No Hevy images.** The figure is drawn by `rackbook/static/muscle-icon.js` (`MuscleIcon.svg(muscle)`, pure markup
+- **No Hevy images.** The figure is drawn by `training/static/muscle-icon.js` (`MuscleIcon.svg(muscle)`, pure markup
   from the muscle-group name the catalog already carries). Hevy's `thumbnail_url` is still not stored or used, so
   the icons work for custom exercises, exercises made here, offline, and without Hevy. Nothing changes on the server,
   in storage or in the sync.
@@ -2830,7 +2822,7 @@ user's CSV table, still the default and the only chart for every other movement)
   copies after leaving Hevy would mean keeping images the app doesn't own. Option B (corner figure, today's card
   otherwise unchanged) was chosen over a Hevy-style image on top from a mockup.
 
-Tests: `rackbook/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `MuscleIcon` for the picker block.
+Tests: `training/tests/test_muscle_icon.cjs`; `test_log_open_bugs.cjs` stubs `MuscleIcon` for the picker block.
 
 Later the app gained pictures of its own, which take the figure's place on an exercise that has them: see
 "Own exercise pictures" (2026-12-22). Hevy's thumbnails stay ruled out.
@@ -2955,7 +2947,7 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
     signs at 3%+ below the average of its last 3 comparable sessions in the preceding 12 weeks (2+
     needed). A session without a matching TS row is skipped — not scored, not part of the baseline —
     which is how speed days drop out with no label. Every other lift compares the standard session
-    e1RM (`rackbook.stress_index.session_anchor`, same as #336's hard-set RPE rule) and needs a 5%+
+    e1RM (`training.stress_index.session_anchor`, same as #336's hard-set RPE rule) and needs a 5%+
     drop in **2 comparable sessions in a row**; the sign lands on the second. The baseline ignores
     breaks (pre-break sessions still set the lift's normal strength).
   - **Tiredness or poor recovery**: that day's `tiredness` or `perceived_recovery` check-in at 3+,
@@ -3004,7 +2996,7 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
 
 ## Session advice follows the main muscle (#339)
 
-- Live `rackbook/session_advice.py` now weighs the lift's **main muscle** — the muscle(s) given a
+- Live `training/session_advice.py` now weighs the lift's **main muscle** — the muscle(s) given a
   full working set by its split (the largest share; ties give more than one; half-credit muscles
   never count) — against that muscle's #337 recoverable-volume status, on top of today's existing
   check-in/trend rules. **Near your limit** blocks an `optional_set` (falls back to `hold`, same set
@@ -3057,7 +3049,7 @@ local temporary copy is always deleted. `app.key` is never copied: the dev conta
 
 - `coaching_volume.py` is a new, read-only host module: it never writes, never contacts Hevy and never
   raises to its caller. It shares #337/#338/#340's numbers (`recoverable_volume.card_rows()`) rather than
-  running a second calculation, and reuses rackbook's `_sign_label` for the same evidence text sessions
+  running a second calculation, and reuses the training app's `_sign_label` for the same evidence text sessions
   advice (#339) already uses.
 - Three moments, three bases: `coaching_volume.current(db)` for general chat, a joint call and the old
   `start` review ('now'); `coaching_volume.current(db, cutoff=day_start(day), basis='before_checkin')`
@@ -3179,7 +3171,7 @@ Muscle limits card that opens the same form on the dashboard.
   motion only the finish picture shows.
 - **Shipped pictures (2026-12-23).** Brian wants their own pictures in the public repo for everyone, which replaces the
   build plan's "never commit a picture" for those (tests still use made-up bytes). They live in
-  `rackbook/bundled_pictures/`, matched by exercise id and otherwise by exact name; an upload on the install wins, and
+  `training/bundled_pictures/`, matched by exercise id and otherwise by exact name; an upload on the install wins, and
   removing it brings the shipped one back. Upload on the dev copy, then `python -m tools.export_pictures` copies them
   into the folder for commit. The usual route instead (2026-12-23): Brian drops originals into `pictures-inbox/` at the
   root of their own checkout (ignored by git and Docker) with loose names such as "bb bench bottom", then asks Claude to
@@ -3190,7 +3182,7 @@ Muscle limits card that opens the same form on the dashboard.
 - **Where they show.** A picker card with a picture has the picture on top, then the name and muscle, at the same size
   as every other card; one without is unchanged, muscle figure included. In a workout the loop is at the top of the
   Info sheet.
-- **Storage.** Logging table `exercise_pictures` (`rackbook/exercise_pictures.py`), keyed by
+- **Storage.** Logging table `exercise_pictures` (`training/exercise_pictures.py`), keyed by
   `hevy_exercise_cache.id` (a draft's `template_id`), with no foreign key so an exercise sync never deletes a picture.
   Database backups include the pictures. The browser pads to a square with the corner colour, resizes to 720×720 JPEG
   and crops a 320×320 card picture around the figure; the server only checks base64, size (1 MB) and the JPEG header.
@@ -3200,4 +3192,19 @@ Muscle limits card that opens the same form on the dashboard.
   first, so Undo (while the page stays open) restores the same bytes.
 - **Rule.** Never commit a picture to this repository, including as a test fixture or in documentation.
 
-Tests: `rackbook/tests/test_exercise_pictures.py`, `rackbook/tests/test_exercise_pictures_ui.cjs`.
+Tests: `training/tests/test_exercise_pictures.py`, `training/tests/test_exercise_pictures_ui.cjs`.
+
+## Logger folder and file names (2026-12-26, local; #366 stage 2, #313)
+
+The logger's package is now `training/`, and its three files that shared a name with a host file are
+`training/app.py`, `training/storage.py` and `training/hevy_api.py`. The host keeps `main.py`, `database.py` and
+`hevy_client.py`, so `main:app` and the Docker start command are the same. There are no compatibility shims.
+
+- Only names, comments and docs changed: no address, table, setting, database filename, browser storage key or stored
+  data. `training/hevy_recovery_model.py` is byte-identical, because its hash is stored in every shadow trial record.
+- `RACKBOOK_DB_PATH`, `RACKBOOK_READ_ONLY_PREVIEW` and `rackbook.db` stay until the later stages of #366.
+- Offline tools: `python -m training.fatigue_trial_replay` takes `--training` and `--training-version`;
+  `tools/replay_recommendations.py` reads `training-trial-dashboard.json` and still opens the earlier export name.
+- Dated notes and finished plans moved to `docs/archive/`, which also explains the old name. Current release rules and
+  new release evidence are in `docs/release-and-rollback.md`.
+- `tests/test_retired_name.py` walks every project file and lists the few exact words still allowed.

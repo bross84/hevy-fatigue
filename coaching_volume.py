@@ -3,7 +3,7 @@ including which muscles the weekly call adds a set to so their limits get found 
 
 Read-only: it never writes, never contacts Hevy and never raises to its caller. Built on
 recoverable_volume.py (#337/#338/#340), it shares that module's statuses and dashboard-card
-rows rather than running a second calculation, and reuses rackbook.session_advice's sign
+rows rather than running a second calculation, and reuses training.session_advice's sign
 labels and BREAK_REST_DAYS. Logging never imports this module.
 """
 from contextlib import closing
@@ -21,8 +21,8 @@ import muscle_groups
 import recoverable_volume
 import starting_limits
 from database import CoachingConversation, DailyReadiness
-from rackbook import local_day, session_advice, weekly_call
-from rackbook.config import database_path
+from training import local_day, session_advice, weekly_call
+from training.config import database_path
 
 VERSION = 'coach-volume-v3'
 MAX_SIGNS_PER_DAY = 4

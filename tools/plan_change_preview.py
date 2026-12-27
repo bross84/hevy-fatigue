@@ -9,7 +9,7 @@ import json
 from fastapi.responses import StreamingResponse
 from tools.coaching_preview import app, main
 from tools.preview_app import preview_seed
-from rackbook.database import get_db
+from training.storage import get_db
 
 MARKER = 'LIVE PLANNING STATE (read for this message, newer than the frozen report):\n'
 ordinary = main._stream_openrouter

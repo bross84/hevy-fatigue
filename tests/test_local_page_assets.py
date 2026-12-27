@@ -27,7 +27,7 @@ class LocalPageAssetsTest(unittest.TestCase):
             for url in asset_urls(page):
                 if url.startswith("/training/static/vendor/"):
                     with self.subTest(page=page.name, url=url):
-                        path = ROOT / "rackbook" / "static" / url[len("/training/static/"):].split("?")[0]
+                        path = ROOT / "training" / "static" / url[len("/training/static/"):].split("?")[0]
                         self.assertTrue(path.is_file(), f"{path} is missing")
 
     def test_dashboard_loads_chart_and_markdown_locally(self):

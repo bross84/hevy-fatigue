@@ -17,8 +17,8 @@ import httpx
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from rackbook import main as training, workout_saves as saves
-from rackbook.database import get_db
+from training import app as training, workout_saves as saves
+from training.storage import get_db
 
 
 def entry():
@@ -49,7 +49,7 @@ class SaveRecoveryTests(unittest.TestCase):
     def backup(self, minutes=0, factory=None):
         """One backup-worker pass (the server copy is already saved), as if `minutes` had passed."""
         from datetime import datetime, timedelta, timezone
-        from rackbook import hevy_backup
+        from training import hevy_backup
         return hevy_backup.run_once(factory or self.factory, now=datetime.now(timezone.utc) + timedelta(minutes=minutes))
 
     def counts(self):
@@ -60,14 +60,14 @@ class SaveRecoveryTests(unittest.TestCase):
     def test_session_rpe_saved_once_with_workout_not_sent_to_hevy(self):
         # #199: the Finish box's session RPE travels in the frozen save and is recorded locally.
         self.data.session_rpe=8.5
-        with patch('rackbook.hevy_client.HevyClient',self.factory):
+        with patch('training.hevy_api.HevyClient',self.factory):
             self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
             self.assertEqual(saves.save(self.data,self.factory)['state'],'complete')
         self.remote.create_workout.assert_not_called()  # the save never waits on Hevy
         self.backup()
         self.assertEqual(self.remote.create_workout.call_count,1)
         self.assertNotIn('session_rpe',json.dumps(self.remote.create_workout.call_args.args[0]))
-        from rackbook import session_rpe
+        from training import session_rpe
         self.assertEqual(session_rpe.read(self.key()),8.5)
         self.assertIn('"session_rpe":8.5',saves.read(self.data.client_workout_id)['request_payload'])
 
@@ -80,10 +80,10 @@ class SaveRecoveryTests(unittest.TestCase):
             training.WorkoutEntry(**{**self.data.model_dump(mode='json'),'session_rpe':good})
 
     def test_motivation_saved_once_with_workout_not_sent_to_hevy(self):
-        from rackbook import motivation
+        from training import motivation
         self.data.motivation=motivation.MotivationInput(level=3,reason='stale',note='Same movements since August',
             recorded_at='2026-10-29T09:59:00Z',timing='before_working_sets')
-        with patch('rackbook.hevy_client.HevyClient',self.factory):
+        with patch('training.hevy_api.HevyClient',self.factory):
             first=saves.save(self.data,self.factory)
             second=saves.save(self.data,self.factory)
         self.assertEqual(first['state'],'complete')
@@ -103,10 +103,10 @@ class SaveRecoveryTests(unittest.TestCase):
 
     def test_motivation_failure_rolls_back_and_a_retry_saves_without_any_hevy_call(self):
         # ADR 0003: a failed local commit saves nothing (no half-saved workout); the same UUID can be saved again.
-        from rackbook import motivation
+        from training import motivation
         self.data.motivation=motivation.MotivationInput(level=0)
-        with patch('rackbook.motivation.record',side_effect=RuntimeError('mock local failure')):
-            with self.assertLogs('rackbook.workout_saves',level='ERROR'):
+        with patch('training.motivation.record',side_effect=RuntimeError('mock local failure')):
+            with self.assertLogs('training.workout_saves',level='ERROR'):
                 with self.assertRaises(HTTPException) as failed:saves.save(self.data,self.factory)
         self.assertEqual(failed.exception.status_code,500)
         self.assertEqual(self.counts(),(0,0,0,0))
@@ -118,7 +118,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.remote.create_workout.assert_not_called()
 
     def test_unanswered_motivation_stays_unknown_and_frozen_change_conflicts(self):
-        from rackbook import motivation
+        from training import motivation
         identity=saves.prepare(self.data)
         self.assertNotIn('motivation',json.loads(saves.read(identity)['request_payload']))
         self.data.motivation=motivation.MotivationInput(level=4,reason='life_stress')
@@ -126,14 +126,14 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertEqual(conflict.exception.status_code,409)
 
     def test_motivation_request_validation(self):
-        from rackbook.motivation import MotivationInput
+        from training.motivation import MotivationInput
         for fields in [dict(level=True),dict(level='3'),dict(level=5),dict(level=-1),dict(level=2,reason='unknown'),
                        dict(level=2,note='x'*501),dict(level=2,recorded_at='2026-11-05T12:00:00')]:
             with self.subTest(fields=fields),self.assertRaises(ValueError):MotivationInput(**fields)
         self.assertEqual(MotivationInput(level=0).level,0)
 
     def test_new_checkin_contract_is_required_and_links_atomically(self):
-        from rackbook import session_checkins,motivation
+        from training import session_checkins,motivation
         self.data.checkin_required=True
         self.data.motivation=motivation.MotivationInput(level=0,note='Eager but tired',timing='before_working_sets')
         rejected=saves.save(self.data,self.factory)
@@ -151,7 +151,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertNotIn('checkin_required',json.dumps(self.remote.create_workout.call_args.args[0]))
 
     def test_changed_checkin_must_be_confirmed_and_frozen_legacy_still_matches(self):
-        from rackbook import session_checkins,motivation
+        from training import session_checkins,motivation
         self.data.checkin_required=True
         self.data.motivation=motivation.MotivationInput(level=2)
         session_checkins.record(session_checkins.CheckinInput(session_id=self.data.client_workout_id,workout_start=self.data.start_time,motivation=self.data.motivation))
@@ -162,13 +162,13 @@ class SaveRecoveryTests(unittest.TestCase):
 
     def advised_workout(self,action='accept'):
         from datetime import timedelta
-        from rackbook import session_advice as advice
-        from rackbook.tests.test_session_review import captured_payload
+        from training import session_advice as advice
+        from training.tests.test_session_review import captured_payload
         data=training.WorkoutEntry(client_workout_id=uuid4(),**captured_payload())
         at=advice.stamp(data.start_time)
         request=advice.AdviceRequest(session_id=data.client_workout_id,exercise_id='movement',exercise_template_id='sq',title='Squat',
             workout_start=at,local_date=at.date(),sets=[dict(reps=5,rpe=6) for _ in range(3)])
-        with patch('rackbook.session_advice.host_context',return_value=dict(status='unavailable',checkins=[],history=[])):
+        with patch('training.session_advice.host_context',return_value=dict(status='unavailable',checkins=[],history=[])):
             row=advice.create(request,now=at+timedelta(minutes=1))
         decision=advice.DecisionRequest(id=uuid4(),action=action,
             modification=dict(working_sets=2,reps=4,target_rpe=6) if action=='modify' else None)
@@ -177,7 +177,7 @@ class SaveRecoveryTests(unittest.TestCase):
         return data,row,decision
 
     def test_acceptance_is_separate_from_actual_training_and_decisions_freeze(self):
-        from rackbook import session_advice as advice
+        from training import session_advice as advice
         data,row,decision=self.advised_workout()
         before=data.model_dump(mode='json')
         self.assertEqual(saves.save(data,self.factory)['state'],'complete')
@@ -198,8 +198,8 @@ class SaveRecoveryTests(unittest.TestCase):
 
     def test_advisory_outcome_commits_atomically_on_local_retry_without_reposting(self):
         data,row,decision=self.advised_workout('modify')
-        with patch('rackbook.session_advice.record_outcomes',side_effect=RuntimeError('disk')):
-            with self.assertLogs('rackbook.workout_saves',level='ERROR'):
+        with patch('training.session_advice.record_outcomes',side_effect=RuntimeError('disk')):
+            with self.assertLogs('training.workout_saves',level='ERROR'):
                 with self.assertRaises(HTTPException):saves.save(data,self.factory)
         self.assertEqual(self.counts(),(0,0,0,0))
         with closing(get_db()) as db:
@@ -232,12 +232,12 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code,409)
 
     def test_review_and_original_prescription_commit_once_with_recovery(self):
-        from rackbook.tests.test_session_review import captured_payload
+        from training.tests.test_session_review import captured_payload
         payload=captured_payload()
         payload['client_workout_id']=str(uuid4())
         data=training.WorkoutEntry(**payload)
-        with patch('rackbook.training_max.record',side_effect=RuntimeError('disk')):
-            with self.assertLogs('rackbook.workout_saves',level='ERROR'):
+        with patch('training.training_max.record',side_effect=RuntimeError('disk')):
+            with self.assertLogs('training.workout_saves',level='ERROR'):
                 with self.assertRaises(HTTPException):saves.save(data,self.factory)
         self.assertEqual(self.counts(),(0,0,0,0))
         with closing(get_db()) as db:
@@ -246,7 +246,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertEqual(saves.save(data,self.factory)['state'],'complete')
         self.backup()
         self.remote.create_workout.assert_called_once()
-        from rackbook.session_review import read
+        from training.session_review import read
         review=read(self.key(data))
         self.assertTrue(review['available'])
         self.assertEqual(review['prescription']['plan_revision'],3)
@@ -258,7 +258,7 @@ class SaveRecoveryTests(unittest.TestCase):
         with self.assertRaises(HTTPException):saves.save(changed,self.factory)
 
     def test_review_endpoint_is_read_only_and_legacy_history_is_unavailable(self):
-        from rackbook.tests.test_session_review import captured_payload
+        from training.tests.test_session_review import captured_payload
         client=TestClient(training.app)
         self.addCleanup(client.close)
         missing=client.get('/session-reviews/legacy').json()
@@ -271,7 +271,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.remote.create_workout.assert_not_called()  # reading a review never touches Hevy
 
     def test_ambiguous_snapshot_links_rejected_before_remote_io(self):
-        from rackbook.tests.test_session_review import captured_payload
+        from training.tests.test_session_review import captured_payload
         from pydantic import ValidationError
         payload=captured_payload()
         payload['exercises'][0]['sets'][1]['review']['set_id']='a'
@@ -281,8 +281,8 @@ class SaveRecoveryTests(unittest.TestCase):
     def test_prescribed_and_actual_rpe_survive_local_recovery(self):
         self.data.exercises[0].sets[0].target_rpe = 7
         self.data.exercises[0].sets[1].target_rpe = 6
-        with patch('rackbook.set_log.record', side_effect=RuntimeError('disk')):
-            with self.assertLogs('rackbook.workout_saves', level='ERROR'):
+        with patch('training.set_log.record', side_effect=RuntimeError('disk')):
+            with self.assertLogs('training.workout_saves', level='ERROR'):
                 with self.assertRaises(HTTPException):saves.save(self.data, self.factory)
         self.assertEqual(self.counts(), (0, 0, 0, 0))
         self.assertEqual(saves.save(self.data, self.factory)['state'], 'complete')
@@ -324,7 +324,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertEqual(saves.save(self.data, self.factory)['state'], 'complete')
 
     def test_target_rpe_migration_preserves_history_without_inventing_targets(self):
-        from rackbook.database import init_db
+        from training.storage import init_db
         saves.save(self.data, self.factory)
         with closing(get_db()) as db, db:
             before = [dict(r) for r in db.execute('SELECT * FROM logged_sets ORDER BY id')]
@@ -356,7 +356,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 409)
 
     def test_stale_plan_rejection_is_durable_and_can_be_corrected_with_new_identity(self):
-        from rackbook.mesocycles import PlanLink
+        from training.mesocycles import PlanLink
         self.data.planned_session=PlanLink(mesocycle_id='missing',session_id='missing')
         rejected=saves.save(self.data,self.factory)
         self.assertEqual(rejected['state'],'rejected')
@@ -387,7 +387,7 @@ class SaveRecoveryTests(unittest.TestCase):
         client=TestClient(mounted);self.addCleanup(client.close)
         payload=self.data.model_dump(mode='json')
         payload['exercises'][0]['notes']={'invalid':'not a string'}
-        with patch('rackbook.hevy_client.HevyClient') as remote:
+        with patch('training.hevy_api.HevyClient') as remote:
             response=client.post('/training/hevy/workouts',json=payload)
         self.assertEqual(response.status_code,422)
         self.assertIsInstance(response.json()['detail'],list)
@@ -407,8 +407,8 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertNotIn('fake-private-key',result['backup_error'])
 
     def test_disabled_writes_save_here_show_backup_off_and_resume_when_enabled(self):
-        from rackbook.hevy_client import HevyClient
-        with patch.dict(os.environ,HEVY_WRITES_ENABLED='0'),patch('rackbook.hevy_client.httpx.Client') as http:
+        from training.hevy_api import HevyClient
+        with patch.dict(os.environ,HEVY_WRITES_ENABLED='0'),patch('training.hevy_api.httpx.Client') as http:
             result=saves.save(self.data,lambda:HevyClient(api_key='test-fake'))
             self.assertEqual(result['state'],'complete')
             self.assertEqual(result['backup_state'],'queued')
@@ -422,9 +422,9 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertEqual(saves.status(self.data.client_workout_id)['backup_state'],'backed_up')
 
     def test_missing_credential_saves_here_and_stays_queued_not_ambiguous(self):
-        from rackbook.hevy_client import HevyClient
+        from training.hevy_api import HevyClient
         client=HevyClient.__new__(HevyClient);client.api_key=None
-        with patch.dict(os.environ,HEVY_WRITES_ENABLED='1'),patch('rackbook.hevy_client.httpx.Client') as http:
+        with patch.dict(os.environ,HEVY_WRITES_ENABLED='1'),patch('training.hevy_api.httpx.Client') as http:
             self.assertEqual(saves.save(self.data,lambda:client)['state'],'complete')
             self.backup(factory=lambda:client)
         http.assert_not_called()
@@ -450,7 +450,7 @@ class SaveRecoveryTests(unittest.TestCase):
         payload=self.data.model_dump(mode='json');payload.pop('client_workout_id')
         # Hevy is not called by the save, so no Hevy failure can reach an older logger.
         self.remote.create_workout.side_effect=httpx.ReadTimeout('lost response')
-        with patch('rackbook.hevy_client.HevyClient',return_value=self.remote):
+        with patch('training.hevy_api.HevyClient',return_value=self.remote):
             response=client.post('/training/hevy/workouts',json=payload)
         self.assertEqual(response.status_code,200,response.text)
         self.assertEqual(response.json()['state'],'complete')
@@ -458,7 +458,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.remote.create_workout.assert_not_called()
         # A failed local commit is still an HTTP error, so an older logger cannot clear its draft as a success.
         payload['title']='Second'
-        with patch('rackbook.set_log.record',side_effect=RuntimeError('disk')),self.assertLogs('rackbook.workout_saves',level='ERROR'):
+        with patch('training.set_log.record',side_effect=RuntimeError('disk')),self.assertLogs('training.workout_saves',level='ERROR'):
             response=client.post('/training/hevy/workouts',json=payload)
         self.assertEqual(response.status_code,500)
         self.assertIn('detail',response.json())
@@ -517,7 +517,7 @@ class SaveRecoveryTests(unittest.TestCase):
         self.remote.create_workout.assert_not_called()
 
     def test_local_transaction_failure_saves_nothing_and_a_retry_completes(self):
-        with patch('rackbook.training_max.record', side_effect=RuntimeError('disk full')),self.assertLogs('rackbook.workout_saves',level='ERROR'):
+        with patch('training.training_max.record', side_effect=RuntimeError('disk full')),self.assertLogs('training.workout_saves',level='ERROR'):
             with self.assertRaises(HTTPException):saves.save(self.data,self.factory)
         self.assertEqual(self.counts(),(0,0,0,0))
         self.assertEqual(saves.finalize(self.data.client_workout_id)['state'],'complete')
@@ -559,8 +559,8 @@ class SaveRecoveryTests(unittest.TestCase):
 
     def test_optional_failures_leave_required_records_complete(self):
         with patch('training_integration.record_local_workout',side_effect=RuntimeError('dashboard unavailable')), \
-             self.assertLogs('rackbook.workout_saves',level='ERROR'), \
-             patch('rackbook.fatigue_trial.complete_workout',side_effect=RuntimeError('trial unavailable')):
+             self.assertLogs('training.workout_saves',level='ERROR'), \
+             patch('training.fatigue_trial.complete_workout',side_effect=RuntimeError('trial unavailable')):
             result=saves.save(self.data,self.factory)
         self.assertEqual(result['state'],'complete')
         self.assertEqual(result['monitoring_refresh'],'failed')
@@ -568,8 +568,8 @@ class SaveRecoveryTests(unittest.TestCase):
 
     def test_late_results_and_optional_status_failure_never_reopen_completion(self):
         with patch('training_integration.record_local_workout',side_effect=RuntimeError('dashboard unavailable')), \
-             self.assertLogs('rackbook.workout_saves',level='ERROR'), \
-             patch('rackbook.workout_saves.monitoring_status',side_effect=RuntimeError('status unavailable')):
+             self.assertLogs('training.workout_saves',level='ERROR'), \
+             patch('training.workout_saves.monitoring_status',side_effect=RuntimeError('status unavailable')):
             result=saves.save(self.data,self.factory)
         self.assertEqual(result['state'],'complete')
         saves.transition(self.data.client_workout_id,'uncertain','late failure')
@@ -585,8 +585,8 @@ class SaveRecoveryTests(unittest.TestCase):
         self.addCleanup(client.close)
         client_id=str(self.data.client_workout_id)
         self.assertEqual(client.get('/training/workout-saves/'+client_id).status_code,404)
-        with patch('rackbook.hevy_client.HevyClient',return_value=self.remote), patch('rackbook.set_log.record',side_effect=RuntimeError('disk full')), \
-             self.assertLogs('rackbook.workout_saves',level='ERROR'):
+        with patch('training.hevy_api.HevyClient',return_value=self.remote), patch('training.set_log.record',side_effect=RuntimeError('disk full')), \
+             self.assertLogs('training.workout_saves',level='ERROR'):
             result=client.post('/training/hevy/workouts',json=self.data.model_dump(mode='json'))
         self.assertEqual(result.status_code,500)
         self.assertEqual(client.get('/training/workout-saves/'+client_id).json()['state'],'prepared')
@@ -622,7 +622,7 @@ class SaveRecoveryTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT value FROM app_settings WHERE key='backup-fixture'").fetchone()[0],'committed WAL')
 
     def test_planned_retry_advances_once_and_initialization_preserves_trial(self):
-        from rackbook import mesocycles
+        from training import mesocycles
         plan=mesocycles.save_plan(mesocycles.PlanInput(name='Plan',weeks=[{'name':'Week','sessions':[
             {'id':'one','name':'One','exercises':[{'exercise_template_id':'sq','title':'Squat','sets':[{'reps':1,'rpe':8}]}]},
             {'id':'two','name':'Two','exercises':[]}]}]))
@@ -640,11 +640,11 @@ class SaveRecoveryTests(unittest.TestCase):
         self.assertEqual(self.counts(),(2,1,1,1))
 
     def test_host_tables_are_absent_and_preview_blocks_client(self):
-        from rackbook.hevy_client import HevyClient
+        from training.hevy_api import HevyClient
         with closing(get_db()) as db:
             names={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertNotIn('daily_readiness',names)
-        with patch.dict(os.environ,HEVY_WRITES_ENABLED='0'), patch('rackbook.hevy_client.httpx.Client') as http:
+        with patch.dict(os.environ,HEVY_WRITES_ENABLED='0'), patch('training.hevy_api.httpx.Client') as http:
             with self.assertRaises(ValueError): HevyClient(api_key='fake').create_workout({})
             http.assert_not_called()
 
@@ -663,12 +663,12 @@ from fastapi.testclient import TestClient
 from unittest.mock import patch
 from uuid import uuid4
 import main
-from rackbook.database import get_db
-from rackbook import main as training
+from training.storage import get_db
+from training import app as training
 body={'client_workout_id':str(uuid4()),'title':'Preview regression',
       'start_time':'2026-10-31T10:00:00Z','end_time':'2026-10-31T11:00:00Z',
       'exercises':[{'exercise_template_id':'sq','sets':[{'type':'normal','weight_kg':100,'reps':5,'rpe':5}]}]}
-with TestClient(main.app) as client, patch('rackbook.main.hevy_client.HevyClient') as hevy:
+with TestClient(main.app) as client, patch('training.app.hevy_api.HevyClient') as hevy:
  for method in ('POST','PUT','PATCH','DELETE'):
   for payload in (body, {}):
    response=client.request(method,'/training/hevy/workouts',json=payload)
@@ -676,7 +676,7 @@ with TestClient(main.app) as client, patch('rackbook.main.hevy_client.HevyClient
  hevy.assert_not_called()
  assert client.get('/training/log').status_code==200
  assert client.get('/api/sync/status').status_code==200
- with patch.object(training.hevy_client,'HevyClient') as reader:
+ with patch.object(training.hevy_api,'HevyClient') as reader:
   reader.return_value.list_workouts.return_value={'page':1,'page_count':1,'workouts':[]}
   assert client.get('/training/hevy/workouts').status_code==200
   reader.return_value.list_workouts.assert_not_called()  # Recent reads this server's own data (ADR 0003, Phase 3)
@@ -714,7 +714,7 @@ with TestClient(main.app) as client, patch('rackbook.main.hevy_client.HevyClient
                  patch('training_integration.threading.Thread') as thread, \
                  patch.object(main,'run_incremental_sync',return_value=outcome,side_effect=exception), \
                  patch.object(main,'_sync_status',{'last_result':{'error':'stale earlier run'}}), patch('database.SessionLocal') as session, \
-                 patch('rackbook.workout_saves.monitoring_status') as update:
+                 patch('training.workout_saves.monitoring_status') as update:
                 session.return_value.__enter__.return_value.query.return_value.filter_by.return_value.first.return_value=object() if visible else None
                 training_integration.request_monitoring_refresh('saved')
                 thread.call_args.kwargs['target']()
@@ -788,8 +788,8 @@ from unittest.mock import Mock,patch
 from uuid import uuid4
 import main
 from database import SessionLocal, WorkoutLog
-from rackbook import main as training, workout_saves, hevy_backup
-from rackbook.database import get_db
+from training import app as training, workout_saves, hevy_backup
+from training.storage import get_db
 main.startup()
 remote=Mock();remote.create_workout.return_value={'id':'saved'}
 entry=training.WorkoutEntry(client_workout_id=uuid4(),title='ST Test',start_time='2026-10-29T10:00:00Z',end_time='2026-10-29T11:00:00Z',exercises=[dict(exercise_template_id='sq',title='Squat',sets=[dict(weight_kg=80,reps=5,rpe=5)])])

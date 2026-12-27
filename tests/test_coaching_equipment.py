@@ -15,7 +15,7 @@ import coaching
 import coaching_equipment
 import main
 from database import AppSetting, Base, CoachingConversation
-from rackbook import database as logger
+from training import storage as logger
 
 DAY = date(2026, 11, 5)
 

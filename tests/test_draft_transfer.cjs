@@ -1,5 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),path=require('node:path');
-const root=path.join(__dirname,'../rackbook/static');
+const root=path.join(__dirname,'../training/static');
 const context=vm.createContext({structuredClone,Date,confirm:()=>false});
 vm.runInContext(fs.readFileSync(path.join(root,'draft-transfer.js'),'utf8')+';this.transfer=DraftTransfer;',context);
 const storage=()=>{const values=new Map();return {getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k),values};};
@@ -37,9 +37,9 @@ for(const mutate of [d=>delete d.exercises[0].id,d=>d.startedAt='10/30/2026',
   assert.throws(()=>context.transfer.importData(malformed,'workout-draft',dest,()=>true));
   assert.equal(JSON.stringify([...dest.values]),before);
 }
-const log=fs.readFileSync(path.join(__dirname,'../rackbook/log.html'),'utf8');
+const log=fs.readFileSync(path.join(__dirname,'../training/log.html'),'utf8');
 Object.assign(context,{chartOf:()=>null,liftOf:()=>null,draft:JSON.parse(dest.getItem('training.logDraft')),unit:'lb',sorenessPatterns:null,document:{querySelector:()=>null}});
-vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../rackbook/static/save-payload.js'),'utf8'),context);
+vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname,'../training/static/save-payload.js'),'utf8'),context);
 vm.runInContext(log.slice(log.indexOf('  function buildEntry()'),log.indexOf('  const saveDialog =')),context);
 assert.equal(context.buildEntry().exercises[0].sets[0].weight_kg,100.123);
 assert.throws(()=>context.transfer.importData({...file,version:2},'workout-draft',dest,()=>true));

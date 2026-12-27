@@ -395,7 +395,7 @@ the current server settings, including the approved write-enabled state and
 immutable release image. The root Compose file remains for development with
 writes disabled by default. See [deployment tracking and read-only drift checks](deploy/README.md).
 
-Log Workout and Plans open the full Rackbook workflow inside Hevy-Fatigue at
+Log Workout and Plans open the full training workflow inside Hevy-Fatigue at
 `/training`. Exact local sets, TS/TM, units, keypad, timers, plate loading,
 microcycles, progress and RPE charts remain separate from monitoring's Hevy data.
 The Settings tab owns the shared credential; Training settings links to the
@@ -406,4 +406,4 @@ Use separate `DB_PATH` and `RACKBOOK_DB_PATH` files. Docker mounts logging data 
 `HEVY_WRITES_ENABLED=0`; enable it only during the controlled production cutover.
 The local preview in `tools.preview_app` uses temporary databases and a mocked
 Hevy client. See [integration boundaries and verification](docs/training-integration.md)
-and [draft transfer, cutover and rollback](docs/training-cutover.md).
+and [release and rollback](docs/release-and-rollback.md).

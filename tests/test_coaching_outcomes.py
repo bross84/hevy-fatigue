@@ -18,7 +18,7 @@ import coaching
 import coaching_outcomes
 import coaching_progress
 from database import Base, WorkoutLog, WorkoutSession
-from rackbook import database as logger
+from training import storage as logger
 
 DAY = date(2026, 11, 5)
 SAVED = '2026-09-20T15:00:00+00:00'      # 46 days before DAY

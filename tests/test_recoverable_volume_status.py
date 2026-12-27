@@ -20,8 +20,8 @@ import joint_baseline
 import muscle_groups
 import recoverable_volume
 from database import Base, DailyReadiness, ExerciseMapping
-from rackbook import database as logger
-from rackbook import mesocycles
+from training import storage as logger
+from training import mesocycles
 
 e1rm_signs = recoverable_volume.e1rm_signs
 checkin_signs = recoverable_volume.checkin_signs

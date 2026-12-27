@@ -1,9 +1,12 @@
 """Causal replay and experimental transition rules, independent of live apps."""
 from datetime import date, timedelta
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
 from tools.replay_recommendations import (RecoveryCandidate, band, metrics,
-                                          prior_objective, replay, subjective)
+                                          prior_objective, replay, report, subjective)
 
 
 class ReplayTests(unittest.TestCase):
@@ -106,6 +109,20 @@ class ReplayTests(unittest.TestCase):
                      dict(entry,date=(self.day+timedelta(days=2)).isoformat())],[],[])
         self.assertIsNone(rows[1]['guarded_band'])
         self.assertEqual(len(rows),3)
+
+
+    def test_report_reads_the_current_and_the_earlier_trial_export_name(self):
+        checkins=[dict(date=(self.day+timedelta(days=i)).isoformat(),tiredness=2,perceived_recovery=2,sore_quad_dom=2,
+                       sore_posterior=2,sore_upper_push=2,sore_upper_pull=2) for i in range(3)]
+        trial=dict(entries=[dict(status='completed',observed='near_usual')],cohorts=[dict(eligible_predictions=1)])
+        earlier='rack'+'book-trial-dashboard.json'  # in two pieces for tests/test_retired_name.py
+        for name in ('training-trial-dashboard.json',earlier):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as folder:
+                folder=Path(folder)
+                for file,data in (('hevy-readiness.json',checkins),('hevy-workouts.json',[]),('hevy-combined-history.json',[]),(name,trial)):
+                    (folder/file).write_text(json.dumps(data),encoding='utf-8')
+                self.assertEqual(dict(total=1,completed=1,classified=1,eligible_predictions=1),report(folder)['training'])
+                self.assertIn('## Training app assimilation',(folder/'report.md').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

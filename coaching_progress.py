@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from statistics import median
 
-from rackbook import stress_index
+from training import stress_index
 
 VERSION = 'training-progress-v1'
 PERIOD_DAYS = 28            # the last 28 days are compared with the 28 days before

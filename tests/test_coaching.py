@@ -18,7 +18,7 @@ import ai_provider
 import coaching
 import main
 from database import Base, DailyReadiness, WorkoutLog, WorkoutSession, CoachingConversation, CoachingTurn
-from rackbook import database as logger
+from training import storage as logger
 
 DAY = date(2026,11,5)
 
@@ -123,7 +123,7 @@ class CoachingTests(TestCase):
         })
 
     def test_motivation_is_separate_raw_evidence_missing_is_not_zero(self):
-        from rackbook.motivation import record
+        from training.motivation import record
         monitoring=main._build_diagnostics_snapshot(self.db)
         with logger.get_db() as conn:
             record(dict(start_time=str(DAY)+'T12:00:00Z',motivation=dict(level=3,reason='stale',note='Bored',timing='before_working_sets',recorded_at=str(DAY)+'T11:55:00Z')),'w',conn)
@@ -143,7 +143,7 @@ class CoachingTests(TestCase):
         self.assertIn('One low-motivation day is not evidence',coaching.BRIEF)
 
     def test_brief_tells_the_model_to_end_a_call_with_the_weekly_summary_block(self):
-        from rackbook import weekly_summary
+        from training import weekly_summary
         self.assertIn('weekly coaching call (week_context.kind call)',coaching.BRIEF)
         self.assertIn('```'+weekly_summary.FENCE,coaching.BRIEF)
         self.assertIn('"version":"weekly-summary-v1"',coaching.BRIEF)
@@ -152,7 +152,7 @@ class CoachingTests(TestCase):
 
     def test_late_evening_eastern_workout_belongs_to_its_local_day(self):
         # 11:35 pm Eastern on 5 November is stored by the logger as 04:35 UTC on 6 November.
-        from rackbook.motivation import record
+        from training.motivation import record
         late='2026-11-06T04:35:00.000Z'
         with patch.dict(os.environ,TZ='America/New_York'):
             self.exact('late',DAY,at=late)
@@ -541,7 +541,7 @@ class CoachingTests(TestCase):
         self.assertEqual(saved['turns'][0]['status'],'failed')
 
     def week(self, session='day1', timing='before_working_sets'):
-        from rackbook import mesocycles,session_checkins,workout_saves
+        from training import mesocycles,session_checkins,workout_saves
         from datetime import datetime,timezone
         workout_saves.initialize()
         plan=mesocycles.save_plan(mesocycles.PlanInput(name='Training week',weeks=[dict(name='Week',sessions=[
@@ -553,7 +553,7 @@ class CoachingTests(TestCase):
         return plan,check
 
     def test_opening_review_uses_current_confirmed_checkin_once_without_fatigue_change(self):
-        from rackbook import session_checkins
+        from training import session_checkins
         plan,check=self.week()
         before=main._build_diagnostics_snapshot(self.db)
         result=session_checkins.record(check)
@@ -574,7 +574,7 @@ class CoachingTests(TestCase):
         self.assertEqual(main._build_diagnostics_snapshot(self.db),before)
 
     def test_weekly_opening_rejects_missing_wrong_day_and_late_checkin(self):
-        from rackbook import session_checkins
+        from training import session_checkins
         plan,check=self.week(session='day2')
         body=dict(plan_id=plan['id'],kind='start',session_id=str(check.session_id))
         self.assertEqual(self.client.post('/api/ai/week-reviews',json=body).status_code,422)
@@ -586,7 +586,7 @@ class CoachingTests(TestCase):
         self.assertEqual(self.client.post('/api/ai/week-reviews',json=body).status_code,422)
 
     def test_closing_review_is_manual_complete_week_and_includes_opening_discussion(self):
-        from rackbook import session_checkins,mesocycles
+        from training import session_checkins,mesocycles
         plan,check=self.week()
         session_checkins.record(check)
         opening=self.client.post('/api/ai/week-reviews',json=dict(plan_id=plan['id'],kind='start',session_id=str(check.session_id))).json()
@@ -613,7 +613,7 @@ class CoachingTests(TestCase):
 
     def test_the_next_checkin_after_the_last_day_is_offered_a_review_the_host_accepts(self):
         from datetime import datetime,timedelta,timezone
-        from rackbook import session_checkins,mesocycles
+        from training import session_checkins,mesocycles
         plan,_=self.week()
         mesocycles.mark_completed(plan['id'],'day1')
         mesocycles.mark_completed(plan['id'],'day2')
@@ -628,7 +628,7 @@ class CoachingTests(TestCase):
         self.assertIn('progress_summary',response.json()['evidence'])
 
     def test_weekly_coaching_call_is_one_conversation_per_finished_week(self):
-        from rackbook import mesocycles,weekly_call
+        from training import mesocycles,weekly_call
         plan,_=self.week()
         body=dict(plan_id=plan['id'],kind='call')
         self.assertEqual(self.client.post('/api/ai/week-reviews',json=body).status_code,422)  # days left to train
@@ -814,7 +814,7 @@ class CoachingTests(TestCase):
         self.assertEqual(len(decoded[f'week.actual_workouts.{index}.sets']), 24)
 
     def test_a_skipped_day_finishes_the_microcycle_for_review_and_is_shown_as_not_trained(self):
-        from rackbook import mesocycles
+        from training import mesocycles
         plan,_=self.week()
         body=dict(plan_id=plan['id'],kind='end')
         mesocycles.mark_completed(plan['id'],'day1')
@@ -856,7 +856,7 @@ class CoachingTests(TestCase):
         self.assertIn('recoverable_volume', joint['evidence'])
 
     def test_weekly_start_and_call_carry_recoverable_volume_digest_and_full(self):
-        from rackbook import session_checkins, mesocycles
+        from training import session_checkins, mesocycles
         for coach_tools in ('0', '1'):
             with self.subTest(coach_tools=coach_tools), patch.dict(os.environ, COACH_TOOLS_ENABLED=coach_tools):
                 plan, check = self.week()
@@ -891,7 +891,7 @@ class CoachingTests(TestCase):
     def test_week_in_review_does_not_carry_recoverable_volume(self):
         import weekly_review
         plan = self.large_completed_week()
-        from rackbook import mesocycles
+        from training import mesocycles
         for day in (0, 1, 2):
             mesocycles.mark_completed(plan['id'], f'day{day}')
         report = weekly_review.review(self.db, plan['id'])
@@ -911,7 +911,7 @@ class CoachingTests(TestCase):
     def test_weekly_call_still_prepares_when_recoverable_volume_fails(self):
         import weekly_coaching
         plan, _ = self.week()
-        from rackbook import mesocycles
+        from training import mesocycles
         mesocycles.mark_completed(plan['id'], 'day1')
         mesocycles.mark_completed(plan['id'], 'day2')
         with logger.get_db() as conn:

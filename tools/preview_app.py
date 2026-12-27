@@ -18,9 +18,9 @@ os.environ.update(DB_PATH=str(Path(_data.name)/'host.db'),
 from datetime import date
 
 import main
-from rackbook import main as training, hevy_client, mesocycles
-from rackbook.database import get_db
-from rackbook.rest_alerts import RecordingSender
+from training import app as training, hevy_api, mesocycles
+from training.storage import get_db
+from training.rest_alerts import RecordingSender
 
 
 class MockHevy:
@@ -40,7 +40,7 @@ class MockHevy:
     def list_body_measurements(self, *args, **kwargs): return {"page":1,"page_count":1,"body_measurements":[]}
 
 
-hevy_client.HevyClient=MockHevy
+hevy_api.HevyClient=MockHevy
 main.import_hevy_data=lambda db:{'status':'mocked preview','imported':0}
 app=main.app
 app.state.rest_alert_sender = RecordingSender()

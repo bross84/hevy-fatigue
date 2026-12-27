@@ -19,7 +19,7 @@ import daily_coaching
 import database
 import main
 from database import Base, DailyReadiness, WorkoutSession, WorkoutLog, CoachingConversation, CoachingTurn
-from rackbook import database as logger
+from training import storage as logger
 from readiness_context import historical_ranges
 
 DAY=date.today()

@@ -16,7 +16,7 @@ import coaching
 import coaching_microcycles as micro
 from database import Base, WorkoutLog, WorkoutSession
 from exercise_metrics import load_trend
-from rackbook import database as logger
+from training import storage as logger
 
 DAY = date(2026, 11, 29)
 COL = {name: index for index, name in enumerate(micro.COLUMNS)}

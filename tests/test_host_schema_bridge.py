@@ -1,6 +1,6 @@
 """Session advice reads the host database built by the real host schema (#147).
 
-rackbook/tests/test_session_advice.py builds the host tables by hand, so a host
+training/tests/test_session_advice.py builds the host tables by hand, so a host
 schema change would still pass there while session advice silently turned off
 (host_context swallows database errors). This test builds the host database with
 database.init_db() and writes rows through the SQLAlchemy models, so the stored
@@ -18,7 +18,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import database
-from rackbook import main as training, session_advice as advice
+from training import app as training, session_advice as advice
 
 NOW = datetime(2026, 11, 5, 15, tzinfo=timezone.utc)
 TODAY = NOW.date()

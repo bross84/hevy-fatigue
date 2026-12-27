@@ -2,14 +2,15 @@
 
 `tools/replay_recommendations.py` compares daily recommendation stability without
 importing either application, contacting Hevy, initializing a database, recording
-Rackbook trial entries, or changing production recommendations.
+trial entries, or changing production recommendations.
 
 Input is a private folder containing JSON responses from these read-only endpoints:
 
 - Hevy Fatigue `/api/readiness/log` -> `hevy-readiness.json`
 - Hevy Fatigue `/api/readiness/combined-history?days=<full-check-in-span>` -> `hevy-combined-history.json`
 - Hevy Fatigue `/api/workouts/recent?count=<enough-for-complete-history>` -> `hevy-workouts.json`
-- Rackbook `/fatigue-trial/dashboard` -> `rackbook-trial-dashboard.json`
+- Training app `/training/fatigue-trial/dashboard` -> `training-trial-dashboard.json`
+  (exports saved under the earlier file name still work)
 
 Keep acquisition timestamps, endpoint URLs, deployment revisions when known and
 SHA-256 hashes in `provenance.json`. Do not export settings/credentials. Store
@@ -29,8 +30,8 @@ using the outcome workout as pre-workout evidence. The exported history scores
 are retained separately because their date window differs from the dashboard.
 Missing check-ins remain gaps. API summaries round tonnage, do not fully expose
 session identity, and normalize missing daily ratings to zero. For stronger
-reconciliation use consistent database backups and Rackbook's existing
-`fatigue_trial_replay.py` with exact workout/exercise IDs.
+reconciliation use consistent database backups and the training app's
+`python -m training.fatigue_trial_replay` with exact workout/exercise IDs.
 
 The experimental `offline-recovery-v1` candidates use the same raw score and fixed
 thresholds as the current model. One slows recovery using 35% today's fatigue and
@@ -44,7 +45,7 @@ recommendation and extra conservative days. Lower volatility alone is not model
 validation; delayed recovery can create unnecessary warnings. This experiment
 retains the legacy tonnage signal and its limitations.
 
-Rackbook's frozen `shared-trial-v0` records remain a separate cohort. A prospective
+The frozen `shared-trial-v0` records remain a separate cohort. A prospective
 candidate must have a new model version, immutable input/state snapshots, explicit
 recording/cutoff times, exact identity links, and separately defined movement
 outcomes. Preserve original daily 0-4 and movement soreness 0-3 scales, nulls,
@@ -76,12 +77,12 @@ chart gaps and diagnostics without contacting a live service.
 
 ## Other-PC continuation and live capture diagnostics
 
-Rackbook's new trial arm freezes the actual daily model alongside the legacy
+The training app's shadow trial arm freezes the actual daily model alongside the legacy
 movement trial; it does not rewrite the historical replay or original trial data.
 The October 30 unavailable captures later proved readable via a fresh probe,
-but their original failure cause remains unknown. New Rackbook diagnostic logs
+but their original failure cause remains unknown. Its diagnostic logs
 identify future failures without altering frozen observations. See the
-[cross-project handoff](https://github.com/bross84/rackbook/blob/main/docs/fatigue-handoff.md)
-for current status, update/verification commands and a development checklist.
+[archived handoff guide](archive/fatigue-handoff.md)
+for the incident and the commands used at the time.
 The local private exports referenced above are intentionally not committed;
 obtain new read-only snapshots if continuing analysis elsewhere.

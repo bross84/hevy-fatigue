@@ -94,14 +94,14 @@ class HevyMuscleLookupTests(unittest.TestCase):
                          ('Squat (Barbell)', 'quadriceps', json.dumps(['glutes'])))
             conn.execute('CREATE TABLE hevy_exercise_cache (title TEXT, primary_muscle TEXT)')
             conn.execute("INSERT INTO hevy_exercise_cache VALUES ('Bench Press (Barbell)', 'chest')")
-        with mock.patch('rackbook.config.database_path', return_value=Path(path)):
+        with mock.patch('training.config.database_path', return_value=Path(path)):
             result = muscle_groups.hevy_muscle_lookup_by_title(['Squat (Barbell)', 'Bench Press (Barbell)', 'Missing'])
         self.assertEqual(('quadriceps', ['glutes']), result['squat (barbell)'])
         self.assertEqual(('chest', []), result['bench press (barbell)'])
         self.assertNotIn('missing', result)
 
     def test_unreadable_logging_storage_returns_empty(self):
-        with mock.patch('rackbook.config.database_path', side_effect=RuntimeError('no logging db')):
+        with mock.patch('training.config.database_path', side_effect=RuntimeError('no logging db')):
             self.assertEqual({}, muscle_groups.hevy_muscle_lookup_by_title(['Squat']))
 
     def test_blank_titles_return_empty_without_touching_storage(self):

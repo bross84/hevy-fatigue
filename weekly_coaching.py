@@ -11,8 +11,8 @@ from typing import Literal
 from uuid import UUID, NAMESPACE_URL, uuid5
 from pydantic import BaseModel, Field
 from database import CoachingConversation, CoachingTurn
-from rackbook.config import database_path
-from rackbook import program_setup
+from training.config import database_path
+from training import program_setup
 import coaching
 import coaching_compact
 import coaching_digest

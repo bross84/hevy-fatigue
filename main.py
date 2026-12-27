@@ -48,8 +48,8 @@ import workout_corrections
 import session_scoring
 import joint_coaching
 import weekly_review
-from rackbook.local_day import local_today
-from rackbook import program_setup
+from training.local_day import local_today
+from training import program_setup
 from readiness_context import historical_ranges
 
 from recommendations import build_history as build_recommendation_history, RATING_FIELDS
@@ -65,7 +65,7 @@ from importer import import_hevy_data, reclassify_existing_sessions
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from rackbook import rest_alerts
+    from training import rest_alerts
     startup()
     rest_alerts.start(app)
     try:
@@ -265,7 +265,7 @@ ARMS_MIGRATION_SETTING = "migration_arms_group_v1"
 
 
 def startup():
-    from rackbook.config import monitoring_read_path_problem, validate_database_paths
+    from training.config import monitoring_read_path_problem, validate_database_paths
     from database import _db_path
     validate_database_paths(_db_path)
     problem = monitoring_read_path_problem(_db_path)
@@ -294,12 +294,12 @@ def startup():
     finally:
         db.close()
 
-    from rackbook.main import initialize
+    from training.app import initialize
     initialize()
     training_integration.enable()
     if os.environ.get("HEVY_BACKUP_WORKER", "1") != "0":
         # The Hevy backup runs in the background; saving never waits on it (ADR 0003).
-        from rackbook import hevy_backup, hevy_client as training_hevy_client
+        from training import hevy_backup, hevy_api as training_hevy_client
         hevy_backup.start(training_hevy_client.HevyClient)
 
 # --- Sync state (prevents concurrent imports and rate-limits manual triggers) ---
@@ -2961,5 +2961,5 @@ if os.path.isdir(RESOURCES_DIR):
 
 
 # Mounted pages retain their own sqlite3 services and tables.
-from rackbook.main import app as training_app
+from training.app import app as training_app
 app.mount("/training", training_app)

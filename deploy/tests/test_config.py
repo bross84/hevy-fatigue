@@ -103,7 +103,7 @@ class ProductionContract(unittest.TestCase):
 
     def test_second_writer_and_changed_port_are_rejected(self):
         changed = copy.deepcopy(self.config)
-        changed['services']['rackbook'] = {'image': 'old-logger'}
+        changed['services']['old-logger'] = {'image': 'old-logger'}
         changed['services']['hevy-fatigue']['ports'][0]['published'] = '8126'
         errors = checker.validate(changed)
         self.assertIn('$.services', errors)

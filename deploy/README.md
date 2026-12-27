@@ -21,7 +21,7 @@ Do not use either as a substitute for this production file.
 - The published `latest` image and both write-policy flags.
 
 No databases, encryption keys, credentials or backups belong in this directory.
-Old Rackbook is deliberately not a service in this file and stays stopped.
+The old standalone logger is deliberately not a service in this file and stays stopped.
 Cloudflare and Tailscale routing are unchanged, separately managed infrastructure.
 
 ## Read-only validation and comparison

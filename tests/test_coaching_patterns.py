@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 import coaching
 import coaching_stress
 from database import Base, ExerciseMapping, WorkoutLog, WorkoutSession
-from rackbook import database as logger
+from training import storage as logger
 
 DAY = date(2026, 11, 5)
 MONDAY = DAY - timedelta(days=DAY.weekday())

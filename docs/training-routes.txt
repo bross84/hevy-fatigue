@@ -1,4 +1,4 @@
-# Mounted Rackbook route inventory (all paths below /training)
+# Mounted training route inventory (all paths below /training)
 POST /training/session-checkins
 POST /training/session-advice
 POST /training/session-advice/{recommendation_id}/decisions

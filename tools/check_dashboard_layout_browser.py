@@ -76,7 +76,7 @@ with (OUT / 'preview.log').open('w', encoding='utf-8') as log:
             # no external network or fake chart renderer is involved.
             def external(route):
                 if '/chart.js@4.4.0/' in route.request.url:
-                    code = (ROOT/'rackbook/static/vendor/chart-4.4.0.umd.js').read_text(encoding='utf-8')
+                    code = (ROOT/'training/static/vendor/chart-4.4.0.umd.js').read_text(encoding='utf-8')
                     route.fulfill(body=code+'\nChart.defaults.animation=false;', content_type='text/javascript')
                 else:
                     route.fulfill(content_type='text/javascript',body='window.marked={parse:s=>s};')
