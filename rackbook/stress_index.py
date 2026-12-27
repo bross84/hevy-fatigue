@@ -18,7 +18,7 @@ from statistics import median
 
 from .local_day import local_day, local_today
 
-MODEL_VERSION = "rackbook-stress-v2"
+MODEL_VERSION = "training-stress-v2"
 BASELINE_DAYS = 56
 REFERENCE_DAYS = 84
 ESTIMATED_RPE = 5.0

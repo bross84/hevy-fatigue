@@ -50,7 +50,7 @@ class PureStressEvidenceTests(TestCase):
         coaching_stress.attach(exercises, ordered, DAY)
         stress = exercises['sq']['stress']
         expected = stress_index.session_score([dict(weight_kg=100, reps=5, rpe=8)] * 3)
-        self.assertEqual('rackbook-stress-v2', stress['model_version'])
+        self.assertEqual('training-stress-v2', stress['model_version'])
         self.assertEqual(1, stress['scored_sessions'])
         self.assertAlmostEqual(expected['total'], stress['latest_session']['total'], places=2)
         self.assertEqual(3, stress['latest_session']['sets'])
@@ -152,7 +152,7 @@ class ReportIntegrationTests(TestCase):
 
     def test_brief_tells_the_coach_how_to_use_stress(self):
         brief = ' '.join(coaching.BRIEF.split())
-        for phrase in ('Rackbook stress index', 'Never add stress across movements',
+        for phrase in ('training stress index', 'Never add stress across movements',
                        'never call it a recovery limit, fatigue measurement or optimal zone',
                        'not a reason by itself to add or remove work'):
             self.assertIn(phrase, brief)

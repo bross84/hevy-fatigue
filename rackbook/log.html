@@ -1534,7 +1534,7 @@
           }
           const mark = el("button", "wide", "Mark already completed"); mark.type = "button";
           mark.addEventListener("click", async () => {
-            if (!confirm("Mark " + selected.name + " as already completed? This only updates Rackbook's plan progress; it does not create or change a Hevy workout.")) return;
+            if (!confirm("Mark " + selected.name + " as already completed? This only updates your plan progress; it does not create or change a Hevy workout.")) return;
             mark.disabled = true; select.disabled = true; daySelect.disabled = true;
             if (start) start.disabled = true;
             try {

@@ -19,7 +19,7 @@ WINDOWS_SHOWN = 9        # the latest window (the last 7 days) and the eight bef
 MIN_TYPICAL_WINDOWS = 4
 WEIGHT_TOLERANCE = .01   # mapping percentages must sum to 1.0 within this
 DESCRIPTION = (
-    'Rackbook stress index: a descriptive per-movement training-dose estimate relative to an '
+    'Training stress index: a descriptive per-movement training-dose estimate relative to an '
     'estimated max, split into central (mechanical) and peripheral (metabolic) parts. Totals are '
     'comparable only within one movement. They are not recovery limits, fatigue measurements or '
     'optimal zones, and are not additive across different movements.')
@@ -36,7 +36,7 @@ LIMITATIONS = (
     'days ending on the report date, not calendar weeks; the latest window is the last 7 days. Attributed '
     'totals are not recovery limits.')
 PATTERN_DESCRIPTION = (
-    'Rackbook stress index attributed to knee, hip, push, pull and arms from the exercise mapping percentages, '
+    'Training stress index attributed to knee, hip, push, pull and arms from the exercise mapping percentages, '
     'summed over rolling 7-day windows. This is a different quantity from the host Pattern Stress card '
     '(ATL/CTL, soreness).')
 

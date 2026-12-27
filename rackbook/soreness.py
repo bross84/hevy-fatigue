@@ -23,7 +23,7 @@ def read(workout_id: str) -> dict:
         row = conn.execute("SELECT * FROM session_soreness WHERE hevy_workout_id = ?", (workout_id,)).fetchone()
         saved = conn.execute("SELECT workout_start FROM logged_sets WHERE hevy_workout_id = ? LIMIT 1", (workout_id,)).fetchone()
     if row is None and saved is None:
-        raise ValueError("No local record for this workout. Soreness editing is available for workouts saved through Rackbook.")
+        raise ValueError("No local record for this workout. Soreness editing is available for workouts saved in this app.")
     return {key: {"level": row[key] if row else None, "pain": bool(row[key + "_pain"]) if row else False}
             for key in ("squat", "bench_press", "deadlift")}
 
@@ -35,7 +35,7 @@ def update(workout_id: str, ratings: dict) -> dict:
         row = conn.execute("SELECT * FROM session_soreness WHERE hevy_workout_id = ?", (workout_id,)).fetchone()
         saved = conn.execute("SELECT workout_start FROM logged_sets WHERE hevy_workout_id = ? LIMIT 1", (workout_id,)).fetchone()
         if row is None and saved is None:
-            raise ValueError("No local record for this workout. Soreness editing is available for workouts saved through Rackbook.")
+            raise ValueError("No local record for this workout. Soreness editing is available for workouts saved in this app.")
         current = {key: {"level": row[key] if row else None, "pain": bool(row[key + "_pain"]) if row else False}
                    for key in ("squat", "bench_press", "deadlift")}
         for key, value in ratings.items():

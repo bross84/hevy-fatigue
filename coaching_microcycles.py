@@ -14,7 +14,7 @@ from math import isfinite
 
 from exercise_metrics import load_trend
 
-VERSION = 'rackbook-microcycles-v1'
+VERSION = 'training-microcycles-v1'
 MAX_MICROCYCLES = 6        # one six-week block
 MAX_SUMMARY = 8
 NAME_CHARS = 40
