@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../static/exercise-text.js'), 'utf8');
-const trends = fs.readFileSync(path.join(__dirname, '../rackbook/static/exercise-trends.js'), 'utf8');
+const trends = fs.readFileSync(path.join(__dirname, '../training/static/exercise-trends.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../static/index.html'), 'utf8');
 const ctx = vm.createContext({});
 vm.runInContext(trends + ';' + source, ctx);

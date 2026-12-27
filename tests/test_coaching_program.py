@@ -3,7 +3,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import coaching
-from rackbook import program_setup
+from training import program_setup
 
 
 def facts(**changes):

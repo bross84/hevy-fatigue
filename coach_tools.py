@@ -16,8 +16,8 @@ import sqlite3
 
 import coaching
 import coaching_agent
-from rackbook import local_day
-from rackbook.config import database_path
+from training import local_day
+from training.config import database_path
 
 PLAN_LIMIT = 12            # plans listed by current_block, active and newest first
 SESSION_LIMIT = 20         # most sessions recent_sessions will return

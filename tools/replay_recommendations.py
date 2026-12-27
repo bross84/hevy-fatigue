@@ -130,12 +130,15 @@ def report(folder):
         return json.loads((folder/name).read_text(encoding='utf-8'))
     checkins, workouts = read('hevy-readiness.json'), read('hevy-workouts.json')
     rows = replay(checkins, workouts, read('hevy-combined-history.json'))
-    trial = read('rackbook-trial-dashboard.json')
+    trial_file = 'training-trial-dashboard.json'
+    if not (folder/trial_file).exists():
+        trial_file = 'rackbook-trial-dashboard.json'  # exports saved before the logger was renamed
+    trial = read(trial_file)
     summary = {key:metrics(rows,key) for key in ('current_band','smooth_band','guarded_band')}
     completed = [r for r in trial['entries'] if r['status'] == 'completed']
     summary['replay'] = dict(model_version=VERSION, source_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         segment_starts=sum(r['segment_start'] for r in rows), missing_days=sum(r['current_band'] is None for r in rows))
-    summary['rackbook'] = dict(total=len(trial['entries']), completed=len(completed),
+    summary['training'] = dict(total=len(trial['entries']), completed=len(completed),
         classified=sum(r.get('observed') != 'unclassified' and r.get('observed') is not None for r in completed),
         eligible_predictions=sum(c['eligible_predictions'] for c in trial['cohorts']))
     (folder/'replay-summary.json').write_text(json.dumps(summary,indent=2),encoding='utf-8')
@@ -167,11 +170,11 @@ def report(folder):
         '- This isolates transition behavior; it deliberately retains the legacy tonnage signal, weights, caps and thresholds. It does not fix their physiological or modality limitations.',
         '- Stability is not predictive accuracy. More conservative days and delayed recovery may be unnecessary warnings. This replay does not validate the candidate.',
         '- Joint concerns remain separate; candidate labels must not override them. Missing individual ratings invalidate the offline score, although the live legacy model may default them to zero.',
-        '', '## Rackbook assimilation', '',
-        f'{len(trial["entries"])} records; {len(completed)} completed; {summary["rackbook"]["classified"]} classified outcomes; {summary["rackbook"]["eligible_predictions"]} eligible predictions.',
+        '', '## Training app assimilation', '',
+        f'{len(trial["entries"])} records; {len(completed)} completed; {summary["training"]["classified"]} classified outcomes; {summary["training"]["eligible_predictions"]} eligible predictions.',
         'Frozen daily bridge values were available in all five completed records. Reasons include fewer than three comparable exposures, insufficient spacing/workload history, and unresolved related-movement mappings. These are evidence gaps, not measured prediction failures.',
         'The current trial is shared-trial-v0. Do not relabel its frozen predictions or blend daily recommendations into its movement-performance accuracy denominator.',
-        'A future shadow arm should record this candidate under its own version, with input cutoff/time, source hashes, state, gaps and proposed action. Link by exact workout and exercise IDs; preserve Rackbook exact weights, RPE and TS flags.',
+        'A future shadow arm should record this candidate under its own version, with input cutoff/time, source hashes, state, gaps and proposed action. Link by exact workout and exercise IDs; preserve exact local weights, RPE and TS flags.',
         'Continue collecting matched strength/hypertrophy outcomes separately. Neither smoother recommendations nor sparse unclassified outcomes justify retiring either app.',
         '', 'Full per-day values: `daily-replay.csv`; counts: `replay-summary.json`; acquisition metadata: `provenance.json`.']
     (folder/'report.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')

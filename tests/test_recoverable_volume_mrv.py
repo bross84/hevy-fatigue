@@ -18,8 +18,8 @@ from sqlalchemy.pool import StaticPool
 import muscle_groups
 import recoverable_volume
 from database import Base, DailyReadiness, ExerciseMapping
-from rackbook import database as logger
-from rackbook import mesocycles
+from training import storage as logger
+from training import mesocycles
 
 mrv_ranges = recoverable_volume.mrv_ranges
 

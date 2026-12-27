@@ -10,7 +10,7 @@ from hevy_client import HevyClient
 from rpe_table import calculate_e1rm, seed_rpe_table
 from exercise_classifier import classify_exercise, ensure_exercise_mapped
 from datetime import datetime, timezone
-from rackbook.local_day import local_day
+from training.local_day import local_day
 from sqlalchemy import func
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
@@ -54,7 +54,7 @@ def logged_session_rpe(workout_id):
         return None
     import sqlite3
     from contextlib import closing
-    from rackbook.config import database_path
+    from training.config import database_path
     try:
         with closing(sqlite3.connect(database_path().as_uri() + '?mode=ro', uri=True, timeout=2)) as conn:
             row = conn.execute('SELECT rpe FROM session_rpe WHERE hevy_workout_id=?', (workout_id,)).fetchone()

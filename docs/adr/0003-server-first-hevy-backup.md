@@ -53,7 +53,7 @@ rewritten. The **Hevy link** is the Hevy ID stored next to a record key once Hev
 Columns named `hevy_workout_id` in the logging tables, and `WorkoutSession.hevy_workout_id` / `WorkoutLog.workout_id` in the
 host, keep their names and now hold the record key. Renaming them would touch dozens of queries for no gain. Only code that
 calls Hevy or matches Hevy's own history needs a real Hevy ID, and it translates the record key through the link
-(`rackbook/hevy_links.py`).
+(`training/hevy_links.py`).
 
 ## Consequences
 
@@ -74,7 +74,7 @@ The same rule applies to new exercises: saved here first, usable at once, copied
   key. Only code that talks to Hevy translates, through `local_exercises.hevy_id_for_key` / `key_for_hevy_id`
   (workout bodies, `exercise_history`, Hevy edits coming back). A local-only exercise has local history only and Hevy is
   not asked about it.
-- **Backup of an exercise** (`rackbook/exercise_backup.py`) has the workout backup's states (`queued`, `sending`,
+- **Backup of an exercise** (`training/exercise_backup.py`) has the workout backup's states (`queued`, `sending`,
   `backed_up`, `needs_check`, `rejected`, `off`) and rules. It is create-only: Hevy has no update or delete for
   templates. The worker reads Hevy's catalog first (read-only, stored as `before_ids`), claims `sending` and commits,
   then posts. A refused request is `rejected` with Hevy's reason; a name Hevy already has is `rejected` without a post;
@@ -94,7 +94,7 @@ The same rule applies to new exercises: saved here first, usable at once, copied
 ## Phase 3: local reads and the Hevy switch (2026-12-06, #145)
 
 - **Reads come from this server.** `GET /hevy/workouts` (Recent) and every history read (exercise state, progress, stress,
-  the dashboard stress history) no longer call Hevy. `rackbook/host_reader.py` merges workouts recorded here (read from
+  the dashboard stress history) no longer call Hevy. `training/host_reader.py` merges workouts recorded here (read from
   `logged_sets`, so exact RPEs and warm-ups show) with Hevy-only history. Hevy-only history lives in the host tables;
   the host registers `host_history.py` with logging at startup (`training_integration.enable`), so logging never imports
   host internals. Without a host there is no provider and only this app's own saves show. A Hevy copy of a workout
@@ -103,7 +103,7 @@ The same rule applies to new exercises: saved here first, usable at once, copied
 - **The picker** reads the local catalog. The worker refreshes it from Hevy every six hours (read-only, only when the
   switch is On); pages never wait on it. The manual refresh and a search miss still ask, and skip while the switch is
   not On.
-- **The switch** (`rackbook/hevy_mode.py`, stored in the logging `app_settings` as `hevy_backup_mode`): `on` (default),
+- **The switch** (`training/hevy_mode.py`, stored in the logging `app_settings` as `hevy_backup_mode`): `on` (default),
   `paused`, `off`. Paused and Off stop every Hevy call from the worker, the catalog refresh, the athlete's Check Hevy /
   Send again / link taps (409), the body-weight sync, the RPE-history import and the dashboard's Hevy import
   (`/api/sync` and `/api/sync/full` return `paused` or `off` before touching or wiping anything; the host reads the mode

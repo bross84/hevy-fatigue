@@ -1,14 +1,14 @@
-"""Read-only Rackbook stress-index evidence for AI coaching reports.
+"""Read-only training stress-index evidence for AI coaching reports.
 
 Pure: no database, Hevy or provider access. It scores the sessions coaching.build_report
-has already merged (local exact sets preferred over imports) with rackbook.stress_index,
+has already merged (local exact sets preferred over imports) with training.stress_index,
 so the coach and the logger/dashboard use one calculation. Descriptive context only.
 """
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from statistics import median
 
-from rackbook import stress_index
+from training import stress_index
 
 RECENT_SESSIONS = 6
 PATTERNS = ('knee', 'hip', 'push', 'pull', 'arms')

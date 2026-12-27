@@ -16,7 +16,7 @@ import coaching_provider
 import main
 import program_setup_draft as draft
 from database import Base
-from rackbook import database as logger
+from training import storage as logger
 
 ENDPOINT = dict(label='TestAI', url='https://provider.test/v1/chat/completions', saved_model='test/model')
 CONJUGATE = {

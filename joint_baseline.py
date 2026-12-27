@@ -22,8 +22,8 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel, Field, model_validator
 
-from rackbook.config import database_path
-from rackbook.local_day import local_day
+from training.config import database_path
+from training.local_day import local_day
 
 BASELINE_DAYS = 28
 MIN_BASELINE = 7

@@ -26,7 +26,7 @@ import recoverable_volume
 import starting_limits
 import weekly_coaching
 from database import Base, ExerciseMapping
-from rackbook import database as logger
+from training import storage as logger
 
 import test_recoverable_volume_card as card_fixtures
 

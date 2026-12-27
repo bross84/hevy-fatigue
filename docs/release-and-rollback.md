@@ -1,0 +1,85 @@
+# Release and rollback
+
+The current rules. The original switch-over steps and every release note up to 2026-12-26 are history in
+[archive/training-cutover.md](archive/training-cutover.md); the test evidence for them is in
+[archive/training-verification.md](archive/training-verification.md).
+
+## Normal update
+
+1. Finish and save any open workout, and save open plans. Drafts live on the device and cannot be moved.
+2. If the release changes stored data, back up first (below).
+3. On the server:
+
+   ```sh
+   cd /var/lib/docker-data/AppData/hevy-fatigue
+   docker compose pull && docker compose up -d
+   ```
+
+4. Open the dashboard and the Log page and check that the latest workout and the active plan are there.
+
+`deploy/production.compose.yml` is the tracked server configuration. Changes to storage, settings, ports, the network
+or CasaOS metadata go through a GitHub pull request first; `deploy/README.md` has the read-only comparison with the
+server. Never use `down -v`, `docker volume prune` or a volume removal as part of an update.
+
+To stop all Hevy traffic during a release or an outage, use Settings → Hevy backup → Paused. Saves keep working and the
+queue resumes when it is switched On.
+
+## One app process only (#148)
+
+The container must run a single uvicorn process (the Dockerfile `CMD` has no `--workers`). At startup
+`training/workout_saves.initialize()` marks every save still in "sending" as needing a check, which is only right when no
+other process could be mid-save, and the host's sync lock (`main._sync_lock`) lives in one process's memory. Do not add
+`--workers` or run two copies against the same volumes.
+
+## Backups
+
+Back up all of these together, and keep the image that was running with them:
+
+| What | Where in the container |
+| --- | --- |
+| Host database | `/data/hevy_fatigue.db` (`DB_PATH`) |
+| Host encryption key | `/data/app.key` |
+| Logging database | `/training-data/rackbook.db` (`RACKBOOK_DB_PATH`) |
+| Rest-alert key | `/training-data/rest-alert-vapid.pem`, if it exists |
+
+- Copy databases with `python /app/tools/backup_sqlite.py SOURCE NEW_BACKUP`. It includes writes not yet merged into the
+  main file, refuses to overwrite and checks the result. Do not use `cp` on a database that is in use.
+- A host database without its matching key cannot read the saved Hevy and AI keys. If Settings says a saved key can't be
+  read, the wrong key file is mounted: restore the matching file and restart. The saved values are never rewritten.
+- Restrict access to backups and never print the contents of a key file.
+
+## Rollback
+
+1. Run `python -m training.hevy_backup --report` in the running container and note anything not yet backed up to Hevy.
+   Those workouts exist only in the logging database. Images from before 2026-12-26's folder rename use the package's
+   earlier name in that command; see [the archive](archive/README.md#the-old-name).
+2. Start the previous image (a `sha-…` tag) with the **same volumes**. Older images ignore tables and columns they do
+   not know.
+3. **Never restore an older database over newer workouts, check-ins or plan edits.** A backup is for a damaged file, and
+   even then the current file is copied aside first.
+4. Never repost a workout by hand because its backup looks unfinished. Use Check Hevy or Send again on the workout.
+
+## Cloudflare caching
+
+Cloudflare sits in front of the public address. Its Browser Cache TTL (Caching → Configuration) must stay **Respect
+Existing Headers**; the default makes browsers keep old CSS and scripts for up to 4 hours after a release. To check after
+a rebuild or a Cloudflare change, `/static/hevy-sync.js` must arrive with `Cache-Control: no-cache` both on the home
+network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
+
+## Release evidence
+
+New entries go here, newest first.
+
+### Logger folder, file names and docs (2026-12-26, local; #366 stage 2, #313)
+
+- Names, comments and docs only. No migration, setting, filename or data change, so rollback is the previous image. The
+  list of 202 served routes is identical before and after, and `training/hevy_recovery_model.py` keeps its git blob.
+- Windows: host 799 tests (3 more than before), logging 759, deployment 10, all 81 `.cjs`. The same tests fail as before
+  the change: 7 in `test_host_lifespan` (console encoding; they pass with `PYTHONUTF8=1`) and one `test_rest_alerts`
+  error (`pywebpush` not installed locally, #300). In the Docker image both Python suites pass completely, and the
+  write-disabled startup check passes.
+- Mocked browser: 9 of 17 checks pass. The other 8 stop at the same line with the same error on an untouched copy of the
+  code from before the change (#353, #354, #356, #363, #367).
+- Dev container (data copy, port 8136) rebuilt; the dashboard and six training pages answered 200. No workout was saved
+  and no AI message was sent.
+- Not checked: physical device, deployed data.

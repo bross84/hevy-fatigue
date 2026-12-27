@@ -1,14 +1,14 @@
 """Describe your program in words, and the AI fills in the program setup (#323).
 
 The athlete types an overview of their plan; the AI provider saved in Settings answers with a program setup
-as JSON, which this module reads into the same shape the program setup editor uses (rackbook/program_setup.py),
+as JSON, which this module reads into the same shape the program setup editor uses (training/program_setup.py),
 with movements as names. The page matches each name to the athlete's exercise library and leaves any it
 cannot match as a "Choose" movement. Nothing here saves anything: the result lands in the editor unsaved.
 """
 import json
 import re
 
-from rackbook import program_setup
+from training import program_setup
 
 MAX_TEXT_CHARS = 4000
 MAX_TITLES = 3000

@@ -51,7 +51,7 @@ jobs:
           --env HEVY_WRITES_ENABLED=0
           --env PYTHONDONTWRITEBYTECODE=1
           --entrypoint python hevy-fatigue:pr-check
-          -X utf8 -m unittest discover -s rackbook/tests -t .
+          -X utf8 -m unittest discover -s training/tests -t .
 
       - name: Fetch JavaScript test runtime
         run: docker pull node:22-bookworm-slim
@@ -61,7 +61,7 @@ jobs:
           docker run --rm --network none --read-only \
             --mount type=bind,source="$PWD",target=/repo,readonly \
             --workdir /repo node:22-bookworm-slim sh -eu -c '
-              for check in tests/*.cjs rackbook/tests/*.cjs; do
+              for check in tests/*.cjs training/tests/*.cjs; do
                 node "$check"
               done
             '

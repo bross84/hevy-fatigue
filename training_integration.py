@@ -16,10 +16,10 @@ def enable():
     # Logging reads Hevy-only history and recoverable-volume status through these providers,
     # never by importing host tables (ADR 0003, Phase 3; #339).
     import host_history
-    from rackbook import host_reader
+    from training import host_reader
     host_reader.register(host_history)
     import recoverable_volume
-    from rackbook import session_advice
+    from training import session_advice
     session_advice.register_volume_provider(recoverable_volume)
 
 
@@ -28,7 +28,7 @@ def hevy_mode():
     if not _host_started:
         return 'on'
     try:
-        from rackbook import hevy_mode as switch
+        from training import hevy_mode as switch
         return switch.get()
     except Exception:
         logger.error('Could not read the Hevy backup switch; treating it as on')
@@ -60,7 +60,7 @@ def request_monitoring_refresh(workout_id):
                 # Use this run's own outcome (#148). If another sync grabbed the lock
                 # first, its result is not ours: stay pending for a later sync to settle.
                 outcome = main.run_incremental_sync(db)
-                from rackbook.workout_saves import monitoring_status
+                from training.workout_saves import monitoring_status
                 if outcome.get('status') == 'already_running':
                     monitoring_status(workout_id, 'pending')
                     return
@@ -73,7 +73,7 @@ def request_monitoring_refresh(workout_id):
                     db.commit()
                 monitoring_status(workout_id, 'failed' if failed else 'complete' if visible else 'pending')
             except Exception as exc:
-                from rackbook.workout_saves import monitoring_status
+                from training.workout_saves import monitoring_status
                 try:
                     monitoring_status(workout_id, 'pending' if getattr(exc,'status_code',None)==409 else 'failed')
                 except Exception:
@@ -85,11 +85,11 @@ def request_monitoring_refresh(workout_id):
 # ── ADR 0003: record keys, Hevy links, archive ────────────────────────────────
 
 def hevy_decision(workout):
-    """What the importer does with a Hevy workout: (action, record_key). See rackbook.hevy_links.handle_hevy_workout."""
+    """What the importer does with a Hevy workout: (action, record_key). See training.hevy_links.handle_hevy_workout."""
     if not _host_started:
         return 'import', workout.get('id')
     try:
-        from rackbook import hevy_links
+        from training import hevy_links
         return hevy_links.handle_hevy_workout(workout)
     except Exception:
         logger.error('Could not check a Hevy workout against local saves; importing it under its Hevy ID')
@@ -99,7 +99,7 @@ def hevy_decision(workout):
 def record_key_for_hevy(hevy_id):
     if not _host_started:
         return hevy_id
-    from rackbook import hevy_links
+    from training import hevy_links
     return hevy_links.record_key_for_hevy(hevy_id)
 
 
@@ -107,26 +107,26 @@ def hevy_id_for(record_key):
     """The Hevy ID behind a record key (the key itself for an import), or None when Hevy has no copy."""
     if not _host_started:
         return record_key
-    from rackbook import hevy_links
+    from training import hevy_links
     return hevy_links.hevy_id_for(record_key)
 
 
 def link_for_hevy(hevy_id):
     if not _host_started:
         return None
-    from rackbook import hevy_links
+    from training import hevy_links
     return hevy_links.link_for_hevy(hevy_id)
 
 
 def pending_match(workout):
     if not _host_started:
         return None
-    from rackbook import hevy_links
+    from training import hevy_links
     return hevy_links.pending_match(workout)
 
 
 def apply_hevy_update(record_key, workout):
-    from rackbook import hevy_links
+    from training import hevy_links
     return hevy_links.apply_hevy_update(record_key, workout)
 
 
@@ -141,7 +141,7 @@ def record_local_workout(record_key, workout):
         return 'pending'
     from database import SessionLocal
     import importer
-    from rackbook.workout_saves import monitoring_status
+    from training.workout_saves import monitoring_status
     with SessionLocal() as db:
         try:
             importer.apply_local_workout(db, workout, workout_key=record_key)
@@ -161,7 +161,7 @@ def relink(hevy_id, record_key):
     if not _host_started:
         return
     from database import SessionLocal, WorkoutLog, WorkoutSession
-    from rackbook import hevy_links
+    from training import hevy_links
     import importer
     with SessionLocal() as db:
         if hevy_id != record_key:
@@ -178,7 +178,7 @@ def replay_local_workouts(db, canonical_map=None):
     """After a full re-import, re-apply every non-archived app-saved workout from local records (server wins)."""
     if not _host_started:
         return 0
-    from rackbook import hevy_links
+    from training import hevy_links
     import importer
     count = 0
     for key, workout in hevy_links.local_workouts():
@@ -196,7 +196,7 @@ def hevy_deleted(db, hevy_id):
     action, key = 'unlinked', hevy_id
     if _host_started:
         try:
-            from rackbook import hevy_links
+            from training import hevy_links
             action, key = hevy_links.handle_deleted(hevy_id)
         except Exception:
             logger.error('Could not archive the logging side of a workout Hevy deleted')
@@ -213,7 +213,7 @@ def delete_workout(db, key):
     session = db.query(WorkoutSession).filter(WorkoutSession.hevy_workout_id == key).first()
     row = None
     if _host_started:
-        from rackbook import workout_archive
+        from training import workout_archive
         row = workout_archive.archive(key, 'deleted_here')
     if session is None and row is None:
         return None
@@ -236,7 +236,7 @@ def restore_workout(db, key):
     restored = host_archive.restore(db, key)
     logged = False
     if _host_started:
-        from rackbook import workout_archive
+        from training import workout_archive
         try:
             workout_archive.restore(key)
             logged = True
@@ -253,7 +253,7 @@ def list_archived(db):
     items = host_archive.list_archived(db)
     pending = {}
     if _host_started:
-        from rackbook import workout_archive
+        from training import workout_archive
         logged = workout_archive.list_archived()
         pending = {i['key']: i['hevy_delete_pending'] for i in logged}
         known = {i['key'] for i in items}
@@ -268,7 +268,7 @@ def backup_info(record_keys):
     if not _host_started or not record_keys:
         return {}
     try:
-        from rackbook import hevy_links
+        from training import hevy_links
         return hevy_links.backup_info(record_keys)
     except Exception:
         return {}

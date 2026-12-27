@@ -1,4 +1,4 @@
-"""Copy the pictures uploaded on a running install into rackbook/bundled_pictures/, so they ship with the app.
+"""Copy the pictures uploaded on a running install into training/bundled_pictures/, so they ship with the app.
 
     python -m tools.export_pictures [--url http://127.0.0.1:8136/training]
 
@@ -11,7 +11,7 @@ import re
 import urllib.request
 from pathlib import Path
 
-BUNDLE_DIR = Path(__file__).resolve().parents[1] / "rackbook" / "bundled_pictures"
+BUNDLE_DIR = Path(__file__).resolve().parents[1] / "training" / "bundled_pictures"
 
 
 def read_entries(folder: Path) -> list:

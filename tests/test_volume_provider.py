@@ -82,7 +82,7 @@ class MainMuscleStatusCacheTests(unittest.TestCase):
 class EnableRegistersVolumeProviderTests(unittest.TestCase):
     def test_enable_registers_recoverable_volume_with_session_advice(self):
         import training_integration
-        from rackbook import host_reader, session_advice
+        from training import host_reader, session_advice
         saved = (training_integration._host_started, host_reader._provider, session_advice._volume_provider)
 
         def restore():

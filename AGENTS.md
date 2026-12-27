@@ -2,12 +2,12 @@
 
 AGENTS.md and CLAUDE.md contain the same instructions; keep them synchronized.
 Start with docs/hevy-context.md and docs/training-integration.md. Release and
-rollback instructions are in docs/training-cutover.md.
+rollback instructions are in docs/release-and-rollback.md.
 
 ## Application boundaries
 
 - One FastAPI host, vanilla-JavaScript pages, no bundler/framework or redesign.
-- Host monitoring owns SQLAlchemy and DB_PATH. Rackbook logging owns stdlib
+- Host monitoring owns SQLAlchemy and DB_PATH. Training logging owns stdlib
   sqlite3 and RACKBOOK_DB_PATH, mounted at /training. Never merge their tables or
   assign the logging path to DB_PATH. Startup must explicitly initialize both.
 - Preserve host daily/pattern models and Hevy-imported inputs. Exact local RPEs
@@ -51,14 +51,14 @@ source-project edits. Keep old database/key rollback material intact.
 ## Verification and delivery
 
 - python -X utf8 -m unittest discover -s tests
-- python -X utf8 -m unittest discover -s rackbook/tests -t .
+- python -X utf8 -m unittest discover -s training/tests -t .
 - node tests/test_recommendation_ui.cjs
 - node tests/test_draft_transfer.cjs
 - node tests/test_save_recovery_ui.cjs
-- Run every rackbook/tests/*.cjs, Docker build/startup, and mocked browser checks.
+- Run every training/tests/*.cjs, Docker build/startup, and mocked browser checks.
 - Record baseline failures separately; do not weaken behavioral assertions.
 - Report physical-device/deployed-data checks separately from automation.
-- Update context, release evidence and cutover instructions with behavior changes.
+- Update context, release evidence and rollback instructions with behavior changes.
 
 Do not commit or push: the host context reserves commits for Brian's review.
 Use conventional logical commits if that restriction is explicitly lifted.

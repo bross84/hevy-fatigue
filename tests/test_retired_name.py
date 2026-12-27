@@ -1,6 +1,6 @@
-"""The app's former name no longer appears on screen or in what the coach is told (#366, stage 1).
+"""The logger's former name is gone from the project's files, its screens and what the coach is told (#366).
 
-Code comments, the chart helper's name and file or module paths still use it; they change in stage 2.
+The only places that may still use it are listed below. Remove the stage 4 entries when stage 4 lands.
 """
 from datetime import date, datetime, timedelta
 import json
@@ -23,33 +23,96 @@ import coaching_compact
 import main
 import program_setup_draft
 from database import Base, WorkoutLog, WorkoutSession
-from rackbook import database as logger
-from rackbook import main as training
+from training import storage as logger
+from training import app as training
 
 ROOT = Path(__file__).resolve().parent.parent
 RETIRED = 'rack' + 'book'  # in two pieces, so this file does not match its own search
 DAY = date(2026, 11, 5)
 
-# Strings are matched first and kept, so "https://…" inside one is never taken for a comment.
-SCRIPT_TOKEN = re.compile(r'''("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|/\*.*?\*/|//[^\n]*''', re.S)
-SCRIPT_BLOCK = re.compile(r'(<(script|style)\b[^>]*>)(.*?)(</\2>)', re.S | re.I)
-# Names stage 2 changes: the chart helper, and lowercase paths such as name/static/x.js or name.module.
-STAGE_2_NAMES = re.compile(RETIRED.title() + r'Charts\b|\b' + RETIRED + r'(?:/[\w./-]+|\.[a-z_]\w*)')
+# Whole paths that may use it. Nothing else is skipped as a whole.
+ARCHIVE = 'docs/archive/'  # permanent: dated notes keep their original wording
+STAGE_4_FILES = {'tools/verify_production_copy.py', 'docker-compose.cutover-review.yml'}  # stage 4 deletes both
+
+# Exact words that may still appear, and where (None: anywhere).
+ALLOWED = {
+    # Permanent: saved trial records are written and read back with these exact words.
+    'existing_' + RETIRED: {'training/fatigue_trial.py', 'training/fatigue_trial_replay.py'},
+    RETIRED + '-pre-movement': {'training/fatigue_trial.py'},
+    # Permanent: exports saved before the rename still open.
+    RETIRED + '-trial-dashboard.json': {'tools/replay_recommendations.py'},
+    # Until stage 4: the two settings and the history file's name.
+    RETIRED.upper() + '_DB_PATH': None,
+    RETIRED.upper() + '_READ_ONLY_PREVIEW': None,
+    RETIRED + '.db': None,
+}
+
+# Not part of the project: what .gitignore leaves out, and notes kept only on one computer.
+SKIPPED_FOLDERS = {'.git', '.claude', '.venv', '__pycache__', 'artifacts', 'pictures-inbox', 'data/analysis'}
+SKIPPED_FILES = {'.git', '.env', 'HANDOFF.md', 'PLAN.md', 'dev-copy.ps1'}
+SKIPPED_ENDINGS = ('.db', '.log', '.pyc')
 
 
-def without_script_comments(text):
-    return SCRIPT_TOKEN.sub(lambda match: match.group(1) or ' ', text)
+def project_files():
+    """(path from the root, file) for every file in the project, found without git: the image has none."""
+    for folder, folders, names in os.walk(ROOT):
+        base = Path(folder).relative_to(ROOT)
+        folders[:] = sorted(name for name in folders
+                            if name not in SKIPPED_FOLDERS and (base / name).as_posix() not in SKIPPED_FOLDERS)
+        for name in sorted(names):
+            path = (base / name).as_posix()
+            if path not in SKIPPED_FILES and not name.endswith(SKIPPED_ENDINGS):
+                yield path, Path(folder) / name
 
 
-def without_page_comments(text):
-    text = re.sub(r'<!--.*?-->', ' ', text, flags=re.S)
-    return SCRIPT_BLOCK.sub(lambda m: m.group(1) + without_script_comments(m.group(3)) + m.group(4), text)
-
-
-def leftovers(text):
-    """Short excerpts around each remaining use of the former name."""
-    text = STAGE_2_NAMES.sub(' ', text)
+def leftovers(text, path=None):
+    """Short excerpts around each use of the former name that is not an allowed word for this path."""
+    for word, places in ALLOWED.items():
+        if places is None or path in places:
+            text = re.sub(r'(?<![\w-])' + re.escape(word) + r'(?![\w-])', ' ', text)
     return [text[max(0, m.start() - 40):m.end() + 40] for m in re.finditer(RETIRED, text, re.I)]
+
+
+class ProjectFilesTests(TestCase):
+    def test_no_project_file_uses_the_former_name(self):
+        checked = 0
+        for path, file in project_files():
+            if path.startswith(ARCHIVE) or path in STAGE_4_FILES:
+                continue
+            with self.subTest(path=path):
+                self.assertNotIn(RETIRED, path.lower())
+                try:
+                    text = file.read_text(encoding='utf-8')
+                except UnicodeDecodeError:
+                    continue  # pictures
+                checked += 1
+                self.assertEqual([], leftovers(text, path))
+        self.assertGreater(checked, 300)
+
+    def test_every_exception_is_still_needed(self):
+        texts = {}
+        for path, file in project_files():
+            if path.endswith(('.py', '.yml')) or path == 'Dockerfile':
+                texts[path] = file.read_text(encoding='utf-8')
+        for word, places in ALLOWED.items():
+            for place in places or [None]:
+                with self.subTest(word=word, place=place):
+                    found = [path for path, text in texts.items()
+                             if word in text and path not in STAGE_4_FILES and place in (None, path)]
+                    self.assertTrue(found, 'remove this exception')
+        for path in STAGE_4_FILES:
+            self.assertIn(path, texts, 'remove this exception')
+
+    def test_only_the_exact_words_are_allowed(self):
+        name = RETIRED.title()
+        for allowed in (f'os.environ["{RETIRED.upper()}_DB_PATH"]', f'/training-data/{RETIRED}.db',
+                        f'{RETIRED.upper()}_READ_ONLY_PREVIEW=1'):
+            self.assertEqual([], leftovers(allowed), allowed)
+        for refused in (f'from {RETIRED} import app', f'patch("{RETIRED}.database.get_db")', f'{RETIRED}/log.html',
+                        f'{RETIRED.upper()}_DB_PATHS', f'old-{RETIRED}.db', f'{name}Charts.create()', f'<!-- {name} -->',
+                        f'snapshot["existing_{RETIRED}"]', f'{RETIRED}-pre-movement', f'{RETIRED}-trial-dashboard.json'):
+            self.assertEqual(1, len(leftovers(refused)), refused)
+        self.assertEqual([], leftovers(f'snapshot["existing_{RETIRED}"]', 'training/fatigue_trial.py'))
 
 
 def page_urls():
@@ -82,7 +145,7 @@ class ServedPagesTests(TestCase):
         host, logging = page_urls()
         for url in host + logging:
             with self.subTest(url=url):
-                self.assertEqual([], leftovers(without_page_comments(self.get(url))))
+                self.assertEqual([], leftovers(self.get(url)))
 
     def test_scripts_do_not_show_the_former_name(self):
         for folder, prefix in ((ROOT / 'static', '/static/'), (Path(training.PACKAGE_DIR) / 'static', '/training/static/')):
@@ -91,17 +154,7 @@ class ServedPagesTests(TestCase):
             for path in paths:
                 url = prefix + path.relative_to(folder).as_posix()
                 with self.subTest(url=url):
-                    self.assertEqual([], leftovers(without_script_comments(self.get(url))))
-
-    def test_the_search_ignores_comments_and_stage_2_names_but_not_messages(self):
-        name = RETIRED.title()
-        for hidden in (f'<!-- {name} --><p>Hi</p>', f'<script>// {name}\nrun()</script>', f'<script>/* {name}\n */</script>',
-                       f'<script>{name}Charts.create()</script>', f'<style>/* {name} */</style>'):
-            self.assertEqual([], leftovers(without_page_comments(hidden)), hidden)
-        for shown in (f'<p>Saved in {name}</p>', f'<script>confirm("Only {name}\'s plan")</script>',
-                      f"<script>say('see https://example.test/ or {name}')</script>", f'<script>say(`{name} rules`)</script>',
-                      f'<p title="{RETIRED}">Hi</p>'):
-            self.assertEqual(1, len(leftovers(without_page_comments(shown))), shown)
+                    self.assertEqual([], leftovers(self.get(url)))
 
 
 class CoachTests(TestCase):

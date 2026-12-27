@@ -32,7 +32,7 @@ If the spec is unclear: ask one focused question and stop. Escalate to Brian if 
 - [ ] Run `read/problems` to catch linter errors.
 - [ ] Run gate tests if provided. If a gate fails after three attempts, escalate to the architect.
 - [ ] Delete any gate test files created during this task before marking complete.
-- [ ] Update `docs/hevy-context.md` (and the cutover or integration docs if behaviour changed) to reflect what was built.
+- [ ] Update `docs/hevy-context.md` (and `docs/release-and-rollback.md` or `docs/training-integration.md` if behaviour changed) to reflect what was built.
 - [ ] Record any new tasks or bugs discovered during implementation as GitHub issues. Old plan logs and backlogs are history in `docs/archive/`.
 
 ## Debugging checklist

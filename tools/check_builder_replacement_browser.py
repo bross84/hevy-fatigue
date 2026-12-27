@@ -9,7 +9,7 @@ import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
 from tools.plan_change_preview import app
-from rackbook import plan_changes
+from training import plan_changes
 
 
 def check(browser, origin, width, out):

@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const ctx=vm.createContext({TextDecoder});
-vm.runInContext(fs.readFileSync('rackbook/static/ai-coach.js','utf8')+';this.stream=AICoach;',ctx);
+vm.runInContext(fs.readFileSync('training/static/ai-coach.js','utf8')+';this.stream=AICoach;',ctx);
 const response=chunks=>{let i=0;return {body:{getReader:()=>({read:async()=>i<chunks.length?{done:false,value:Buffer.from(chunks[i++])}:{done:true}})}};};
 const delta=text=>'data: '+JSON.stringify({choices:[{delta:{content:text}}]})+'\n\n';
 (async()=>{

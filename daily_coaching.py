@@ -8,7 +8,7 @@ from database import DailyReadiness, CoachingConversation
 import coaching
 import coaching_volume
 import joint_baseline
-from rackbook.local_day import local_today
+from training.local_day import local_today
 
 
 DAILY_MICROCYCLES = 4

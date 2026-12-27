@@ -12,7 +12,7 @@ import coaching_digest as digest
 import main
 import test_coaching as base
 from database import DailyReadiness
-from rackbook import database as logger
+from training import storage as logger
 
 
 class SetTextTests(TestCase):

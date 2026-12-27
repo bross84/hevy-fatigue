@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const ctx=vm.createContext({});
-vm.runInContext(fs.readFileSync('rackbook/static/app-menu.js','utf8')+';this.menu=AppMenu;',ctx);
+vm.runInContext(fs.readFileSync('training/static/app-menu.js','utf8')+';this.menu=AppMenu;',ctx);
 const groups=JSON.parse(JSON.stringify(ctx.menu.groups.map(g=>({name:g.name,items:g.items.map(i=>({label:i.label,href:i.href}))}))));
 
 // The dashboard keeps its own sidebar (tab buttons and badges); it must list exactly the same menu.
@@ -17,7 +17,7 @@ assert.deepEqual(host,groups,'dashboard sidebar matches the shared menu definiti
 // Every logger page draws its menu from the shared script; none keeps a hand-written copy.
 // Log keeps its own sidebar markup; every other page gets the shared shell (Menu button below 1100px,
 // left sidebar from 1100px). Docs and Diagnostics are host pages that load the same script.
-const pages={'rackbook/log.html':'sidebar','rackbook/mesocycles.html':'shell','rackbook/progress.html':'shell','rackbook/stress.html':'shell','rackbook/rpe_charts.html':'shell','rackbook/trial.html':'shell','rackbook/pictures.html':'shell','static/docs.html':'shell','static/diagnostic.html':'shell'};
+const pages={'training/log.html':'sidebar','training/mesocycles.html':'shell','training/progress.html':'shell','training/stress.html':'shell','training/rpe_charts.html':'shell','training/trial.html':'shell','training/pictures.html':'shell','static/docs.html':'shell','static/diagnostic.html':'shell'};
 for(const [file,variant] of Object.entries(pages)){
   const text=fs.readFileSync(file,'utf8');
   const navs=[...text.matchAll(/<nav class="app-nav"[\s\S]*?<\/nav>/g)].map(m=>m[0]);

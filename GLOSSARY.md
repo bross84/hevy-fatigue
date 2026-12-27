@@ -173,15 +173,15 @@ _Avoid_: Deleted workout, soft-deleted workout
 
 ## Two apps in one repo
 
-The repo holds two applications served by one FastAPI host, and several file names repeat between them. The root file belongs to the host; the `rackbook/` file belongs to the training app.
+The repo holds two applications served by one FastAPI host, each with its own files. Files at the repo root belong to the host; files in `training/` belong to the training app.
 
 **Host app**:
 Hevy Fatigue monitoring at the repo root: daily check-ins, Hevy imports, the dashboard, the AI Coach and its settings. Its files are `main.py`, `database.py` (SQLAlchemy, `DB_PATH`) and `hevy_client.py`.
 _Avoid_: Backend, server (both apps run on the same server)
 
 **Training app**:
-The workout logger mounted at `/training` (historically called Rackbook): the Log, Microcycles, Recent, Progress, Stress and RPE Charts pages. Its files are `rackbook/main.py`, `rackbook/database.py` (stdlib sqlite3, `RACKBOOK_DB_PATH`) and `rackbook/hevy_client.py`. The two databases are never merged.
-_Avoid_: Logger backend, Rackbook container (it no longer runs on its own)
+The workout logger mounted at `/training`: the Log, Microcycles, Recent, Progress, Stress and RPE Charts pages. Its files are `training/app.py`, `training/storage.py` (stdlib sqlite3, `RACKBOOK_DB_PATH`) and `training/hevy_api.py`. The two databases are never merged.
+_Avoid_: Logger backend, Logger container (it does not run on its own)
 
 ## Words that mean different things
 
@@ -190,10 +190,10 @@ The host's whole-body readiness picture from check-ins and imported training loa
 _Avoid_: Fatigue (unqualified)
 
 **Movement fatigue observations**:
-The training app's per-movement trend rules in `rackbook/fatigue.py` (TS trend tracker), with comparability checks in `fatigue_context.py` and reviewed workload links in `fatigue_relationships.py`. Descriptive only; they never change prescriptions.
+The training app's per-movement trend rules in `training/fatigue.py` (TS trend tracker), with comparability checks in `fatigue_context.py` and reviewed workload links in `fatigue_relationships.py`. Descriptive only; they never change prescriptions.
 _Avoid_: Fatigue score, daily fatigue
 
 **Model trial**:
-The optional blinded comparison of a shared performance model, in `rackbook/fatigue_trial.py` with its `_legacy`, `_replay` and `_smoother` helpers. Frozen trial records are never regenerated.
+The optional blinded comparison of a shared performance model, in `training/fatigue_trial.py` with its `_legacy`, `_replay` and `_smoother` helpers. Frozen trial records are never regenerated.
 _Avoid_: Fatigue model, daily fatigue
 

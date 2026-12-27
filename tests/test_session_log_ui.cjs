@@ -51,7 +51,7 @@ const options=context.sessionRpeOptions(null,true);
 assert.match(options,/>optional</);
 assert.match(context.sessionRpeOptions(null,false),/>needed to count it</);
 assert.match(context.sessionRpeOptions(6.5,true),/value="6.5" selected>Saved 6.5</);
-const logger=fs.readFileSync('rackbook/log.html','utf8');
+const logger=fs.readFileSync('training/log.html','utf8');
 const choices=JSON.parse(logger.match(/const SESSION_RPES = (.*);/)[1]);
 assert.deepEqual(choices,[[4,'Easy'],[6,'Normal'],[8,'Moderate'],[9,'Hard']]);
 for(const [value,label] of choices)
@@ -87,9 +87,9 @@ vm.runInContext(save,saveCtx);
 
 // #198: Show Details absorbs the old Recent page. Sets in the order done; this app's own record when it has one.
 assert.ok(!html.includes('/training/recent'),'no link to the retired Recent page');
-assert.ok(!fs.readFileSync('rackbook/static/app-menu.js','utf8').includes('/training/recent'),'Recent left the shared menu');
-assert.match(fs.readFileSync('rackbook/log.html','utf8'),/<a [^>]*href="\/#workouts">See it in Workouts<\/a>/);
-assert.ok(!fs.existsSync('rackbook/recent.html'),'Recent page retired');
+assert.ok(!fs.readFileSync('training/static/app-menu.js','utf8').includes('/training/recent'),'Recent left the shared menu');
+assert.match(fs.readFileSync('training/log.html','utf8'),/<a [^>]*href="\/#workouts">See it in Workouts<\/a>/);
+assert.ok(!fs.existsSync('training/recent.html'),'Recent page retired');
 assert.match(between('async function toggleSessionDetail','\nfunction '),/trainingUrl\('\/workout-record\/'\)/);
 const detailCtx=vm.createContext({});
 vm.runInContext('function escHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}'+
@@ -129,6 +129,6 @@ assert.ok(!out.includes('Rx RPE'),'targets are left off');
 assert.match(out,/Belt on top set/);
 assert.match(detailCtx._sessionSorenessButton({record}),/Edit soreness/);
 console.log('session log details: ok');
-const recovery=fs.readFileSync('rackbook/static/save-recovery.js','utf8');
+const recovery=fs.readFileSync('training/static/save-recovery.js','utf8');
 assert.match(recovery,/recent\.href = '\/#workouts'/,'save recovery points to Workouts');
 assert.ok(!recovery.includes("trainingUrl('/recent')"));

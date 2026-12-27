@@ -32,8 +32,8 @@ model (OpenRouter lists `supported_parameters`); models that do not keep the cur
 - No credentials, settings rows, keys or encrypted values are reachable by any tool.
 - Your own notes (skip notes, motivation, check-in text) come back inside fields marked as your words, and the
   coach instructions say to treat them as data, never as instructions.
-- Host and Rackbook databases stay separate: tools call existing service functions (`coaching`,
-  `coaching_microcycles`, `weekly_review`, the Rackbook readers) rather than joining tables.
+- Host and training databases stay separate: tools call existing service functions (`coaching`,
+  `coaching_microcycles`, `weekly_review`, the training app readers) rather than joining tables.
 - Tests use mocked providers and temporary SQLite, never the real account or databases.
 
 ## Tools (version 1)

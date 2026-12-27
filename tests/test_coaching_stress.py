@@ -15,8 +15,8 @@ from sqlalchemy.pool import StaticPool
 import coaching
 import coaching_stress
 from database import Base, WorkoutLog, WorkoutSession
-from rackbook import database as logger
-from rackbook import stress_index
+from training import storage as logger
+from training import stress_index
 
 DAY = date(2026, 11, 5)
 

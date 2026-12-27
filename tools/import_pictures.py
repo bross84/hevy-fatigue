@@ -1,10 +1,10 @@
-"""Turn original picture files into shipped exercise pictures in rackbook/bundled_pictures/.
+"""Turn original picture files into shipped exercise pictures in training/bundled_pictures/.
 
     python -m tools.import_pictures plan.json [--url http://127.0.0.1:8136/training]
 
 ``plan.json`` is ``[{"exercise": "Bench Press (Barbell)", "finish": "path", "start": "path or null"}, ...]``. Exercise
 names are checked against a running install. Needs Pillow, which the app itself does not. Originals that were imported
-move to a ``done`` folder beside them. The resizing matches rackbook/static/exercise-pictures.js.
+move to a ``done`` folder beside them. The resizing matches training/static/exercise-pictures.js.
 """
 import argparse
 import io

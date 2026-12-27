@@ -7,11 +7,11 @@ fallback to Hevy's own stored muscles) into credited working sets per muscle, an
 status ('set' / 'fallback' / 'unmapped') the mapping-card UI and the microcycle-setup
 note both show.
 
-Reading Hevy's stored primary/other muscles means reading rackbook (logging) storage
+Reading Hevy's stored primary/other muscles means reading logging storage
 read-only, which host modules already do for Hevy-only workouts (see host_history.py)
 and joint evidence (joint_baseline.py). Logging never imports this module or any other
 host code; it learns the status through the provider host_history registers with
-rackbook.host_reader at startup (training_integration.enable).
+training.host_reader at startup (training_integration.enable).
 """
 from __future__ import annotations
 
@@ -129,7 +129,7 @@ def hevy_muscle_lookup_by_title(titles) -> dict:
         return {}
     out: dict = {}
     try:
-        from rackbook.config import database_path
+        from training.config import database_path
         with closing(sqlite3.connect(database_path().as_uri() + '?mode=ro', uri=True, timeout=2)) as conn:
             for title, primary, other_json in conn.execute(
                 "SELECT title, primary_muscle, other_muscles FROM local_exercises WHERE primary_muscle IS NOT NULL"

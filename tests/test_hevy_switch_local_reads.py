@@ -19,8 +19,8 @@ import importer
 import host_archive
 import training_integration
 from database import SessionLocal, WorkoutLog, WorkoutSession, ArchivedWorkout
-from rackbook import main as training, workout_saves, hevy_backup, hevy_links
-from rackbook.database import get_db
+from training import app as training, workout_saves, hevy_backup, hevy_links
+from training.storage import get_db
 
 main.startup()
 remote = Mock()
@@ -73,7 +73,7 @@ def sets(key):
 OLD = {'id': 'hv-1', 'title': 'Old Hevy', 'start_time': '2026-09-20T10:00:00Z', 'end_time': '2026-09-20T11:00:00Z',
        'exercises': [{'title': 'Squat', 'exercise_template_id': 'sq', 'sets': [
            {'index': 1, 'type': 'normal', 'weight_kg': 100, 'reps': 5, 'rpe': 8}]}]}
-from rackbook import hevy_mode, host_reader
+from training import hevy_mode, host_reader
 
 sync_events()  # the first sync is a full import; later ones read the events feed
 '''

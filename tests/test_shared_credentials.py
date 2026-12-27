@@ -12,8 +12,8 @@ from sqlalchemy.orm import sessionmaker
 
 import credentials
 from database import Base,AppSetting
-from rackbook import hevy_client as training_client
-from rackbook.database import init_db,get_db
+from training import hevy_api as training_client
+from training.storage import init_db,get_db
 
 
 class SharedCredentialTests(unittest.TestCase):
@@ -89,7 +89,7 @@ class SharedCredentialTests(unittest.TestCase):
 
     def test_settings_routes_report_unreadable_key_without_failing(self):
         import main
-        from rackbook import main as training_main
+        from training import app as training_main
         credentials.save_api_key('fake-saved-credential')
         self._key_path().write_bytes(Fernet.generate_key());self._reload_key_file()
         with self.session() as db:

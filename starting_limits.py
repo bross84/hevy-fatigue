@@ -15,7 +15,7 @@ import math
 import muscle_groups
 import recoverable_volume
 from database import AppSetting
-from rackbook import local_day
+from training import local_day
 
 SETTING_KEY = 'starting_limits_v1'
 MAX_SETS = 60

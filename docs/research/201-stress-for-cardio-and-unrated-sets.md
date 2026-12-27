@@ -114,7 +114,7 @@ Whole-body (central) stress = intensity² × reps, and muscular (peripheral) str
   - Return counts of unrated and left-out sets per session.
 - `srpe_modifier.py`: no change.
 - Session Log UI: show "N sets unrated / not scored". A mockup is needed first.
-- Docs: update `docs/hevy-context.md`, release evidence and `docs/training-cutover.md` when built.
+- Docs: update `docs/hevy-context.md`, release evidence and `docs/release-and-rollback.md` when built.
 - No heart-rate work.
 
 ## Open questions for Brian

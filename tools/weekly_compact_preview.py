@@ -2,7 +2,7 @@
 from tools.coaching_preview import app, main
 from tools.preview_app import preview_seed
 from tools.weekly_review_fixture import seed_completed_week
-from rackbook import mesocycles
+from training import mesocycles
 import weekly_coaching
 import coaching
 
@@ -21,7 +21,7 @@ def seed_large_week():
 
 @app.get('/mock/weekly-size')
 def weekly_size():
-    from rackbook.weekly_call import rollover
+    from training.weekly_call import rollover
     due = rollover()
     with main.SessionLocal() as db:
         raw = weekly_coaching.week_context(weekly_coaching.WeekReviewInput(plan_id=due['source']['id'], kind='call'), db)

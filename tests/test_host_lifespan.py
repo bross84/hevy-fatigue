@@ -23,7 +23,7 @@ class HostLifespanTests(unittest.TestCase):
 from fastapi.testclient import TestClient
 from unittest.mock import patch
 import main
-from rackbook import rest_alerts
+from training import rest_alerts
 
 events = []
 sender = object()
@@ -49,7 +49,7 @@ assert events == ['startup', 'alerts start', 'serving', 'alerts stop'], events
         script = '''
 import importlib, sys
 from fastapi.testclient import TestClient
-from rackbook.database import get_db
+from training.storage import get_db
 
 preview = importlib.import_module('tools.' + sys.argv[1])
 import main
@@ -85,7 +85,7 @@ with TestClient(preview.app) as client:
 from fastapi.testclient import TestClient
 from unittest.mock import patch
 from tools import preview_app
-from rackbook import rest_alerts
+from training import rest_alerts
 
 def fail():
     raise RuntimeError('fixture failure')

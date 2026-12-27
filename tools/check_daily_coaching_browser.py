@@ -27,7 +27,7 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
             context=browser.new_context(viewport=dict(width=390,height=844))
             def external(route):
                 if '/chart.js@4.4.0/' in route.request.url:
-                    route.fulfill(content_type='text/javascript',body=(ROOT/'rackbook/static/vendor/chart-4.4.0.umd.js').read_text(encoding='utf-8')+'\nChart.defaults.animation=false;')
+                    route.fulfill(content_type='text/javascript',body=(ROOT/'training/static/vendor/chart-4.4.0.umd.js').read_text(encoding='utf-8')+'\nChart.defaults.animation=false;')
                 else:route.fulfill(content_type='text/javascript',body='window.marked={parse:s=>s};')
             context.route('https://**/*',external)
             page=context.new_page();errors=[];page.on('pageerror',lambda error:errors.append(str(error)))

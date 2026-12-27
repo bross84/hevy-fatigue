@@ -12,9 +12,9 @@ current muscle splits; nothing here is stored, so a corrected split or a joint-b
 corrects history immediately. Session advice (#339) and the AI coach (#341) may act on this
 provisional status; the athlete's own tap is still required before anything changes.
 
-This is a host module: it reads logging storage read-only through rackbook.config.database_path()
-and reuses rackbook's pure helpers (rackbook.weekly_call._sessions/_finished_at,
-rackbook.stress_index.session_anchor, rackbook.session_advice.BREAK_REST_DAYS) and coaching's
+This is a host module: it reads logging storage read-only through training.config.database_path()
+and reuses the logger's pure helpers (training.weekly_call._sessions/_finished_at,
+training.stress_index.session_anchor, training.session_advice.BREAK_REST_DAYS) and coaching's
 existing session merge (local exact sets preferred over Hevy imports). It reads host exercise
 mappings, check-ins and joint-baseline decisions through the host's own SQLAlchemy session, reusing
 joint_baseline's replay rather than re-implementing it. Logging code never imports this module.
@@ -31,9 +31,9 @@ import database
 import joint_baseline
 import muscle_groups
 from database import DailyReadiness, ExerciseMapping
-from rackbook import local_day, stress_index, weekly_call
-from rackbook.config import database_path
-from rackbook.session_advice import BREAK_REST_DAYS
+from training import local_day, stress_index, weekly_call
+from training.config import database_path
+from training.session_advice import BREAK_REST_DAYS
 
 HARD_SET_RPE = 7.0
 LOOKBACK_DAYS = 60
@@ -623,7 +623,7 @@ def recoverable_volume_replay(db, cutoffs, *, size):
     return [_status_at(sessions, credit_for, cut, size, checkins, joint_above, tm_rows) for cut in cutoffs]
 
 
-# ── Provider for rackbook.session_advice (#339) ───────────────────────────────────────────
+# ── Provider for training.session_advice (#339) ───────────────────────────────────────────
 
 _MUSCLE_STATUS_RANK = {'past_limit': 0, 'near_limit': 1, 'recovering_fine': 2, 'not_enough_data': 3}
 _STATUS_CACHE = {}
@@ -664,7 +664,7 @@ def _cached_status(db, cutoff):
 
 
 def main_muscle_status(title, cutoff):
-    """Provider for rackbook.session_advice (#339): the lift's main-muscle status as of cutoff."""
+    """Provider for training.session_advice (#339): the lift's main-muscle status as of cutoff."""
     with database.SessionLocal() as db:
         credit = credit_lookup(db, [title])(title)
         if not credit:
