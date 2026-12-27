@@ -70,6 +70,21 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### Cleanup after the rename (2026-12-26, local; #366 stage 4, code part)
+
+- Docs, one test and two deleted files only: `docker-compose.cutover-review.yml` and `tools/verify_production_copy.py`,
+  both from the original switch-over. No application code, setting, Compose service, volume, route or stored data
+  changed, so rollback is the previous image.
+- `RACKBOOK_DB_PATH`, `RACKBOOK_READ_ONLY_PREVIEW` and `rackbook.db` are now permanent exceptions in
+  `tests/test_retired_name.py`.
+- Windows: host 799 tests, logging 759, deployment 10, all 81 `.cjs`. The same tests fail as before the change: 7 in
+  `test_host_lifespan` and one `test_rest_alerts` error (#300). In the Docker image both Python suites pass completely,
+  and the write-disabled startup check passes.
+- Mocked browser: 9 of 17 checks pass. The other 8 stop at the same line with the same error as before the change (#353,
+  #354, #356, #363, #367).
+- Dev container (data copy, port 8136) rebuilt; it started and three training addresses answered 200. No workout or AI message sent.
+- Not checked: physical device, deployed data. The server steps of stage 4 are separate and not done.
+
 ### Logger folder, file names and docs (2026-12-26, local; #366 stage 2, #313)
 
 - Names, comments and docs only. No migration, setting, filename or data change, so rollback is the previous image. The

@@ -7,9 +7,8 @@ volumes, the host key path and the already-approved write-enabled state remain:
 `HEVY_WRITES_ENABLED=1`, `RACKBOOK_READ_ONLY_PREVIEW=0`.
 
 The root `docker-compose.yml` remains a development/build configuration with
-workout writes disabled by default. The older `docker-compose.cutover-review.yml`
-is the write-disabled pre-cutover template, not the current production state.
-Do not use either as a substitute for this production file.
+workout writes disabled by default. Do not use it as a substitute for this
+production file.
 
 ## What is tracked
 
@@ -21,7 +20,7 @@ Do not use either as a substitute for this production file.
 - The published `latest` image and both write-policy flags.
 
 No databases, encryption keys, credentials or backups belong in this directory.
-The old standalone logger is deliberately not a service in this file and stays stopped.
+The old standalone logger is not a service in this file.
 Cloudflare and Tailscale routing are unchanged, separately managed infrastructure.
 
 ## Read-only validation and comparison
