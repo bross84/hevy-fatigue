@@ -2667,3 +2667,18 @@ Workouts cards (2026-12-13). Docker mocked preview and Edge at 1100, 375 and 320
   name, the Hevy chip, the Info loop, reduced motion, no sideways overflow.
 - `tools/check_training_browser.py` stops at the known wording check (#354); with that line skipped it stops later at
   the saved-workout lookup, the same as on unchanged `main`.
+
+## Retired name, stage 1 wording (2026-12-26, local; #366)
+
+- Wording only: three pages, three messages, the coach's instructions and stress descriptions, and three version tags
+  (same calculations; old and new tags are paired in `hevy-context.md`). No rename, setting, filename or data change.
+- New: `tests/test_retired_name.py` (served pages and scripts, coach instructions, a fresh report) and a test in
+  `tests/test_coaching.py` that a saved conversation with the old tag and wording is returned unchanged.
+- Python suites: host 796 tests and logging 759, with only the failures recorded before the change: 7 in
+  `test_host_lifespan` (#300) and one `test_rest_alerts` error (`pywebpush` not installed locally). All 81 `.cjs` pass.
+- Mocked browser: 9 of 17 checks pass. The other 8 stop at the same place on an untouched copy of main: dashboard
+  layout (#356), training (#354), recovery (#353), rep range (as #363), and coaching, logger layout, weekly coaching
+  and stabilization (#367).
+- Dev container (data copy, port 8136) rebuilt and started cleanly; six pages answered 200, the reworded text is
+  served and the image reports the new tags. No workout was saved and no AI message was sent.
+- Not checked: a real coach reply, physical device, deployed data.

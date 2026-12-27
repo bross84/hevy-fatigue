@@ -778,8 +778,18 @@ and a separate disclosure accepts the ID of an existing Hevy workout.
 `build_report` evidence, plus a top-level `stress_model` description and two
 limitation notes. It scores the sessions the report has already merged (exact
 local sets replace the matching import) with `rackbook/stress_index.py`
-(`rackbook-stress-v2`), so the coach, `/log` and `/stress` share one calculation.
+(`training-stress-v2`), so the coach, `/log` and `/stress` share one calculation.
 No Hevy request, database write or new table is involved; the module is pure.
+
+Three version tags were renamed on 2026-12-26 (#366). Each old and new tag means the
+same calculation, so evidence under either can be compared directly. Reports saved
+before the rename keep the old tag and wording; nothing rewrites them.
+
+| Old tag (saved reports) | New tag (new reports) | Calculation |
+|---|---|---|
+| `rackbook-stress-v2` | `training-stress-v2` | `rackbook/stress_index.py` |
+| `rackbook-progress-v1` | `training-progress-v1` | `coaching_progress.py` |
+| `rackbook-microcycles-v1` | `training-microcycles-v1` | `coaching_microcycles.py` |
 
 Per movement: model version, `as_of`, scored/unscored session counts, days since
 the last scored exposure, the typical session (median, usual low/high, baseline

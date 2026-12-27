@@ -343,7 +343,7 @@
     const help=el("details"); help.append(el("summary",null,"When interpretations begin"),el("p","note","First collect 12 marked-TS sessions for this movement, at any reps or RPE. At least five sessions in each group of six need BW, soreness and complete sets/reps/RPE, plus soreness at the last three movement sessions. There is no waiting period in weeks."),
       el("p","note","After collection, comparisons use matched medians from the latest six and previous six sessions. The initial flags are a 3% e1RM change and a 1% BW change. Interpretations and set-change suggestions remain provisional; reaching the count does not establish accuracy. Plans are never changed automatically."));
     const source=el("a",null,"Training-load monitoring consensus"); source.href="https://pubmed.ncbi.nlm.nih.gov/28463642/";
-    help.append(source,el("p","note","The collection threshold and suggestion rules are Rackbook heuristics; this source does not validate this algorithm. BW provides context and does not establish why strength changed.")); card.append(help);
+    help.append(source,el("p","note","The collection threshold and suggestion rules are this app's own heuristics; this source does not validate this algorithm. BW provides context and does not establish why strength changed.")); card.append(help);
     if(data.points.length) {
       const history=el("details"); history.append(el("summary",null,"TS, BW and soreness observations"));
       const wrap=el("div","table-scroll"); wrap.tabIndex=0;

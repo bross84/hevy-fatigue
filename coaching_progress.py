@@ -13,7 +13,7 @@ from statistics import median
 
 from rackbook import stress_index
 
-VERSION = 'rackbook-progress-v1'
+VERSION = 'training-progress-v1'
 PERIOD_DAYS = 28            # the last 28 days are compared with the 28 days before
 MIN_RECENT_EXPOSURES = 3
 MIN_PREVIOUS_EXPOSURES = 2

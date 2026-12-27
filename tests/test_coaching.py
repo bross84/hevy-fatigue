@@ -256,6 +256,25 @@ class CoachingTests(TestCase):
         self.assertEqual(len(self.client.get('/api/ai/conversations/'+identity).json()['turns']),2)
         self.assertEqual(self.client.get('/api/ai/conversations').json()[0]['id'],identity)
 
+    def test_a_saved_conversation_keeps_its_old_model_tag_and_wording(self):
+        # #366: new reports use new tags; a saved report is returned exactly as it was stored.
+        old_name='rack'+'book'
+        tag=old_name+'-stress-v2'
+        identity=str(uuid4())
+        evidence=dict(captured_at=coaching.now_iso(),version=coaching.VERSION,references=coaching.REFERENCES,
+                      stress_model=old_name.title()+' stress index: saved wording',
+                      exercises=[dict(exercise_id='sq',title='Squat',stress=dict(model_version=tag,scored_sessions=1))])
+        stored=json.dumps(evidence)
+        self.db.add(CoachingConversation(id=identity,created_at=coaching.now_iso(),evidence=stored))
+        self.db.add(CoachingTurn(id=str(uuid4()),conversation_id=identity,sequence=1,message='Review',response='Scored with '+tag,
+                                 status='complete',model='test/model',created_at=coaching.now_iso()))
+        self.db.commit()
+        saved=self.client.get('/api/ai/conversations/'+identity).json()
+        self.assertEqual(evidence,saved['evidence'])
+        self.assertEqual('Scored with '+tag,saved['turns'][0]['response'])
+        self.db.expire_all()
+        self.assertEqual(stored,self.db.get(CoachingConversation,identity).evidence)
+
     def test_saved_provider_and_model_decide_where_and_what_the_coach_sends(self):
         identity,_=self.create()
         provider,remote=self.provider(['data: [DONE]\n\n'])

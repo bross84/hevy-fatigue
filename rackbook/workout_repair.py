@@ -29,7 +29,7 @@ def missing_rows(workout, existing):
     """Require unique movement/position identities and matching saved anchors."""
     workout_id = workout.get("id")
     if not workout_id or not existing:
-        raise ValueError("Need an identified Hevy workout and existing Rackbook records.")
+        raise ValueError("Need an identified Hevy workout and existing local records.")
     exercises = workout.get("exercises") or []
     ids = [ex["exercise_template_id"] for ex in exercises]
     if len(ids) != len(set(ids)):
