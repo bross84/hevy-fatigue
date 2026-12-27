@@ -18,6 +18,10 @@ The workout logger was a separate app called **Rackbook**. It was imported in Oc
 
 Saved trial records keep the key `existing_rackbook` and the value `rackbook-pre-movement` permanently, because finished and future trials are read back by those exact words.
 
+`RACKBOOK_DB_PATH`, `RACKBOOK_READ_ONLY_PREVIEW` and `rackbook.db` also keep their names on purpose: they name the live training history and the server's settings, and renaming them would put that history at risk for no visible benefit.
+
+Two files from the original switch-over, `docker-compose.cutover-review.yml` and `tools/verify_production_copy.py`, were removed on 2026-12-26 (#366). They remain in git history.
+
 ## Version tags
 
 Three version tags were renamed on 2026-12-26 (#366). Each old and new tag means the same calculation, so evidence under either can be compared directly. Reports saved before the rename keep the old tag and wording; nothing rewrites them.

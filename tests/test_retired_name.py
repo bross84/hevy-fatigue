@@ -1,6 +1,6 @@
 """The logger's former name is gone from the project's files, its screens and what the coach is told (#366).
 
-The only places that may still use it are listed below. Remove the stage 4 entries when stage 4 lands.
+The only places that may still use it are listed below. All of them are permanent.
 """
 from datetime import date, datetime, timedelta
 import json
@@ -32,7 +32,6 @@ DAY = date(2026, 11, 5)
 
 # Whole paths that may use it. Nothing else is skipped as a whole.
 ARCHIVE = 'docs/archive/'  # permanent: dated notes keep their original wording
-STAGE_4_FILES = {'tools/verify_production_copy.py', 'docker-compose.cutover-review.yml'}  # stage 4 deletes both
 
 # Exact words that may still appear, and where (None: anywhere).
 ALLOWED = {
@@ -41,7 +40,7 @@ ALLOWED = {
     RETIRED + '-pre-movement': {'training/fatigue_trial.py'},
     # Permanent: exports saved before the rename still open.
     RETIRED + '-trial-dashboard.json': {'tools/replay_recommendations.py'},
-    # Until stage 4: the two settings and the history file's name.
+    # Permanent: they name the live history file and the server's settings.
     RETIRED.upper() + '_DB_PATH': None,
     RETIRED.upper() + '_READ_ONLY_PREVIEW': None,
     RETIRED + '.db': None,
@@ -77,7 +76,7 @@ class ProjectFilesTests(TestCase):
     def test_no_project_file_uses_the_former_name(self):
         checked = 0
         for path, file in project_files():
-            if path.startswith(ARCHIVE) or path in STAGE_4_FILES:
+            if path.startswith(ARCHIVE):
                 continue
             with self.subTest(path=path):
                 self.assertNotIn(RETIRED, path.lower())
@@ -98,10 +97,8 @@ class ProjectFilesTests(TestCase):
             for place in places or [None]:
                 with self.subTest(word=word, place=place):
                     found = [path for path, text in texts.items()
-                             if word in text and path not in STAGE_4_FILES and place in (None, path)]
+                             if word in text and place in (None, path)]
                     self.assertTrue(found, 'remove this exception')
-        for path in STAGE_4_FILES:
-            self.assertIn(path, texts, 'remove this exception')
 
     def test_only_the_exact_words_are_allowed(self):
         name = RETIRED.title()

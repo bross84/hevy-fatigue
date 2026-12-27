@@ -208,12 +208,11 @@ Final results and remaining checks up to 2026-12-26 are recorded in
 rules are in [release-and-rollback.md](release-and-rollback.md). The original draft transfer and switch steps are in
 [archive/training-cutover.md](archive/training-cutover.md).
 
-The snapshot-specific `tools/verify_production_copy.py` verifies the operator's
-20261101T025736Z backup hashes, starts disposable copies twice, fingerprints all
-existing rows and compares full host outputs against archived deployed code at
-three fixed dates. Run it only with networking disabled and read-only input
-mounts; private working copies/reports belong outside Git. Production preflight
-passed; final writer-quiesced backups remain a separate cutover requirement.
+Before the original switch-over, a one-time check verified the operator's
+20261101T025736Z backup hashes, started disposable copies twice, fingerprinted all
+existing rows and compared full host outputs against archived deployed code at
+three fixed dates. It ran with networking disabled and read-only input mounts, and
+passed. Private working copies/reports belong outside Git.
 
 Latest review: preview middleware now matches app-relative paths for mounted
 and nested logging requests, rejecting preview writes before the client/journal

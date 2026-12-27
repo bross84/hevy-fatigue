@@ -210,9 +210,9 @@ the user's hevy-phase1-verification directory. No deployment occurred; final
 quiesced backups and the remaining cutover gates still apply. See the release
 evidence in archive/training-verification.md for the explained RPE CSV fingerprint change.
 
-The write-disabled cutover-review Compose override pins discovered external
-volumes/network and requires a reviewed image. Local and homelab merged config
-rendering passed (homelab Compose v5.4.0, exit code 0); CasaOS metadata is inherited
+The write-disabled Compose override written for the original switch-over pinned the
+discovered external volumes/network and required a reviewed image. Local and homelab
+merged config rendering passed (homelab Compose v5.4.0, exit code 0); CasaOS metadata is inherited
 from the active host Compose. The combined app retains the existing Cloudflare
 origin and requires no Tailscale route change. The operator reports
 no unfinished work on the only two logger devices (PC and tablet on Tailscale
@@ -1801,7 +1801,7 @@ Owner decision on #140. Ten host routes that no page, test or tool called were r
 `GET /api/stress/{date}`, `GET /api/workouts/summary` and `POST /api/exercises/rename`, along
 with their now-unused request models. Kept on purpose: `/api/workouts/recent` (the export feed
 for `tools/replay_recommendations.py`), `GET /api/stress/patterns/{date}` (called directly by
-`tools/verify_production_copy.py`) and `/api/ai/chat` (legacy compatible). Settings values,
+the original switch-over's release check, since removed) and `/api/ai/chat` (legacy compatible). Settings values,
 stored data and every screen are unchanged. Older entries in `docs/archive/plan-log.md` and
 `docs/archive/stage-gated-plan.md` that describe adding these routes are historical.
 
@@ -3202,7 +3202,7 @@ The logger's package is now `training/`, and its three files that shared a name 
 
 - Only names, comments and docs changed: no address, table, setting, database filename, browser storage key or stored
   data. `training/hevy_recovery_model.py` is byte-identical, because its hash is stored in every shadow trial record.
-- `RACKBOOK_DB_PATH`, `RACKBOOK_READ_ONLY_PREVIEW` and `rackbook.db` stay until the later stages of #366.
+- `RACKBOOK_DB_PATH`, `RACKBOOK_READ_ONLY_PREVIEW` and `rackbook.db` keep their names permanently (#366).
 - Offline tools: `python -m training.fatigue_trial_replay` takes `--training` and `--training-version`;
   `tools/replay_recommendations.py` reads `training-trial-dashboard.json` and still opens the earlier export name.
 - Dated notes and finished plans moved to `docs/archive/`, which also explains the old name. Current release rules and
