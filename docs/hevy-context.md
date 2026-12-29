@@ -3208,3 +3208,13 @@ The logger's package is now `training/`, and its three files that shared a name 
 - Dated notes and finished plans moved to `docs/archive/`, which also explains the old name. Current release rules and
   new release evidence are in `docs/release-and-rollback.md`.
 - `tests/test_retired_name.py` walks every project file and lists the few exact words still allowed.
+
+## RPE Load counted each day once (2026-12-29, local)
+
+The RPE Load bars and line on Volume · Fatigue added the whole day's stress once per session, so a day with two or
+more sessions was counted two or more times, and they used the default scaling factors instead of the saved ones.
+Each date is now scored once with the saved conditioning and hypertrophy factors, as training load does. Only the
+chart changes: it is worked out on each load, so past days correct themselves. No stored data, schema or setting
+changes. Rollback is reverting the commit.
+
+Tests: `tests/test_volfatigue_stress.py`.

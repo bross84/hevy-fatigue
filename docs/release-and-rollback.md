@@ -113,3 +113,11 @@ New entries go here, newest first.
 - Dev container (data copy, port 8136) rebuilt; the dashboard and six training pages answered 200. No workout was saved
   and no AI message was sent.
 - Not checked: physical device, deployed data.
+
+### RPE Load counted each day once (2026-12-29, local)
+
+- Chart calculation only: no migration, setting, route or data change. Rollback is the previous image.
+- Windows: host 802 tests pass with `PYTHONUTF8=1`; without it the 7 known `test_host_lifespan` encoding failures
+  appear. The two new tests failed before the fix.
+- Not run: logging tests, `.cjs` tests, Docker build and browser checks (no logging or page files changed). Not checked:
+  deployed data.

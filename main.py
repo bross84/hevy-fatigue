@@ -1571,8 +1571,14 @@ def get_vol_fatigue_summary(
     else:
         start = end - timedelta(days=28)
 
-    return volfatigue.summary(db, start, end, subjective_fatigue=_subjective_fatigue,
-                              modalities=_VALID_MODALITIES)
+    settings = _get_v2_settings(db)
+    return volfatigue.summary(
+        db, start, end,
+        subjective_fatigue=_subjective_fatigue,
+        modalities=_VALID_MODALITIES,
+        conditioning_scale=float(settings.get("conditioning_stress_scaling_factor", 29.0) or 29.0),
+        hyp_scale=float(settings.get("hypertrophy_stress_scaling_factor", 29.0) or 29.0),
+    )
 
 
 def _build_ai_system_prompt(db: Session) -> str:
