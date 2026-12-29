@@ -339,7 +339,7 @@ Validation: full Python suite, standalone frontend checks including `training/te
 
 ## Browser favicon (2026-10-19)
 
-All seven HTML pages declare `/static/icon-192.png` as their PNG favicon, reusing the existing barbell app icon. `/favicon.ico` serves the same file with `image/png` and revalidation headers for browsers requesting the conventional fallback path. The manifest and Apple home-screen icon links retain their existing behavior.
+All seven HTML pages use the dashboard's `/resources/favicon.png` as their tab icon (#371), and `/favicon.ico` serves that same file with `image/png` and revalidation headers for browsers requesting the conventional fallback path. The home-screen icons in `training/static/` (`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`) are made from `resources/apple-touch-icon.png`, so they must be remade if that artwork changes.
 
 ## Mobile RPE entry (2026-10-20)
 

@@ -70,6 +70,21 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### Current tab and home-screen icons on the training pages (2026-12-27, local; #371)
+
+- Icons, page tags and the manifest only, plus `/training/favicon.ico` serving `resources/favicon.png`. That file was an
+  `.ico` under a `.png` name and is now a real PNG with identical pixels. No route, setting, worker or stored data
+  change, so rollback is the previous image.
+- Windows: host 800 tests, logging 762, every `.cjs` passes. The same tests fail as before the change: 7 in
+  `test_host_lifespan` and one `test_rest_alerts` error (#300).
+- Mocked browser: 9 of 17 checks pass. The other 8 fail as before the change (#353, #354, #356, #363, #367).
+  `check_coaching_browser` stopped earlier once on the old code; three more runs of old and new code all stopped at the
+  same later line.
+- Mocked preview: the dashboard and all seven training pages load the shared tab icon.
+- Dev container (data copy, port 8136) rebuilt; it started and the icons and Log page answered 200. No workout or AI
+  message sent.
+- Not checked: home-screen shortcuts on physical devices, deployed data.
+
 ### Cleanup after the rename (2026-12-26, local; #366 stage 4, code part)
 
 - Docs, one test and two deleted files only: `docker-compose.cutover-review.yml` and `tools/verify_production_copy.py`,
