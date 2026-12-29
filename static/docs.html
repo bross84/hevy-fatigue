@@ -517,8 +517,8 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <div class="nav-section-label">Training load</div>
         <a class="nav-link" href="#rpe">RPE & sRPE</a>
         <a class="nav-link" href="#stress-calc">Stress calculation</a>
-        <a class="nav-link" href="#modalities">Session modalities</a>
-        <a class="nav-link" href="#title-tagging">Title tagging</a>
+        <a class="nav-link" href="#modalities">How sessions are counted</a>
+        <a class="nav-link" href="#title-tagging">Titles and labels</a>
         <a class="nav-link" href="#importer">Workout importer</a>
         <a class="nav-link" href="#patterns">Movement patterns</a>
         <a class="nav-link" href="#canonical">Canonical exercise names</a>
@@ -567,7 +567,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <p><strong>Pattern Stress update:</strong> Load now retains residual acute stress below the chronic baseline and continues to include completed-day training during monitoring gaps. Soreness is your exact 0–4 input. A separate Trend uses the higher of load/soreness, rises immediately and recovers with 65% prior / 35% current signal. Unknown ratings remain unknown; the trend requires sufficient training history and monitoring continuity. These provisional display rules do not measure physiological fatigue.</p>
         <p><strong>Continue Training as Normal:</strong> Missing or incomplete check-ins, an insufficient workout baseline, and monitoring reacquisition receive this label with an explanation. Startup and returns after more than seven days without valid monitoring require three consecutive complete check-ins. The workout minimum is three positive-tonnage training dates with at least 28 days since the oldest in the prior 180 days. Monitoring breaks preserve training history. These are provisional evidence rules, not measured recovery timelines. Joint advisories remain separate.</p>
       </div>
-      <p>Hevy Fatigue is a <strong>subjective-first fatigue monitoring dashboard</strong>. Daily check-in scores are the primary signal — training load data from Hevy acts as a contextual modifier, not the core driver. The system is designed to surface clear information so that a fatigue-aware athlete can make their own decisions. It does not prescribe training adjustments.</p>
+      <p>Hevy Fatigue is a <strong>subjective-first fatigue monitoring dashboard</strong>. Daily check-in scores are the primary signal — training load from your workouts, logged here or in Hevy, acts as a contextual modifier, not the core driver. The app gives a daily recommendation and the optional AI Coach can suggest changes, but nothing changes your plan unless you accept it or edit it yourself.</p>
 
       <p>This philosophy was chosen because objective training load metrics (volume, tonnage, sRPE) are well understood to be incomplete proxies for actual systemic stress. Factors like sleep quality, nutrition, life stress, and individual adaptation rate are captured better through subjective self-assessment than through bar-on-back math alone.</p>
 
@@ -604,7 +604,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
           </tr>
           <tr>
             <td>perceived_recovery</td>
-            <td>How recovered the athlete feels</td>
+            <td>The <em>Fatigue/Stress</em> rating (0 = fresh, 4 = extremely fatigued)</td>
             <td>Primary subjective fatigue input</td>
           </tr>
           <tr>
@@ -666,7 +666,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <thead><tr><th>Input group</th><th>Share of subjective total</th><th>Max points out of 20</th></tr></thead>
         <tbody>
           <tr><td>Tiredness</td><td>45%</td><td>9.0</td></tr>
-          <tr><td>Perceived recovery</td><td>30%</td><td>6.0</td></tr>
+          <tr><td>Fatigue/Stress</td><td>30%</td><td>6.0</td></tr>
           <tr><td>Soreness composite (all 4 soreness fields together)</td><td>25%</td><td>5.0</td></tr>
         </tbody>
       </table>
@@ -737,20 +737,20 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       </div>
 
       <h3>sRPE — Session RPE</h3>
-      <p>Used for <strong>conditioning and cardio sessions</strong>. sRPE is a single whole-session perceived effort rating (1–10) collected after the session ends, multiplied by duration to yield a session load score. This method was developed by Foster et al. [4] and has extensive validation across endurance and team sports.</p>
+      <p>Used for sessions with <strong>no lifting sets</strong>, such as a run, ride, class or circuit. sRPE is a single whole-session perceived effort rating (0–10) collected after the session ends, multiplied by duration to yield a session load score. This method was developed by Foster et al. [4] and has extensive validation across endurance and team sports.</p>
 
       <div class="formula-block">
         <span class="var">session_load</span> <span class="op">=</span> <span class="var">sRPE</span> <span class="op">×</span> <span class="var">duration_minutes</span>
       </div>
 
-      <p>In Hevy Fatigue, sRPE is encoded in session titles using the <code>@N</code> delimiter convention (e.g. <code>CON @7</code> = conditioning session at sRPE 7).</p>
+      <p>You give the rating in the Log page's Finish box, or later in <strong>Menu → Workouts</strong> with <strong>Edit</strong>. Workout titles are not read for it.</p>
       <h3>Session RPE from the Log (feel check)</h3>
       <p>When you finish a workout on the Log page, the Finish box asks an optional <strong>Session RPE</strong>: how hard the whole session was, using Easy (4), Normal (6), Moderate (8) or Hard (9). Tap again to clear your choice. Session Log → Edit uses the same four choices. It is saved with the workout and fills that session's sRPE on the dashboard when it imports, unless you have already entered one there (a dashboard value always wins).</p>
-      <p>For sessions scored from your sets (not sessions currently scored as conditioning or cardio), it works as a small <strong>feel check</strong> on whole-body (central) stress only. The app compares the session RPE with the average RPE of that session's rated sets, and compares that gap with your usual gap over your last 10 rated sessions in 8 weeks (it needs 5 first). Each point harder than usual adds 5% to that session's whole-body stress, each point easier takes 5% off, never more than ±15%. Muscle (peripheral) and Knee/Hip/Push/Pull pattern stress are not changed, sRPE × minutes is not used, and it applies only to workouts from the day this version first ran. A session that was nudged shows a short note in its details, and the weekly coaching call sees how recent sessions felt against usual: consistently easier sessions with low fatigue can be a sign there is room to push.</p>
+      <p>For sessions that have lifting sets, it works as a small <strong>feel check</strong> on whole-body (central) stress only. The app compares the session RPE with the average RPE of that session's rated sets, and compares that gap with your usual gap over your last 10 rated sessions in 8 weeks (it needs 5 first). Each point harder than usual adds 5% to that session's whole-body stress, each point easier takes 5% off, never more than ±15%. Muscle (peripheral) and Knee/Hip/Push/Pull pattern stress are not changed, sRPE × minutes is not used, and it applies only to workouts from the day this version first ran. A session that was nudged shows a short note in its details, and the weekly coaching call sees how recent sessions felt against usual: consistently easier sessions with low fatigue can be a sign there is room to push.</p>
       <h3>Saving a workout: here first, Hevy second</h3>
-      <p>When you finish a workout on the Log page it is saved on this server first, so a slow Hevy, no signal or a missing Hevy key never loses it. Hevy gets a backup copy a moment later. The Log page shows <strong>Saved · backing up to Hevy</strong>, then <strong>Saved · backed up to Hevy</strong>, or <strong>Saved · Hevy backup is off</strong> while Hevy writes are switched off.</p>
+      <p>When you finish a workout on the Log page it is saved on this server first, so a slow Hevy, no signal or a missing Hevy key never loses it. Hevy gets a backup copy a moment later. The Log page shows <strong>Saved · backing up to Hevy</strong>, then <strong>Saved · backed up to Hevy</strong>, or <strong>Saved · Hevy backup is off</strong>. Sending to Hevy is off until you allow it on the server (<code>HEVY_WRITES_ENABLED=1</code>) and <strong>Settings → Hevy backup</strong> is <strong>On</strong>.</p>
       <p>If Hevy's answer is unclear, the page says <strong>Saved here. Hevy backup needs a check</strong>. Your workout is safe. <strong>Check Hevy</strong> looks for the copy without sending anything. <strong>Send again</strong> makes a new copy, so use it only when the workout isn't already in Hevy. If Hevy refuses a workout, the page shows Hevy's reason.</p>
-      <p>If you edit a workout in Hevy, the edit comes back here unless this app has changes Hevy hasn't received yet. Then this app's copy wins and Show Details says so. On the Workouts tab, <strong>Delete workout</strong> moves a workout to <strong>Archived workouts</strong>, where <strong>Restore</strong> brings it back. Hevy's app can't be told to delete, so delete the Hevy copy by hand. A workout deleted in Hevy is archived here too.</p>
+      <p>While Hevy backup is On, syncing also reads Hevy. If you edit a workout in Hevy, the edit comes back here unless this app has changes Hevy hasn't received yet. Then this app's copy wins and Show Details says so. On the Workouts tab, <strong>Delete workout</strong> moves a workout to <strong>Archived workouts</strong>, where <strong>Restore</strong> brings it back. Hevy's app can't be told to delete, so delete the Hevy copy by hand. A workout deleted in Hevy is archived here too.</p>
     </section>
 
     <!-- ═══════════════════════════════════════════ -->
@@ -762,10 +762,10 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <h2>Stress calculation pathways</h2>
       </div>
 
-      <p>Four distinct pathways calculate training stress depending on session modality. Each produces a session stress score (SSS) in arbitrary units (AU) that feeds into the EWMA model.</p>
+      <p>Training stress is worked out from what a session contains: its lifting sets if it has any, otherwise its session RPE and duration. Either way the result is a session stress score in arbitrary units (AU) that feeds into the EWMA model.</p>
 
       <h3>Pathway A — Strength & hypertrophy</h3>
-      <p>Stress is computed per set from <strong>intensity and reps</strong>, not from the weight on the bar. Intensity is the set's percentage of your estimated 1RM, read from the RPE chart using the set's reps and RPE (or 10 − RIR). Without an RPE, the app estimates it from your best recent e1RM for that exercise (last 12 weeks), or from the Wendler formula as a last resort.</p>
+      <p>Stress is computed per set from <strong>intensity and reps</strong>, not from the weight on the bar. Intensity is the set's percentage of your estimated 1RM, read from the RPE chart using the set's reps and RPE (or 10 − RIR). A set with neither RPE nor RIR adds no stress; <strong>Show Details</strong> on the Workouts tab says how many sets were not scored. Warm-up sets, and exercises with <em>Exclude movement from stress calculations</em> switched on, are left out.</p>
 
       <div class="formula-block">
         <span class="comment">// pct = percentage of e1RM (0.0–1.0) from the RPE chart</span><br>
@@ -777,8 +777,8 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
 
       <p>Squaring intensity for central stress means heavy, near-maximal sets cost much more than lighter sets of the same reps, while peripheral stress grows in line with volume at intensity. Two sets with the same RPE and reps get the same stress whatever the weight, so an exercise that felt harder should be logged at a higher RPE.</p>
 
-      <h3>Pathway A2 — HYP sRPE fallback</h3>
-      <p>When a verified HYP session has duration and sRPE logged but at least half of its sets are missing RPE values, the session falls back to a session-level sRPE proxy. This covers circuit-style hypertrophy work and pump sessions where per-set RPE is often incomplete.</p>
+      <h3>Pathway A2 — HYP sRPE fallback (older workouts only)</h3>
+      <p>This applies only to workouts dated before your server first ran the version that dropped session labels (see §05). There, a verified HYP session with duration and sRPE but at least half of its sets missing RPE is scored from the session as a whole.</p>
 
       <div class="formula-block">
         <span class="comment">// Trigger: ≥50% of sets in the HYP session lack RPE values</span><br>
@@ -787,13 +787,8 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <span class="var">session_stress</span> <span class="op">=</span> <span class="var">fallback_load</span>
       </div>
 
-      <div class="info-card callout-blue">
-        <div class="callout-label">Why this exists</div>
-        <p>Hypertrophy sessions often blend circuits, short rests, and pump work that do not map cleanly to per-set RPE logging. Session-level sRPE gives the model a reasonable proxy so those workouts still contribute to stress without requiring perfect set-by-set input.</p>
-      </div>
-
       <h3>Pathway B — Conditioning</h3>
-      <p>Uses Foster's sRPE method, then normalizes to a target AU range to keep conditioning sessions commensurable with strength sessions on the same scale:</p>
+      <p>For a session with no lifting sets whose exercises are mapped to movement patterns, such as a circuit. It counts once it has both a session RPE and a duration. It uses Foster's sRPE method, normalizes to a range comparable with strength sessions, and spreads the result across those patterns:</p>
 
       <div class="formula-block">
         <span class="var">raw_load</span> <span class="op">=</span> <span class="var">sRPE</span> <span class="op">×</span> <span class="var">duration_minutes</span><br><br>
@@ -807,7 +802,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       </div>
 
       <h3>Pathway C — Cardio</h3>
-      <p>Uses the same sRPE × duration normalization as conditioning, but applies a flat 30% central / 70% peripheral stress split and contributes zero stress to any pattern bucket. Cardio affects global ATL/CTL only.</p>
+      <p>For a session with no lifting sets and no mapped movement pattern, such as a run or a ride. It uses the same sRPE × duration normalization, with a flat 30% central / 70% peripheral split and no stress in any pattern bucket, so it affects overall ATL/CTL only.</p>
 
       <div class="formula-block">
         <span class="comment">// Cardio reuses the same conditioning_scale normalization</span><br>
@@ -821,82 +816,38 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
     <section class="doc-section" id="modalities">
       <div class="section-header">
         <span class="section-num">05</span>
-        <h2>Session modality classification</h2>
+        <h2>How sessions are counted</h2>
       </div>
 
-      <p>Session type determines which stress pathway and which movement pattern distribution applies. Detection is two-layer:</p>
-
-      <p><strong>Layer 1 — Title keyword matching:</strong> Hevy session titles follow a convention using codes that are parsed first. Mixed sessions use the <code>+</code> operator.</p>
+      <p>Sessions no longer need a type such as strength, hypertrophy or cardio, and nothing needs verifying. The app looks at what is in the session:</p>
 
       <table class="ref-table">
-        <thead><tr><th>Code</th><th>Modality</th><th>Stress pathway</th></tr></thead>
+        <thead><tr><th>Session contains</th><th>How it is counted</th></tr></thead>
         <tbody>
-          <tr><td>ST</td><td>Strength (max effort)</td><td>Pathway A</td></tr>
-          <tr><td>HYP</td><td>Hypertrophy</td><td>Pathway A</td></tr>
-          <tr><td>CON</td><td>Conditioning (CrossFit-style, Strongman)</td><td>Pathway B</td></tr>
-          <tr><td>CAR</td><td>Cardio (running, cycling, rowing, etc.)</td><td>Pathway C</td></tr>
-          <tr><td>ST+CON</td><td>Mixed strength + conditioning</td><td>Pathway A + B</td></tr>
+          <tr><td>Lifting sets</td><td>Set by set from reps and RPE (Pathway A). Sets without an RPE or RIR are not scored.</td></tr>
+          <tr><td>No lifting sets, mapped exercises</td><td>Session RPE × minutes, spread across movement patterns (Pathway B).</td></tr>
+          <tr><td>No lifting sets, nothing mapped</td><td>Session RPE × minutes, overall load only (Pathway C).</td></tr>
+          <tr><td>No lifting sets, no session RPE or duration</td><td>Not counted until you add what is missing under <strong>Edit</strong>.</td></tr>
         </tbody>
       </table>
 
-      <p><strong>Layer 2 — Exercise-level analysis:</strong> If no recognized code is found in the title, the system analyzes the exercises in the session to infer the most likely modality. This handles legacy sessions and sessions logged without title conventions.</p>
-
-      <div class="info-card callout-green">
-        <div class="callout-label">sRPE encoding</div>
-        <p>For conditioning sessions, the sRPE value is encoded in the title after the <code>@</code> delimiter: <code>CON @7</code> means a conditioning session at sRPE 7. If no <code>@N</code> is present, a default sRPE is applied and flagged.</p>
-      </div>
+      <p>A lifting set is any working set of an exercise that isn't excluded from stress calculations.</p>
     </section>
 
     <!-- ═══════════════════════════════════════════ -->
-    <!-- 5b. Workout title tagging convention -->
+    <!-- 5b. Titles and labels -->
     <!-- ═══════════════════════════════════════════ -->
     <section class="doc-section" id="title-tagging">
       <div class="section-header">
         <span class="section-num">05b</span>
-        <h2>Workout title tagging convention</h2>
+        <h2>Titles and labels</h2>
       </div>
 
-      <p>Hevy Fatigue reads session titles from the Hevy app to determine modality and sRPE. For the system to classify your sessions correctly, titles should follow this convention. Sessions without recognized codes are still processed — the classifier falls back to exercise-level analysis — but title tagging is the most reliable path.</p>
-
-      <h3>Modality codes</h3>
-      <table class="ref-table">
-        <thead><tr><th>Code</th><th>Use for</th><th>Example title</th></tr></thead>
-        <tbody>
-          <tr><td>ST</td><td>Max effort strength (powerlifting-style, heavy singles/triples)</td><td>ST — Back Squat</td></tr>
-          <tr><td>HYP</td><td>Hypertrophy (moderate load, higher rep, bodybuilding-style)</td><td>HYP — Upper Push</td></tr>
-          <tr><td>CON</td><td>Conditioning — CrossFit-style WODs, Strongman, metabolic work</td><td>CON @8 — Yoke + Farmers</td></tr>
-          <tr><td>CAR</td><td>Cardio — running, cycling, rowing, machine-based aerobic work</td><td>CAR @6 — Easy Run</td></tr>
-        </tbody>
-      </table>
-
-      <h3>sRPE encoding for conditioning and cardio</h3>
-      <p>Conditioning and cardio sessions require a session RPE value to calculate load. Encode it in the title using the <code>@N</code> delimiter, where N is your whole-number sRPE (1–10):</p>
-
-      <div class="formula-block">
-        <span class="comment">// Format: [CODE] @[sRPE] — [description]</span><br>
-        CON @8 — Devil Press AMRAP<br>
-        CAR @5 — 30min Easy Row
-      </div>
-
-      <p>If no <code>@N</code> is present on a conditioning or cardio session, the system applies a default sRPE and flags the session in the verification queue for manual review.</p>
-
-      <h3>Mixed sessions</h3>
-      <p>Use the <code>+</code> operator to indicate a session that spans two modalities — for example, a strength block followed by a conditioning finisher:</p>
-
-      <div class="formula-block">
-        ST+CON @7 — Deadlift + Prowler
-      </div>
-
-      <p>Mixed sessions are detected and flagged in the verification queue with a note explaining the split. Each component's stress is calculated through its respective pathway.</p>
+      <p>You can name workouts however you like. Codes such as <code>ST</code>, <code>HYP</code>, <code>CON</code> or <code>@7</code> in a title are not needed and do not change how new workouts are counted.</p>
 
       <div class="info-card callout-amber">
-        <div class="callout-label">Strongman sessions</div>
-        <p>Strongman training (yoke, farmers, log press, atlas stones, etc.) is classified under <strong>CON</strong>. The conditioning stress pathway handles the mixed aerobic/strength demand of event training better than the per-set RPE model used for ST/HYP.</p>
-      </div>
-
-      <div class="info-card callout-blue">
-        <div class="callout-label">No code present?</div>
-        <p>If a session title has no recognized code, the classifier analyzes the exercises in the session to infer modality. The inferred result and a confidence score are shown in the verification queue — you confirm or correct it before it affects your metrics. See <a href="#importer" style="color:var(--accent);">§05c Workout importer</a> for details on the verification queue.</p>
+        <div class="callout-label">Older workouts</div>
+        <p>Workouts dated before your server first ran this version keep the earlier rules, so their numbers never change. Those rules read a session type from words in the title (or from the exercises), read sRPE from an <code>@N</code> tag, and count conditioning and cardio only once the session is verified. This includes history imported when you first set the app up.</p>
       </div>
     </section>
 
@@ -909,35 +860,25 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <h2>Workout importer</h2>
       </div>
 
-      <p>Hevy Fatigue connects to the Hevy API to pull your workout history into the local database. It does not sync continuously in the background.</p>
+      <p>Hevy Fatigue connects to the Hevy API to pull your workout history into the local database. It does not import continuously in the background. Workouts you log in this app are already saved here and need no sync. Nothing is imported while <strong>Settings → Hevy backup</strong> is Paused or Off.</p>
 
       <h3>How sync works</h3>
       <p>Submitting a daily check-in syncs automatically, and the dashboard also syncs quietly when you open it or switch back to it, at most once every five minutes; a small note beside Light/Dark/Auto shows when it last synced (or Sync failed · Retry). To sync by hand, open <strong>Menu → Settings → Hevy Sync</strong> and press <strong>Sync Now</strong>. Each sync asks Hevy only for workouts added, changed or deleted since the last sync (the <code>workouts/events</code> endpoint) rather than re-fetching your entire history. The very first sync fetches your full history.</p>
 
       <p>Only one sync runs at a time; while one is running, the sync buttons stay inactive.</p>
 
-      <h3>Verification queue</h3>
-      <p>Imported sessions that need a decision land in the <strong>Session Verification Queue</strong> at the top of <strong>Menu → Workouts</strong>; the Workouts entry shows a badge with the number waiting. A session is verified automatically when it has a duration and the classifier is confident (at least 87% by default) — and, for conditioning or cardio, when its sRPE came from the title. Everything else waits for you.</p>
-
-      <p>For each queued session you will see:</p>
-      <ul class="doc-list">
-        <li>The detected modality and confidence score</li>
-        <li>A note if a mixed session was detected or sRPE was missing</li>
-        <li>A dropdown to correct the modality if the classifier got it wrong</li>
-        <li>A duration field and conditional sRPE field for conditioning/cardio sessions</li>
-      </ul>
-
-      <p>Strength and hypertrophy sets count toward stress from their logged RPE as soon as they are imported. Conditioning and cardio sessions, and the hypertrophy sRPE fallback, count only once the session is verified, because they depend on a confirmed duration and sRPE.</p>
+      <h3>Session Log</h3>
+      <p><strong>Menu → Workouts</strong> lists your sessions, filtered by <strong>All</strong>, <strong>Lifting</strong>, <strong>Cardio and classes</strong> or <strong>No session RPE</strong>. <strong>Edit</strong> changes a session's duration and session RPE. A badge on the Workouts entry counts older sessions from the last 45 days that are still waiting to be confirmed; saving one under <strong>Edit</strong> confirms it.</p>
 
       <h3>Reclassification without re-syncing</h3>
-      <p>If you update the title tagging convention on old sessions in Hevy, or want to re-run the classifier after a settings change, use <strong>Reclassify Sessions</strong> on the Diagnostics page (<strong>Menu → Settings → Open Engine Diagnostics</strong>). This re-runs the classifier against all locally stored sessions without contacting Hevy. Verified sessions keep their classification; <strong>Force Reclassify All</strong> overwrites them too and asks for confirmation first.</p>
+      <p>The session type only affects older workouts (see §05b). To run the classifier again on those, use <strong>Reclassify Sessions</strong> on the Diagnostics page (<strong>Menu → Settings → Open Engine Diagnostics</strong>). It works from stored sessions without contacting Hevy. Verified sessions keep their classification; <strong>Force Reclassify All</strong> overwrites them too and asks for confirmation first.</p>
 
       <h3>Force Full Sync (recovery)</h3>
       <p>Normally, <strong>Sync Now</strong> is incremental: it pulls only changes since the last sync, which is fast and API-friendly. In rare cases — after a data integrity issue, a botched canonical rename, or if you suspect orphaned or stale sessions — you can perform a <strong>Force Full Sync</strong> to delete and reimport your entire workout history from Hevy.</p>
 
       <p><strong>Important:</strong> Force Full Sync deletes all imported sessions and sets, then re-downloads everything. Your daily check-ins, canonical exercise names, and the sRPE, type, duration and verified marks you entered for each workout are kept. When you click Force Full Sync, a confirmation dialog appears. Confirm only if you understand the implications.</p>
 
-      <p>Force Full Sync is found in Menu → Settings → Hevy Sync, below Sync Now and styled as a danger button to discourage accidental use. Once initiated, both the Sync Now and Force Full Sync buttons become inactive until the reimport completes. If a full sync fails partway through (e.g., API timeout), an error message will tell you to retry or restore from backup — the system never silently leaves you with an empty workout table.</p>
+      <p>Force Full Sync is found in Menu → Settings → Hevy Sync, below Sync Now and styled as a danger button to discourage accidental use. Once initiated, both the Sync Now and Force Full Sync buttons become inactive until the reimport completes. If a full sync fails after the old data has been cleared (e.g., API timeout), an error message tells you to retry with Sync Now or restore from a backup.</p>
 
       <div class="info-card callout-purple">
         <div class="callout-label">Diagnostics page</div>
@@ -954,7 +895,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <h2>Movement pattern buckets</h2>
       </div>
 
-      <p>To track fatigue at a finer granularity than "total load," session stress is distributed across four movement pattern buckets. This allows the system to detect, for example, that posterior chain fatigue is accumulating even when overall training volume appears moderate.</p>
+      <p>To track fatigue at a finer granularity than "total load," session stress is distributed across five movement pattern buckets. This allows the system to detect, for example, that posterior chain fatigue is accumulating even when overall training volume appears moderate.</p>
 
       <div class="pattern-grid">
         <div class="pattern-card">
@@ -979,7 +920,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         </div>
       </div>
 
-      <p>Each exercise in exercise_mappings carries percentage weights across the five pattern columns (pct_quad_dom, pct_posterior, pct_upper_push, pct_upper_pull, pct_arms). Arms holds biceps and triceps isolation work so it doesn't count as back or chest stress; its soreness rating is optional and is not part of the daily fatigue score. Session stress is apportioned to each pattern bucket proportionally based on these weights. For conditioning sessions where no exercise mappings exist, the system falls back to an equal 25/25/25/25 distribution across all four buckets.</p>
+      <p>Each exercise in exercise_mappings carries percentage weights across the five pattern columns (pct_quad_dom, pct_posterior, pct_upper_push, pct_upper_pull, pct_arms). Arms holds biceps and triceps isolation work so it doesn't count as back or chest stress; its soreness rating is optional and is not part of the daily fatigue score. Session stress is apportioned to each pattern bucket proportionally based on these weights. A session with no lifting sets and no mapped pattern adds to overall load only, not to any bucket.</p>
 
       <p>Each pattern bucket runs its own parallel EWMA, producing per-pattern ATL, CTL, and TSB. This powers the Pattern stress card and the Per-Pattern Fatigue Trend chart on the dashboard.</p>
 
@@ -990,7 +931,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <thead><tr><th>Column</th><th>What it shows</th></tr></thead>
         <tbody>
           <tr><td>Load</td><td>Recent training on that pattern relative to its own baseline, using training through yesterday. It decays on rest days and keeps showing leftover acute load even below baseline.</td></tr>
-          <tr><td>Soreness</td><td>Your latest soreness rating for that pattern, unchanged: None, Mild, Moderate, Significant or Severe (0–4).</td></tr>
+          <tr><td>Soreness</td><td>Today's soreness rating for that pattern, unchanged: None, Mild, Moderate, Significant or Severe (0–4).</td></tr>
           <tr><td>Trend</td><td>The higher of Load and Soreness, smoothed. It rises immediately and eases off as you recover (65% yesterday's trend, 35% today's signal).</td></tr>
         </tbody>
       </table>
@@ -1079,7 +1020,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <div class="callout-label">Limitations</div>
         <ul class="doc-list" style="margin-top:6px">
           <li>Canonical names only work for exercises that have been synced at least once — Hevy Fatigue needs the Hevy exercise ID to create the alias.</li>
-          <li>Exercises with a <code>null</code> exercise ID from the Hevy API cannot be canonically named. These are rare but will be flagged in the exercise list.</li>
+          <li>Exercises with no Hevy exercise ID cannot be given a canonical name. This is rare.</li>
         </ul>
       </div>
     </section>
@@ -1102,12 +1043,12 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <li>Each exercise card shows the name, derived pattern label, and last trained age in days / weeks.</li>
       </ul>
 
-      <p>Open an exercise card to see its Movement Trend chart, Load and e1RM summaries, all-time personal records, top 3 best sets, and total session count. Movement Trend starts with e1RM and offers Top Set, Avg Weight, and Volume with its own time window. The other charts offer 30d / 60d / 90d / 1y / All toggles. The program builder shows the same Load and e1RM summaries under each exercise name.</p>
+      <p>Open an exercise card to see its Movement Trend chart, Load and e1RM summaries, all-time personal records, top 3 best sets, and total session count. Movement Trend starts with e1RM and offers Top Set, Avg Weight, and Volume with its own time window. The other charts offer 30d / 60d / 90d / 1y / All toggles. The Microcycles page shows the same Load and e1RM summaries under each exercise name.</p>
 
       <table class="ref-table">
         <thead><tr><th>Metric</th><th>Definition</th></tr></thead>
         <tbody>
-          <tr><td>Estimated 1RM</td><td>Brzycki formula: weight / (1.0278 - 0.0278 × reps), valid for reps 1–10</td></tr>
+          <tr><td>Estimated 1RM</td><td>Personal record: Brzycki formula, weight / (1.0278 - 0.0278 × reps), for reps 1–10. The e1RM trend and Movement Trend use the RPE chart where a set has an RPE.</td></tr>
           <tr><td>Best Set Volume</td><td>weight × reps</td></tr>
           <tr><td>Max Weight</td><td>Maximum set load</td></tr>
           <tr><td>Top 3 Best Sets</td><td>Best sets by set volume, shown with date, weight, and reps</td></tr>
@@ -1190,11 +1131,11 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       </div>
 
       <h3>Stabilization period</h3>
-      <p>Because CTL has a 42-day window, the model requires approximately <strong>6–8 weeks of consistent check-in history</strong> before CTL values are meaningful. Early CTL readings are systematically underestimated (the EWMA hasn't "filled up" yet). Values should be interpreted with caution during this ramp-up period.</p>
+      <p>Because CTL has a 42-day window, the model requires approximately <strong>6–8 weeks of workout history</strong> before CTL values are meaningful. Early CTL readings are systematically underestimated (the EWMA hasn't "filled up" yet). Values should be interpreted with caution during this ramp-up period.</p>
 
       <div class="info-card callout-red">
         <div class="callout-label">Important</div>
-        <p>CTL is still building during the initial deployment period. Numbers will stabilize meaningfully after 6–8 weeks of consistent data. Early TSB readings should be treated as directional, not precise.</p>
+        <p>With little workout history, CTL is still building. Numbers settle after 6–8 weeks of data. Until then treat TSB readings as directional, not precise.</p>
       </div>
     </section>
 
@@ -1226,7 +1167,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       </table>
 
       <h3>Training state labels</h3>
-      <p>Training state labels are resolved from TSB thresholds in the API settings. They describe load balance relative to recent fitness, not a directive:</p>
+      <p>These labels name the TSB ranges. They describe load balance relative to recent fitness, not a directive, and are not shown on the Dashboard:</p>
 
       <div style="margin: 1.25rem 0;">
         <div class="state-row">
@@ -1253,7 +1194,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
 
       <div class="info-card callout-amber">
         <div class="callout-label">Display note</div>
-        <p>TSB is computed internally and drives the pattern stress signals and readiness model, but is not directly displayed on the dashboard. Athletes who want to inspect raw ATL/CTL/TSB values can access them via the Diagnostics page. The dashboard's primary daily signal is the fatigue score instead - an 80/20 blend of your subjective check-in and recent tonnage (see §08b).</p>
+        <p>TSB is not shown on the Dashboard and does not change the fatigue score or the pattern readings. To inspect today's ATL, CTL and TSB, use the Diagnostics page. The dashboard's primary daily signal is the fatigue score instead - an 80/20 blend of your subjective check-in and recent tonnage (see §08b).</p>
       </div>
     </section>
 
@@ -1295,7 +1236,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
 
       <div class="info-card callout-amber">
         <div class="callout-label">Why tonnage, not session stress scores</div>
-        <p>The objective score deliberately uses raw tonnage (weight × reps) rather than the session stress scores that feed ATL/CTL/TSB. This is by design: the long-term purpose of this signal is to build the longitudinal volume record needed for MRV/MEV analysis. Session stress scores are appropriate for acute fatigue modeling; tonnage is appropriate for volume tracking and eventual volume threshold work. The two systems serve different purposes and operate on different foundations intentionally.</p>
+        <p>The objective score deliberately uses raw tonnage (weight × reps) rather than the session stress scores that feed ATL/CTL/TSB. This is by design: session stress scores are used for acute load modeling, while tonnage is a plain record of work done compared with your own usual. Volume limits per muscle are separate: the Recoverable volume card counts hard sets.</p>
       </div>
 
       <h3>Combined score</h3>
@@ -1376,15 +1317,15 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       <p>The Dashboard is the landing page. Cards are arranged in a grid on wide screens and stack in a single column on a phone, in this order:</p>
 
       <ul>
-        <li><strong>Weekly review notice</strong> — appears only when a planned week (microcycle) is finished, with a link to review it in AI Coach.</li>
+        <li><strong>Week in review</strong> — appears after you finish a microcycle, until the next one is set up. It summarizes the microcycle and offers <strong>Plan next week</strong> (the AI Coach's proposal, which you accept or not) or <strong>Repeat this week</strong>.</li>
         <li><strong>Coaching call banner</strong> — appears only when a joint rating has been above your usual for 3 of your last 7 check-ins, with a link to the call; after a "carry on" decision it shrinks to one quiet line (see §09).</li>
-        <li><strong>Readiness</strong> — the fatigue score out of 20 with its Subjective / Objective / Combined breakdown, a <strong>Log Workout</strong> button, the check-in banner when today has no check-in, and the AI coach's daily recommendation when one is available.</li>
+        <li><strong>Readiness</strong> — the fatigue score out of 20 with its Subjective / Objective / Combined breakdown, a <strong>Log Workout</strong> button, the check-in banner when today has no check-in, the AI coach's daily recommendation when one is available, and the next day of your active microcycle with a <strong>Preview day</strong> button.</li>
         <li><strong>Pattern stress</strong> — Load, Soreness and Trend for Knee, Hip, Push, Pull and Arms (see §06).</li>
-        <li><strong>Recoverable volume</strong> — hard sets per muscle over your last microcycle's worth of training sessions. A body figure glows brighter where you did more, and ranked bars show the counts. A muscle turns amber near your limit and red past it, with the dates and fatigue signs behind it. A striped part of a bar marks the hard sets at which that muscle went past your limit before, once that has happened twice in 12 months. These are provisional rules, and the card never changes your plan.</li>
-        <li><strong>Fatigue Trend</strong> — the 7-day chart described in §08c.</li>
+        <li><strong>Recoverable volume</strong> — hard sets per muscle over your last microcycle's worth of training sessions. A body figure glows brighter where you did more, and ranked bars show the counts. A muscle turns amber near your limit and red past it, with the dates and fatigue signs behind it. A striped part of a bar marks the hard sets at which that muscle went past your limit before, once that has happened twice in 12 months. A starting limit, if you set one, shows as a white mark or dashed outline until your own range is known. These are provisional rules, and the card never changes your plan.</li>
+        <li><strong>Fatigue Trend</strong> — the 30-day chart described in §08c.</li>
         <li><strong>Volume · Fatigue</strong> — daily Tonnage / RPE Load / Sets bars with the 7-day fatigue line; 4 / 8 / 12 weeks or a custom range (see §06d).</li>
         <li><strong>Per-Pattern Fatigue Trend</strong> — five lines (Knee, Hip, Push, Pull, Arms) over the last 30 days. Toggle between ATL (stress-weighted load) and Tonnage, with 7 / 14 / 30-day smoothing.</li>
-        <li><strong>Recent sessions</strong> — up to seven recent sessions with type, title, date, duration and sRPE. Tapping one opens it in Workouts.</li>
+        <li><strong>Recent sessions</strong> — up to seven recent sessions with title, date, duration and sRPE. Tapping one opens it in Workouts.</li>
         <li><strong>Joint Advisory</strong> — appears only when a joint rating triggers an advisory (see §09).</li>
       </ul>
 
@@ -1393,7 +1334,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
 
       <div class="info-card callout-blue">
         <div class="callout-label">Navigation</div>
-        <p>Every page is reached from the <strong>Menu</strong> button at the top right, on desktop and phone alike. It is grouped into <strong>Overview</strong> (Dashboard, AI Coach), <strong>Training</strong> (Log Workout, Plans, Recent, Progress, Stress, RPE Charts), <strong>Monitoring</strong> (Exercises, Workouts, Check-in History, Patterns) and <strong>Tools</strong> (Docs, Settings). The Light / Dark / Auto theme switch sits next to it.</p>
+        <p>Every page is reached from the menu. On wide screens it stays open down the left side; on narrower screens it opens from the <strong>Menu</strong> button. It is grouped into <strong>Overview</strong> (Dashboard, AI Coach), <strong>Training</strong> (Log Workout, Microcycles, Progress, Stress, RPE Charts), <strong>Monitoring</strong> (Exercises, Workouts, Check-in History, Patterns) and <strong>Tools</strong> (Docs, Settings). On a phone the Dashboard also has a bar of shortcuts along the bottom. The Light / Dark / Auto theme switch is on the Dashboard.</p>
       </div>
     </section>
 
@@ -1471,7 +1412,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
           <tr><td>Score breakdown</td><td>Today's recommendation, fatigue trend and the subjective, objective and combined score formulas with their numbers filled in</td><td>Shows exactly how today's score was reached</td></tr>
           <tr><td>Check-in inputs</td><td>Today's tiredness, recovery and soreness ratings and how much each one contributes</td><td>Confirms the check-in was read as you entered it</td></tr>
           <tr><td>Volume baseline</td><td>7-day load volume, your 6-month weekly average and the ratio between them</td><td>Explains the objective score and sudden acute-load changes</td></tr>
-          <tr><td>Training load</td><td>ATL, CTL and TSB, plus the TSB thresholds used for the labels</td><td>Context when load labels shift after a sync</td></tr>
+          <tr><td>Training load</td><td>ATL, CTL and TSB, plus the TSB threshold numbers</td><td>Context when load values shift after a sync</td></tr>
           <tr><td>Joint advisory</td><td>Today's upper and lower joint ratings and the resulting advisory state</td><td>Confirms why a joint note did or didn't appear</td></tr>
           <tr><td>Last 10 sessions</td><td>Each session's modality, classifier confidence, sRPE and verification status</td><td>Pinpoints misclassified sessions or bad source fields</td></tr>
         </tbody>
@@ -1480,14 +1421,14 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       <h3>Recommended debugging flow</h3>
       <div class="formula-block">
         <span class="comment">// 1) Verify the session appears in Last 10 Sessions</span><br>
-        <span class="comment">// 2) Confirm modality/sRPE fields match expected title parsing</span><br>
+        <span class="comment">// 2) Check the session's duration and sRPE in Workouts</span><br>
         <span class="comment">// 3) Reclassify sessions if rules/settings changed</span><br>
         <span class="comment">// 4) Re-check the volume baseline and training load for downstream impact</span>
       </div>
 
       <div class="info-card callout-blue">
         <div class="callout-label">Practical note</div>
-        <p>Diagnostics is mostly observational: it helps you verify and trace what happened. Its only actions are the session-processing settings and the Reclassify buttons; other corrections are made through session verification in Workouts and title updates in Hevy.</p>
+        <p>Diagnostics is mostly observational: it helps you verify and trace what happened. Its actions are Refresh, the Pattern Sensitivity and Session Processing settings, and the Reclassify buttons. Correct a session's duration or sRPE in Workouts.</p>
       </div>
     </section>
 
@@ -1500,12 +1441,12 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <h2>AI Coach</h2>
       </div>
 
-      <p><strong>Menu → AI Coach</strong> is a chat for training questions. It is a backend-proxied OpenRouter client: your API key is stored encrypted server-side and is never exposed to the browser.</p>
+      <p><strong>Menu → AI Coach</strong> is an optional chat for training questions. It works with OpenRouter, OpenAI, Anthropic, Google Gemini, Mistral, Groq, DeepSeek, xAI, Together AI, or any other server that speaks the OpenAI chat format, including one on your own network. Requests go through your server: the API key is stored encrypted there and is never shown again. Your training data is sent to the provider you choose.</p>
 
       <ul class="doc-list">
         <li><strong>Review my training</strong> starts a review of the last six months of training. Saved reviews can be reopened from the drop-down next to it.</li>
-        <li><strong>Available equipment</strong> lists what you can train with, plus notes on limits. The coach only proposes movements you have checked; anything left unset makes it ask rather than assume.</li>
-        <li><strong>show context</strong> previews the training context that is sent to the model with your message.</li>
+        <li><strong>Available equipment</strong> (under the gear button) lists what you can train with, plus notes on limits. The coach only proposes movements you have checked; anything left unset makes it ask rather than assume.</li>
+        <li><strong>show context</strong> (under the gear button) previews the training context that is sent to the model with your message.</li>
         <li>Any program change the coach suggests is a proposal only; nothing changes until you accept it.</li>
         <li>The daily note mentions a muscle near or past its limit. The weekly call may suggest fewer sets, or
           writing in an extra set you accepted and recovered from. It may also suggest one more set for a muscle or two
@@ -1513,13 +1454,13 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
           changes until you accept it.</li>
       </ul>
 
-      <p>The coach also appears on the Dashboard: a short daily recommendation on the Readiness card after you check in, and a weekly review notice when a planned week is finished.</p>
+      <p>The coach also appears on the Dashboard: a short daily recommendation on the Readiness card after you check in, and in the Week in review card after you finish a microcycle.</p>
 
-      <p>The model picker offers preset OpenRouter models plus a custom model input; your choice is remembered in this browser. Replies are rendered with <code>marked.js</code>, so markdown formatting is preserved.</p>
+      <p>Choose the provider and model in <strong>Settings → AI Settings</strong>. They are saved on the server, so every device uses the same ones. You type the model ID as your provider names it (OpenRouter also offers suggestions), and <strong>Save and test</strong> checks that it works. Replies keep their formatting.</p>
 
       <div class="info-card callout-amber">
         <div class="callout-label">Requirement</div>
-        <p>The AI Coach requires an OpenRouter API key configured in Settings before it can send messages.</p>
+        <p>The AI Coach needs a provider, a model and an API key saved in Settings before it can send messages. Check-ins, scores, logging and charts work without it.</p>
       </div>
     </section>
 
@@ -1532,13 +1473,13 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
         <h2>Known limitations</h2>
       </div>
 
-      <p><strong>ATL/CTL/TSB and strength sport:</strong> The EWMA model and its 7/42-day time constants were developed for continuous endurance load patterns (cycling power data). Strength training is more intermittent and session stress is more heterogeneous — a 1RM attempt and a hypertrophy pump session may have similar tonnage but very different systemic demands. ATL/CTL/TSB are retained for trend visibility and pattern stress signals but are acknowledged as imperfect tools for strength sport. The subjective check-in score is the primary readiness driver; ATL/CTL/TSB are contextual modifiers.</p>
+      <p><strong>ATL/CTL/TSB and strength sport:</strong> The EWMA model and its 7/42-day time constants were developed for continuous endurance load patterns (cycling power data). Strength training is more intermittent and session stress is more heterogeneous — a 1RM attempt and a hypertrophy pump session may have similar tonnage but very different systemic demands. ATL and CTL are retained for trend visibility and pattern stress signals but are acknowledged as imperfect tools for strength sport. The subjective check-in score is the primary readiness driver; ATL/CTL/TSB do not change the fatigue score.</p>
 
       <p><strong>EWMA stabilization:</strong> Both ATL and CTL require historical data to stabilize. Expect 2–3 weeks before ATL is reliable and 6–8 weeks before CTL is meaningful. Early TSB values are directional only.</p>
 
       <p><strong>sRPE accuracy:</strong> Session RPE is a subjective self-report and is known to be influenced by mood, expectations, and recall timing. Foster et al. recommend collecting sRPE 30 minutes post-session to reduce bias [4].</p>
 
-      <p><strong>Conditioning scaling:</strong> The factor <code>k</code> used to normalize conditioning load to strength load units is a calibration estimate. It should be revisited after several weeks of mixed-modality data.</p>
+      <p><strong>Conditioning scaling:</strong> The factor used to turn session RPE × minutes into strength load units is a calibration estimate. It should be revisited after several weeks of mixed-modality data.</p>
 
       <p><strong>Individual variation:</strong> All time constants (7-day ATL, 42-day CTL) are population-level heuristics. Individual adaptation rates vary — some athletes recover faster, some slower. These defaults are a starting point.</p>
 

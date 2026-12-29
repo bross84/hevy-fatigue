@@ -10,7 +10,8 @@ from database import DailyReadiness, WorkoutLog, WorkoutSession
 from training_load import calculate_stress_scores
 
 
-def summary(db: Session, start: date_type, end: date_type, *, subjective_fatigue, modalities) -> dict:
+def summary(db: Session, start: date_type, end: date_type, *, subjective_fatigue, modalities,
+            conditioning_scale: float, hyp_scale: float) -> dict:
     """Daily and rolling 7-day values from start to end; subjective_fatigue scores a check-in 0-1."""
     # Generate date spine for response
     date_spine = []
@@ -50,19 +51,15 @@ def summary(db: Session, start: date_type, end: date_type, *, subjective_fatigue
     tonnage_by_date: dict[date_type, float] = {}
     set_count_by_date: dict[date_type, int] = {}
 
-    # Accumulate stress by date
     for session in sessions:
         date = session.workout_date
-        if date not in session_count_by_date:
-            session_count_by_date[date] = 0
-            stress_by_date[date] = 0.0
+        session_count_by_date[date] = session_count_by_date.get(date, 0) + 1
 
-        session_count_by_date[date] += 1
-
-        # Calculate stress for this session date
-        scores = calculate_stress_scores(date, db)
-        session_stress = scores["central"] + scores["peripheral"]
-        stress_by_date[date] += session_stress
+    # The stress score already covers every session on a date, so score each date once.
+    for date in session_count_by_date:
+        scores = calculate_stress_scores(date, db, conditioning_scale=conditioning_scale,
+                                         hyp_scale=hyp_scale)
+        stress_by_date[date] = scores["central"] + scores["peripheral"]
 
     # Build readiness lookup (subjective_score on 0-20 scale)
     for entry in readiness_entries:
