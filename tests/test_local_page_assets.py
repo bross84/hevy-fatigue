@@ -3,6 +3,10 @@ import re
 import unittest
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+
+import main
+
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = sorted((ROOT / "static").glob("*.html"))
 TAG = re.compile(r"<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*[\"']([^\"']+)[\"']", re.I)
@@ -29,6 +33,13 @@ class LocalPageAssetsTest(unittest.TestCase):
                     with self.subTest(page=page.name, url=url):
                         path = ROOT / "training" / "static" / url[len("/training/static/"):].split("?")[0]
                         self.assertTrue(path.is_file(), f"{path} is missing")
+
+    def test_tab_icon_is_served_as_a_png(self):
+        # #371: the training pages use this address too.
+        response = TestClient(main.app).get("/resources/favicon.png")
+        self.assertEqual(200, response.status_code)
+        self.assertEqual("image/png", response.headers["content-type"])
+        self.assertTrue(response.content.startswith(b"\x89PNG"))
 
     def test_dashboard_loads_chart_and_markdown_locally(self):
         urls = asset_urls(ROOT / "static" / "index.html")

@@ -1,11 +1,13 @@
 """The front door: / sends you to the workout log; the retired /legacy page sends you to host Settings."""
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 import unittest
 import warnings
+from pathlib import Path
 
 warnings.filterwarnings("ignore", category=ResourceWarning)
 
@@ -90,6 +92,29 @@ class TestFrontDoor(unittest.TestCase):
             self.assertIn('media="(prefers-color-scheme: light)" content="#f3f5f8"', html, path)
             self.assertIn('media="(prefers-color-scheme: dark)" content="#111923"', html, path)
         self.assertEqual(200, self.client.get("/static/apple-touch-icon.png").status_code)
+
+    # #371: one tab icon for both halves of the app, so they cannot drift apart again.
+    def test_every_page_uses_the_dashboard_tab_icon(self):
+        pages = sorted(Path(app.__file__).parent.glob("*.html"))
+        self.assertTrue(pages)
+        for page in pages:
+            tags = re.findall(r'<link\b[^>]*\brel="icon"[^>]*>', page.read_text(encoding="utf-8"))
+            self.assertEqual(['<link rel="icon" href="/resources/favicon.png" type="image/png">'], tags, page.name)
+
+    def test_favicon_ico_is_the_dashboard_tab_icon(self):
+        r = self.client.get("/favicon.ico")
+        self.assertEqual(200, r.status_code)
+        self.assertEqual("image/png", r.headers["content-type"])
+        self.assertEqual("no-cache", r.headers["cache-control"])
+        art = Path(app.__file__).parent.parent / "resources" / "favicon.png"
+        self.assertEqual(art.read_bytes(), r.content)
+
+    def test_the_maskable_icon_is_its_own_picture(self):
+        icons = json.loads(self.client.get("/manifest.webmanifest").text)["icons"]
+        maskable = {i["src"] for i in icons if i["purpose"] == "maskable"}
+        plain = {i["src"] for i in icons if i["purpose"] == "any"}
+        self.assertEqual(1, len(maskable))
+        self.assertFalse(maskable & plain)
 
     def test_a_service_worker_is_served_from_the_root_and_the_pages_register_it(self):
         r = self.client.get("/sw.js")

@@ -269,7 +269,7 @@ def legacy_index():
 
 @app.get("/favicon.ico")
 def favicon():
-    return FileResponse(PACKAGE_DIR / "static/icon-192.png", media_type="image/png", headers=NO_CACHE)
+    return FileResponse(PACKAGE_DIR.parent / "resources/favicon.png", media_type="image/png", headers=NO_CACHE)
 
 
 # Lets a phone or tablet add the pages to its home screen and open them like an app.
