@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 import warnings
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 import httpx
@@ -22,6 +23,8 @@ from training import storage  # noqa: E402
 from training import app  # noqa: E402
 
 USER_CSV = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "rpe_chart_user.csv")
+# The exercise state ignores sets older than 90 days, so made-up workouts are dated from today.
+RECENT = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
 
 
 class RefsCase(unittest.TestCase):
@@ -234,9 +237,9 @@ class TestExerciseStateEndpoint(RefsCase):
         from training.tests import local_history
         self.host = local_history.register(self)
         self.host.history = [
-            _entry("w1", "2026-09-30T17:00:00+00:00", "warmup", 49.9, 5, None, "BS-Bridge1.3.1"),
-            _entry("w1", "2026-09-30T17:00:00+00:00", "normal", 120.2, 5, 6, "BS-Bridge1.3.1"),
-            _entry("w1", "2026-09-30T17:00:00+00:00", "normal", 132.45, 5, 8, "BS-Bridge1.3.1"),
+            _entry("w1", RECENT, "warmup", 49.9, 5, None, "BS-Bridge1.3.1"),
+            _entry("w1", RECENT, "normal", 120.2, 5, 6, "BS-Bridge1.3.1"),
+            _entry("w1", RECENT, "normal", 132.45, 5, 8, "BS-Bridge1.3.1"),
         ]
 
     def test_returns_the_e1rm_and_the_set_it_came_from(self):
@@ -272,7 +275,7 @@ class TestExerciseStateEndpoint(RefsCase):
 
     def test_a_saved_workout_shows_with_no_hevy_history(self):
         from training import set_log
-        entry = {"title": "Local", "start_time": "2026-10-01T17:00:00+00:00", "exercises": [
+        entry = {"title": "Local", "start_time": RECENT, "exercises": [
             {"exercise_template_id": "tpl-x", "title": "X", "sets": [{"type": "normal", "weight_kg": 100.0, "reps": 5, "rpe": 8.0}]}]}
         set_log.record(set_log.rows_from_entry(entry, "uuid-1"))
         self.host.history = []
