@@ -155,6 +155,27 @@ def record_local_workout(record_key, workout):
     return 'complete'
 
 
+def catch_up_local_workouts():
+    """Write the dashboard copy of any saved workout that is missing it, for example one saved while Force Full Sync
+    held the host database (#383). Returns how many were written. Never raises: a sync must not fail over this."""
+    if not _host_started:
+        return 0
+    count = 0
+    try:
+        from training import hevy_links
+        from training.workout_saves import monitoring_status
+        for key in hevy_links.keys_missing_from_dashboard():
+            if monitoring_visible(key):
+                monitoring_status(key, 'complete')  # it got there another way; never rewrite a copy that exists
+                continue
+            workout = hevy_links.local_workout(key)
+            if workout and record_local_workout(key, workout) == 'complete':
+                count += 1
+    except Exception:
+        logger.error('Could not check for saved workouts missing from the dashboard')
+    return count
+
+
 def relink(hevy_id, record_key):
     """Hevy now has a copy of a saved workout: drop any dashboard rows filed under the Hevy ID (a duplicate import)
     and make sure the local copy is on the dashboard under the record key."""

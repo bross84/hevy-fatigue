@@ -253,6 +253,11 @@ def local_workouts():
     return out
 
 
+def keys_missing_from_dashboard():
+    """Record keys of non-archived app saves whose dashboard copy is not confirmed (written late, or it failed)."""
+    return [row['record_key'] for row in app_saved_rows() if row['monitoring_refresh'] != 'complete']
+
+
 def local_workout(record_key):
     """The host-shaped copy of one saved workout (any save row, linked or not), or None."""
     with closing(get_db()) as conn:

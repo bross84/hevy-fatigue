@@ -143,3 +143,15 @@ New entries go here, newest first.
 - Mocked browser: 8 of 17 checks pass. The other 9 stop at the same line with the change and without it (#353, #354,
   #356, #363, #367, #382).
 - Not run: a full sync against the real Hevy account or a real database. Not checked: deployed data.
+
+### A save during Force Full Sync reaches the dashboard (2026-12-30, local; #383)
+
+- No migration, setting, route or page change. Rollback is the previous image; there is no data change to undo.
+- Windows with `PYTHONUTF8=1`: host 820 tests (6 more than before), logging 762, all 81 `.cjs`. Five of the six new
+  tests failed before the change; the archived-workout one already passed. The one `test_rest_alerts` error
+  (`pywebpush` not installed, #300) remains.
+- Docker: the image built; host 820 and logging 762 (2 skipped) pass inside it; a network-isolated start-up served the
+  dashboard, log, microcycles and docs pages. The dev container was not rebuilt.
+- Mocked browser: 8 of 17 checks pass. The other 9 also fail on an untouched copy of the code from before the change.
+  Eight stop at the same line; `check_coaching_browser` stops at varying lines on both, including line 72 on both.
+- Not run: a full sync against the real Hevy account or a real database. Not checked: physical device, deployed data.
