@@ -876,9 +876,9 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       <h3>Force Full Sync (recovery)</h3>
       <p>Normally, <strong>Sync Now</strong> is incremental: it pulls only changes since the last sync, which is fast and API-friendly. In rare cases — after a data integrity issue, a botched canonical rename, or if you suspect orphaned or stale sessions — you can perform a <strong>Force Full Sync</strong> to delete and reimport your entire workout history from Hevy.</p>
 
-      <p><strong>Important:</strong> Force Full Sync deletes all imported sessions and sets, then re-downloads everything. Your daily check-ins, canonical exercise names, and the sRPE, type, duration and verified marks you entered for each workout are kept. When you click Force Full Sync, a confirmation dialog appears. Confirm only if you understand the implications.</p>
+      <p><strong>Important:</strong> Force Full Sync downloads your whole history from Hevy first, then rebuilds the imported sessions and sets from it. Workouts you deleted in Hevy move to Archived on the Workouts tab, where you can restore them. Your daily check-ins, canonical exercise names, and the sRPE, type, duration and verified marks you entered for each workout are kept. When you click Force Full Sync, a confirmation dialog appears. Confirm only if you understand the implications.</p>
 
-      <p>Force Full Sync is found in Menu → Settings → Hevy Sync, below Sync Now and styled as a danger button to discourage accidental use. Once initiated, both the Sync Now and Force Full Sync buttons become inactive until the reimport completes. If a full sync fails after the old data has been cleared (e.g., API timeout), an error message tells you to retry with Sync Now or restore from a backup.</p>
+      <p>Force Full Sync is found in Menu → Settings → Hevy Sync, below Sync Now and styled as a danger button to discourage accidental use. Once initiated, both the Sync Now and Force Full Sync buttons become inactive until the reimport completes. If Hevy cannot be reached, nothing is changed and you can try again.</p>
 
       <div class="info-card callout-purple">
         <div class="callout-label">Diagnostics page</div>

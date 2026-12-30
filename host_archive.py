@@ -36,6 +36,23 @@ def _load(model, data):
     return model(**values)
 
 
+def snapshot_all(db):
+    """{record key: {'session': ..., 'logs': [...]}} for every live workout, so a rebuild can put back what it misses."""
+    out = {s.hevy_workout_id: {'session': _dump(s), 'logs': []} for s in db.query(WorkoutSession).all()}
+    for log in db.query(WorkoutLog).order_by(WorkoutLog.id).all():
+        if log.workout_id in out:
+            out[log.workout_id]['logs'].append(_dump(log))
+    return out
+
+
+def put_back(db, saved):
+    """Re-insert one workout from snapshot_all. The caller commits."""
+    db.add(_load(WorkoutSession, {k: v for k, v in saved['session'].items() if k != 'id'}))
+    for log in saved['logs']:
+        db.add(_load(WorkoutLog, {k: v for k, v in log.items() if k != 'id'}))
+    db.flush()
+
+
 def is_archived(db, workout_id):
     """True when an archived row holds this Hevy ID or record key, so an import never brings it back."""
     if not workout_id:

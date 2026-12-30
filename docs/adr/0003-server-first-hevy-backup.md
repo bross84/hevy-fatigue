@@ -61,6 +61,8 @@ calls Hevy or matches Hevy's own history needs a real Hevy ID, and it translates
 - A Hevy edit is accepted into the workout's sets, but training maxes, check-ins and microcycle completion are not
   recalculated from it.
 - A full Hevy re-sync re-applies app-saved workouts afterward, so the server copy wins.
+- A full Hevy re-sync archives imported workouts that Hevy confirms are deleted, and changes nothing if Hevy cannot be
+  read (#380).
 
 ## Phase 2: exercises made in the app (2026-12-06, #145)
 

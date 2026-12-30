@@ -41,7 +41,7 @@ class MockHevy:
 
 
 hevy_api.HevyClient=MockHevy
-main.import_hevy_data=lambda db:{'status':'mocked preview','imported':0}
+main.import_hevy_data=lambda db,full=False:{'status':'mocked preview','imported':0}
 app=main.app
 app.state.rest_alert_sender = RecordingSender()
 atexit.register(lambda: main.SessionLocal.kw['bind'].dispose())
