@@ -163,7 +163,9 @@ sent); a body matching a `sending`/`needs_check` save is skipped and a lookup is
 else imports under its Hevy ID. A delete in Hevy archives the workout. A full sync downloads the
 whole history first (any Hevy failure changes nothing), then in one transaction rebuilds it and
 `replay_local_workouts` re-applies every app-saved workout that is not archived (the server copy
-wins). A workout not rebuilt is put back, and archived if Hevy answers 404 for it (#380). Archived workouts are moved out of the live tables on both sides so no query
+wins). A workout not rebuilt is put back, and archived if Hevy answers 404 for it (#380). After every sync, normal or full, successful or failed,
+`catch_up_local_workouts` writes the dashboard copy of any saved workout still missing it, for example
+one saved while a full sync held the host database (#383). Archived workouts are moved out of the live tables on both sides so no query
 changes; **Restore** brings them back (after a Hevy delete it queues a new create and remembers the
 old ID in `previous_hevy_ids`). Hevy's API cannot delete, so deleting here archives and tells the
 athlete to delete the Hevy copy by hand.
@@ -1090,6 +1092,7 @@ the separate review.
 See "Save contract" above and `docs/adr/0003-server-first-hevy-backup.md`. Host side:
 `training_integration.py` gained `hevy_decision`, `record_key_for_hevy`, `link_for_hevy`,
 `pending_match`, `apply_hevy_update`, `record_local_workout`, `relink`, `replay_local_workouts`,
+`catch_up_local_workouts`,
 `hevy_deleted`, `delete_workout`, `restore_workout`, `list_archived`, `backup_info`. Host
 `WorkoutSession.source` is `hevy` (default), `app` or `hevy_deleted`; `archived_workouts` holds
 snapshots. Host routes: `GET /api/workouts/archived`, `POST /api/workouts/archived/{key}/restore`,

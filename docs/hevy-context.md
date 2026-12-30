@@ -3242,3 +3242,18 @@ sync disappeared with no archived copy, and an unreachable Hevy left the history
   change.
 
 Tests: `tests/test_full_sync_deleted_workouts.py`, `tests/test_full_sync_preserves_entries.py`.
+
+## A workout saved during Force Full Sync reaches the dashboard (local; #383)
+
+Force Full Sync rebuilds the dashboard tables in one transaction, so the host database is locked for writing while it
+runs. A workout saved in that window was kept on the server, but writing its dashboard copy could give up after
+SQLite's 5 seconds and be marked `failed`, and it could stay off the dashboard.
+
+- After every sync, normal or full, successful or failed, `training_integration.catch_up_local_workouts` writes the
+  dashboard copy of any saved, non-archived workout whose `workout_saves.monitoring_refresh` is not `complete`. A copy
+  already on the dashboard is not rewritten, and a catch-up failure never fails the sync.
+- The Finish screen may still say "Didn't update" for a moment; its **Check dashboard update** button shows
+  "Up to date" once the sync ends.
+- Saving does not wait for syncing and the SQLite timeout is unchanged. No migration, setting, route or page change.
+
+Tests: `tests/test_full_sync_concurrent_save.py`.

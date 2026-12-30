@@ -702,7 +702,11 @@ def _execute_sync_pipeline(db: Session, full: bool = False) -> dict:
     """
     api_key = _get_db_api_key(db)
     db.info["hevy_api_key"] = api_key
-    result = import_hevy_data(db, full=True) if full else import_hevy_data(db)
+    try:
+        result = import_hevy_data(db, full=True) if full else import_hevy_data(db)
+    finally:
+        # The import has committed or rolled back, so the host database is free again (#383).
+        training_integration.catch_up_local_workouts()
     _sync_status["last_result"] = result
     _sync_status["last_run"] = datetime.utcnow()
     return {
