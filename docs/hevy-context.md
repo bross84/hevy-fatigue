@@ -1299,14 +1299,11 @@ second sheet opened in the same place (RPE right after RPE) takes its first tap.
 
 From the read-only review of d07b3e9.
 
-- **Force Full Sync keeps what was typed in.** Before the wipe, every session's verification status,
-  verified time and sRPE (and, for verified sessions, the confirmed modality, confidence, note and
-  duration) are saved as JSON in `app_settings.full_sync_preserved_sessions`, in the same transaction as
-  the wipe. The reimport (`importer.initial_import`) restores them and only then deletes that setting and
-  the old `sync_full_error_state`. If the import fails part-way the copy stays; the next Sync Now runs the
-  full import (last_sync was cleared) and restores it. A second failed attempt keeps the saved copy rather
-  than the half-built rows. The confirmation now says the sRPE, type, duration and verified marks are kept.
-  `main.py` imports the helper inside the route because the offline trial replay stubs `importer`.
+- **Force Full Sync keeps what was typed in.** It reads every session's verification status, verified time
+  and sRPE (and, for verified sessions, the confirmed modality, confidence, note and duration) before the
+  rebuild and puts them back in the same transaction (#380), so no saved copy is needed. A server upgraded
+  after an unfinished full sync may still hold `app_settings.full_sync_preserved_sessions`; the next full
+  import restores it and only then removes it and the old `sync_full_error_state`.
 - **The Log draft can't fail silently.** If the phone refuses to store the draft (full storage, private
   window) the page says once that it isn't keeping the workout, and clears that message when storage works
   again. If the same draft changes in another tab or the home-screen app, the page warns before a tick
@@ -2054,7 +2051,8 @@ receives every workout, but afterwards, from a background worker.
 - Hevy edits to a workout saved here are accepted unless this app has unsent changes (then this app
   wins and a note says so). Exact RPEs below Hevy's floor are kept when the set still lines up.
 - Deleting a workout (here or in Hevy) archives it. The Workouts tab has an Archived section with
-  **Restore**. A full sync keeps workouts Hevy does not have yet and never brings back archived ones.
+  **Restore**. A full sync keeps workouts Hevy does not have yet, never brings back archived ones, and archives workouts
+  Hevy confirms it has deleted (#380).
 - History for exercise state, Progress and stress includes this app's own not-yet-backed-up
   workouts exactly once, and falls back to this app's sets when Hevy cannot be reached.
 - Unchanged: same-day cutoff, missing-data rules, trial model timing, frozen trial records, host and
@@ -3227,3 +3225,20 @@ scaling factors. It now uses the saved ones, as training load and the RPE Load c
 changes. Rollback is reverting the commit.
 
 Tests: `tests/test_volfatigue_stress.py`.
+
+## Force Full Sync loses nothing (2026-12-30, local; #380)
+
+Force Full Sync used to wipe the imported workouts before contacting Hevy, so a workout deleted in Hevy since the last
+sync disappeared with no archived copy, and an unreachable Hevy left the history empty.
+
+- `importer.initial_import` downloads the whole history before changing anything, then asks Hevy about each missing
+  workout individually. Only a 404 (`get_workout` returns `None`) counts as deleted.
+- The wipe and rebuild are one transaction. Every session that was there before and was not rebuilt is put back
+  (`host_archive.snapshot_all` / `put_back`); confirmed deletions are then archived through
+  `training_integration.hevy_deleted`. Workouts restored after a Hevy delete stay live.
+- Any Hevy failure changes nothing: the route answers 502 (unreachable) or 500. `last_sync` is no longer cleared and
+  `sync_full_error_state` is no longer written. The new `last_sync` is the time the download started.
+- App saves keyed by UUID are still re-applied from the server copy (ADR 0003). No migration, setting, route or page
+  change.
+
+Tests: `tests/test_full_sync_deleted_workouts.py`, `tests/test_full_sync_preserves_entries.py`.

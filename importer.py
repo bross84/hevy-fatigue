@@ -3,6 +3,7 @@ import json
 import re
 
 import database
+import host_archive
 import session_scoring
 import training_integration
 from database import SessionLocal, WorkoutLog, WorkoutSession, ExerciseMapping, ExerciseCanonical, ExerciseConflict, AppSetting, SetWeightOverride, init_db
@@ -302,8 +303,8 @@ def _stored_preserved_session_fields(db) -> dict:
 
 
 def collect_preserved_session_fields(db) -> dict:
-    """Current sessions' user fields, with any snapshot kept from an unfinished
-    full sync taking priority (those rows were already wiped and rebuilt with
+    """Current sessions' user fields. A snapshot that an earlier version saved
+    before an unfinished full sync takes priority (those rows were rebuilt with
     defaults, so the stored copy is the real one)."""
     current = {
         row.hevy_workout_id: _session_user_fields(row)
@@ -312,15 +313,6 @@ def collect_preserved_session_fields(db) -> dict:
     }
     current.update(_stored_preserved_session_fields(db))
     return current
-
-
-def store_preserved_session_fields(db) -> dict:
-    """Save sessions' user fields in app_settings before a wipe. It is committed
-    with the wipe, so the copy survives an import that fails part-way; the next
-    full import restores it and only then removes it."""
-    preserved = collect_preserved_session_fields(db)
-    _set_setting_value(db, _PRESERVED_SESSIONS_SETTING_KEY, json.dumps(preserved))
-    return preserved
 
 
 def _restore_session_user_fields(db, preserved: dict) -> None:
@@ -804,11 +796,39 @@ def detect_exercise_conflicts(db):
         )
         db.execute(stmt)
 
-def initial_import(db, canonical_map):
-    context = _get_import_context(db)
-    client = context["client"]
+def _fetch_full_history(db, client):
+    """Read everything from Hevy before any change. Returns (workouts, gone): gone holds the keys of workouts here
+    that Hevy confirms it no longer has. Any Hevy error is raised, so the caller has changed nothing yet."""
+    workouts, page = [], 1
+    while True:
+        data = client.get_workouts(page)
+        workouts.extend(data.get('workouts', []))
+        if page >= data.get('page_count', 1):
+            break
+        page += 1
+    listed = {w.get('id') for w in workouts}
+    gone = set()
+    for key, source in db.query(WorkoutSession.hevy_workout_id, WorkoutSession.source).all():
+        # Restored after a Hevy delete, still in Hevy, or filed under this app's own key: nothing to ask.
+        if source == 'hevy_deleted' or key in listed or training_integration.hevy_id_for(key) != key:
+            continue
+        found = client.get_workout(key)  # None only when Hevy answers 404; the list can miss one while paging
+        if found is None:
+            gone.add(key)
+        else:
+            workouts.append(found['workout'] if isinstance(found.get('workout'), dict) else found)
+    return workouts, gone
 
-    preserved_session_state = store_preserved_session_fields(db)
+
+def initial_import(db, canonical_map):
+    """Rebuild every imported workout from Hevy in one transaction. A workout that was here before and was not
+    rebuilt is put back, and archived if Hevy confirmed the delete (ADR 0003): nothing disappears silently."""
+    context = _get_import_context(db)
+    started_at = datetime.utcnow().isoformat()  # changes made in Hevy during the download reach the next sync
+    workouts, gone = _fetch_full_history(db, context["client"])
+
+    preserved_session_state = collect_preserved_session_fields(db)
+    before = host_archive.snapshot_all(db)
 
     db.query(WorkoutLog).delete(synchronize_session=False)
     db.query(WorkoutSession).delete(synchronize_session=False)
@@ -817,29 +837,27 @@ def initial_import(db, canonical_map):
         ExerciseMapping.is_reviewed == False,
     ).delete(synchronize_session=False)
 
-    page = 1
-    while True:
-        data = client.get_workouts(page)
-        workouts = data.get('workouts', [])
-        page_count = data.get('page_count', 1)
-
-        for workout in workouts:
-            _process_workout(db, workout, canonical_map)
-
-        db.commit()
-
-        if page >= page_count:
-            break
-        page += 1
-
-    # The wipe above removed workouts saved here that Hevy does not have yet; the server copy wins (ADR 0003).
+    for workout in workouts:
+        _process_workout(db, workout, canonical_map)
+    # The wipe removed workouts saved here that Hevy does not have yet; the server copy wins (ADR 0003).
     training_integration.replay_local_workouts(db, canonical_map)
     _restore_session_user_fields(db, preserved_session_state)
+
+    rebuilt = {key for (key,) in db.query(WorkoutSession.hevy_workout_id).all()}
+    for key, saved in before.items():
+        if key in rebuilt:
+            continue
+        host_archive.put_back(db, saved)
+        for log in saved['logs']:
+            if log['exercise_title']:
+                ensure_exercise_mapped(log['exercise_title'], db)
+        if key in gone:
+            training_integration.hevy_deleted(db, key)
+
     db.query(AppSetting).filter(
         AppSetting.key.in_([_PRESERVED_SESSIONS_SETTING_KEY, _FULL_SYNC_ERROR_SETTING_KEY])
     ).delete(synchronize_session=False)
-
-    _set_setting_value(db, _LAST_SYNC_SETTING_KEY, datetime.utcnow().isoformat())
+    _set_setting_value(db, _LAST_SYNC_SETTING_KEY, started_at)
     detect_exercise_conflicts(db)
     db.commit()
 
@@ -878,7 +896,7 @@ def incremental_sync(db, last_sync: str, canonical_map):
     db.commit()
 
 
-def import_hevy_data(db):
+def import_hevy_data(db, full=False):
     init_db()  # Ensure tables exist before we try to use them
     client = HevyClient(api_key=_get_client_api_key(db))
     prior_context = db.info.get(_IMPORT_CONTEXT_KEY)
@@ -902,7 +920,7 @@ def import_hevy_data(db):
             return {"new_sets": 0, "error": "Could not connect to Hevy API. Check your API key."}
 
         last_sync = _get_setting_value(db, _LAST_SYNC_SETTING_KEY)
-        if last_sync is None:
+        if full or last_sync is None:
             initial_import(db, canonical_map)
         else:
             incremental_sync(db, last_sync, canonical_map)

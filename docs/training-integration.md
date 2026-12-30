@@ -160,9 +160,10 @@ workouts are skipped; our own echo (hash equals `sent_hash`) is skipped; when th
 changes the server wins, a PUT is re-queued and `sync_note` says so; otherwise a Hevy edit is
 accepted (exact RPEs kept when position, reps and type match and Hevy's RPE is empty or the one we
 sent); a body matching a `sending`/`needs_check` save is skipped and a lookup is requested; anything
-else imports under its Hevy ID. A delete in Hevy archives the workout. A full sync wipes and
-re-imports, then `replay_local_workouts` re-applies every app-saved workout that is not archived
-(the server copy wins). Archived workouts are moved out of the live tables on both sides so no query
+else imports under its Hevy ID. A delete in Hevy archives the workout. A full sync downloads the
+whole history first (any Hevy failure changes nothing), then in one transaction rebuilds it and
+`replay_local_workouts` re-applies every app-saved workout that is not archived (the server copy
+wins). A workout not rebuilt is put back, and archived if Hevy answers 404 for it (#380). Archived workouts are moved out of the live tables on both sides so no query
 changes; **Restore** brings them back (after a Hevy delete it queues a new create and remembers the
 old ID in `previous_hevy_ids`). Hevy's API cannot delete, so deleting here archives and tells the
 athlete to delete the Hevy copy by hand.

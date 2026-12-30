@@ -76,19 +76,35 @@ with patch('importer.HevyClient', return_value=broken), SessionLocal() as db:
     except HTTPException:
         pass
 with SessionLocal() as db:
-    rows = typed_in(db)
-    assert rows['w1'].srpe is None and rows['w1'].verification_status != 'verified', vars(rows['w1'])
-    assert db.query(AppSetting).filter(AppSetting.key == 'full_sync_preserved_sessions').count() == 1
-# A second failed attempt must not replace the saved copy with the half-built rows.
+    assert_kept(db)  # nothing was changed, and no copy was needed
+# A second failed attempt changes nothing either.
 with patch('importer.HevyClient', return_value=broken), SessionLocal() as db:
     try:
         main.trigger_sync_full(db=db)
+        raise AssertionError('full sync should have failed')
     except HTTPException:
         pass
-# Sync Now after the failure runs the full import (last_sync was cleared) and restores everything.
+with SessionLocal() as db:
+    assert_kept(db)
+# Sync Now still works afterwards.
 with patch('importer.HevyClient', return_value=client), SessionLocal() as db:
     assert main.trigger_sync(db=db)['status'] == 'complete'
     assert_kept(db)
+'''
+
+# A server upgraded after an unfinished full sync still holds the copy the old code saved before its wipe.
+RESTORED_AFTER_UPGRADE = SETUP + '''
+import json
+with SessionLocal() as db:
+    saved = {'w1': {'srpe': 7.5, 'verification_status': 'verified', 'verified_at': '2026-10-27T12:00:00'}}
+    db.add(AppSetting(key='full_sync_preserved_sessions', value=json.dumps(saved)))
+    db.query(WorkoutSession).filter(WorkoutSession.hevy_workout_id == 'w1').one().srpe = None
+    db.query(AppSetting).filter(AppSetting.key == 'last_sync').delete()
+    db.commit()
+with patch('importer.HevyClient', return_value=client), SessionLocal() as db:
+    assert main.trigger_sync(db=db)['status'] == 'complete'
+    assert typed_in(db)['w1'].srpe == 7.5
+    assert db.query(AppSetting).filter(AppSetting.key == 'full_sync_preserved_sessions').count() == 0
 '''
 
 
@@ -106,8 +122,11 @@ class FullSyncPreservesEntriesTests(unittest.TestCase):
     def test_full_sync_keeps_typed_in_session_details(self):
         self.run_script(KEPT_AFTER_FULL_SYNC)
 
-    def test_failed_full_sync_keeps_a_copy_and_the_next_sync_restores_it(self):
+    def test_failed_full_sync_changes_nothing(self):
         self.run_script(KEPT_AFTER_FAILED_FULL_SYNC)
+
+    def test_a_copy_kept_by_an_unfinished_full_sync_is_still_restored(self):
+        self.run_script(RESTORED_AFTER_UPGRADE)
 
 
 if __name__ == '__main__':

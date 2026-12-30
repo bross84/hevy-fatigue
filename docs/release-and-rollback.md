@@ -129,3 +129,17 @@ New entries go here, newest first.
 - Windows: host 803 tests pass with `PYTHONUTF8=1`. The new test failed before the fix.
 - Not run: logging tests, `.cjs` tests, Docker build and browser checks (no logging or page files changed). Not checked:
   deployed data.
+
+### Force Full Sync archives deleted workouts (2026-12-30, local; #380)
+
+- No migration, setting, route or page-script change. Rollback is the previous image; there is no data change to undo.
+  Workouts archived by a full sync stay restorable under the previous image.
+- Windows with `PYTHONUTF8=1`: host 814 tests (11 more than before), logging 762, deployment 10, all 81 `.cjs`. Nine of
+  the ten new behavior tests failed before the change; the app-save one already passed. Eight host tests errored when all
+  suites ran at once and passed when their three files ran alone. The one `test_rest_alerts` error (`pywebpush` not
+  installed, #300) remains.
+- Docker: the image built; host 814 and logging 762 (2 skipped) pass inside it; a network-isolated start-up served the
+  dashboard, training page and docs. The dev container was not rebuilt.
+- Mocked browser: 8 of 17 checks pass. The other 9 stop at the same line with the change and without it (#353, #354,
+  #356, #363, #367, #382).
+- Not run: a full sync against the real Hevy account or a real database. Not checked: deployed data.
