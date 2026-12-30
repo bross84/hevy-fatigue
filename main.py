@@ -997,14 +997,21 @@ def _training_stress_included_through(db: Session) -> date_type:
     return date_type.today() - timedelta(days=1)
 
 
+def _stress_scales(db: Session) -> dict:
+    """The saved scaling factors, as calculate_stress_scores keyword arguments."""
+    settings = _get_v2_settings(db)
+    return dict(
+        conditioning_scale=float(settings.get("conditioning_stress_scaling_factor", 29.0) or 29.0),
+        hyp_scale=float(settings.get("hypertrophy_stress_scaling_factor", 29.0) or 29.0),
+    )
+
+
 def _compute_training_load(days: int, db: Session) -> tuple[list[dict], float, float, dict, dict]:
     """ATL/CTL/TSB history; the maths lives in training_load.compute (#146)."""
-    settings = _get_v2_settings(db)
     return training_load.compute(
         days,
         db,
-        conditioning_scale=float(settings.get("conditioning_stress_scaling_factor", 29.0) or 29.0),
-        hyp_scale=float(settings.get("hypertrophy_stress_scaling_factor", 29.0) or 29.0),
+        **_stress_scales(db),
         included_through=_training_stress_included_through(db),
         today=date_type.today(),
     )
@@ -1571,13 +1578,11 @@ def get_vol_fatigue_summary(
     else:
         start = end - timedelta(days=28)
 
-    settings = _get_v2_settings(db)
     return volfatigue.summary(
         db, start, end,
         subjective_fatigue=_subjective_fatigue,
         modalities=_VALID_MODALITIES,
-        conditioning_scale=float(settings.get("conditioning_stress_scaling_factor", 29.0) or 29.0),
-        hyp_scale=float(settings.get("hypertrophy_stress_scaling_factor", 29.0) or 29.0),
+        **_stress_scales(db),
     )
 
 
@@ -1936,7 +1941,7 @@ def submit_readiness(data: ReadinessInput, db: Session = Depends(get_db)):
 
     # Auto-calculate stress scores from yesterday's Hevy data
     yesterday = data.date - timedelta(days=1)
-    stress = calculate_stress_scores(yesterday, db)
+    stress = calculate_stress_scores(yesterday, db, **_stress_scales(db))
 
     entry = DailyReadiness(
         date=data.date,

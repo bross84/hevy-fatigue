@@ -1,6 +1,6 @@
-"""RPE Load on the Volume · Fatigue chart: each day once, with the saved scaling settings."""
+"""RPE Load on the Volume · Fatigue chart and the check-in's loads: saved scaling settings are used."""
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -66,6 +66,22 @@ class VolFatigueStressTests(unittest.TestCase):
         saved = self.expected(conditioning_scale=10.0, hyp_scale=12.0)
         self.assertNotEqual(self.expected(), saved)
         self.assertEqual(row['daily_stress'], saved)
+
+    def test_check_in_uses_saved_scaling_settings(self):
+        self.db.add(AppSetting(key='conditioning_stress_scaling_factor', value='10'))
+        self.db.add(AppSetting(key='hypertrophy_stress_scaling_factor', value='12'))
+        self.add_session('run', 'cardio')
+        self.add_session('pump', 'hypertrophy', rpes=(None, None))
+
+        result = main.submit_readiness(main.ReadinessInput(
+            date=self.day + timedelta(days=1), sore_quad_dom=0, sore_posterior=0,
+            sore_upper_push=0, sore_upper_pull=0, sore_arms=0, joint_upper=0,
+            joint_lower=0, tiredness=0, perceived_recovery=3,
+        ), self.db)
+
+        saved = main.calculate_stress_scores(self.day, self.db, conditioning_scale=10.0, hyp_scale=12.0)
+        self.assertEqual(result['central_stress'], saved['central'])
+        self.assertEqual(result['peripheral_stress'], saved['peripheral'])
 
 
 if __name__ == '__main__':

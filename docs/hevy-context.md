@@ -3218,3 +3218,12 @@ chart changes: it is worked out on each load, so past days correct themselves. N
 changes. Rollback is reverting the commit.
 
 Tests: `tests/test_volfatigue_stress.py`.
+
+## Check-in loads use the saved scaling factors (2026-12-29, local)
+
+The check-in worked out yesterday's Intensity Load and Volume Load with the default conditioning and hypertrophy
+scaling factors. It now uses the saved ones, as training load and the RPE Load chart do (`_stress_scales` in
+`main.py`). Stored check-ins are left as they are: the two numbers are only shown, never scored. No schema or setting
+changes. Rollback is reverting the commit.
+
+Tests: `tests/test_volfatigue_stress.py`.
