@@ -121,3 +121,11 @@ New entries go here, newest first.
   appear. The two new tests failed before the fix.
 - Not run: logging tests, `.cjs` tests, Docker build and browser checks (no logging or page files changed). Not checked:
   deployed data.
+
+### Check-in loads use the saved scaling factors (2026-12-29, local)
+
+- Calculation only: no migration, setting or route change; stored check-ins are not rewritten. Rollback is the previous
+  image.
+- Windows: host 803 tests pass with `PYTHONUTF8=1`. The new test failed before the fix.
+- Not run: logging tests, `.cjs` tests, Docker build and browser checks (no logging or page files changed). Not checked:
+  deployed data.
