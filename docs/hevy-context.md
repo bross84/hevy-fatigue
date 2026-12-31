@@ -3276,8 +3276,8 @@ Check: `tools/check_builder_replacement_browser.py` holds the exercise list back
 
 ## Planner shows the current e1RM (2026-12-30, local; #244)
 
-The Microcycles editor shows a line under each movement's e1RM source, on days not yet completed, in the page's kg or
-lb. It follows the Log page: a chosen source's history (named; no TS), otherwise a pinned TS from the last 90 days,
+The Microcycles editor shows the current e1RM under each movement's name, on days not yet completed: the page's kg or
+lb in bold, then the other unit, where it came from and its date. It follows the Log page: a chosen source's history (named; no TS), otherwise a pinned TS from the last 90 days,
 otherwise the movement's history from the last 90 days. A pinned TS that is older or undated is shown as needing
 confirmation on the Log page and does not fall back to history, as the logger does not either. "e1RM unavailable"
 means a request failed; it is retried on the next redraw. Answers are kept until the page reloads. Display only: no
