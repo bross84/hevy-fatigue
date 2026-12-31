@@ -3257,3 +3257,11 @@ SQLite's 5 seconds and be marked `failed`, and it could stay off the dashboard.
 - Saving does not wait for syncing and the SQLite timeout is unchanged. No migration, setting, route or page change.
 
 Tests: `tests/test_full_sync_concurrent_save.py`.
+
+## Sync Now reports a failed sync (2026-12-30, local; #381)
+
+`POST /api/sync` answers 200 with `status: "complete"` and an `error` field when Hevy is unreachable or the key is
+wrong. Sync Now ignored `error` and showed "Sync complete". It now shows "Sync failed:" followed by that message, and
+does not redraw the dashboard. No route change; the check-in's silent sync and Force Full Sync are as they were.
+
+Tests: `tests/test_sync_now_message.cjs`.

@@ -108,7 +108,7 @@ async function runSync({ silent = false } = {}) {
       } else if (d.status === 'cooldown') {
         const mins = Math.ceil(d.retry_after_seconds / 60);
         statusEl.innerHTML = `<div class="alert alert-info">Already synced recently — try again in ${mins} min.</div>`;
-      } else if (r.ok) {
+      } else if (r.ok && !d.error) {
         const syncedLabel = d.synced_at
           ? new Date(d.synced_at).toLocaleString()
           : 'unknown time';
@@ -122,7 +122,7 @@ async function runSync({ silent = false } = {}) {
         }
         if (workoutsLoaded) loadWorkouts();
       } else {
-        statusEl.innerHTML = `<div class="alert alert-error">Sync failed: ${d.detail || 'Unknown error'}</div>`;
+        statusEl.innerHTML = `<div class="alert alert-error">Sync failed: ${d.error || d.detail || 'Unknown error'}</div>`;
       }
     }
   } catch (err) {
