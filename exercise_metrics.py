@@ -5,6 +5,7 @@ from math import isfinite
 from statistics import median
 
 from coaching_progress import DECLINE_PCT, NOISE_PCT
+import bodyweight_load
 from database import WorkoutLog, WorkoutSession
 from rpe_table import calculate_e1rm
 
@@ -56,25 +57,29 @@ def load_trend(ordered_sessions, exercise_id, today):
     ))
 
 
-def best_session_e1rm(sets):
-    """Use the same session estimate in the movement chart and the Exercises badge."""
-    estimates = (calculate_e1rm(row.weight_lbs, row.reps, row.rpe, row.rir) for row in sets)
+def best_session_e1rm(sets, load=None):
+    """Use the same session estimate in the movement chart and the Exercises badge.
+    `load(row)` gives the weight a set counts as when that differs from the logged one (#392)."""
+    estimates = (calculate_e1rm(load(row) if load else row.weight_lbs, row.reps, row.rpe, row.rir) for row in sets)
     best = max((value for value in estimates if value is not None), default=None)
     return round(best, 1) if best is not None else None
 
 
-def _latest_e1rm_estimates(db, exercise_id, today):
-    rows = (db.query(WorkoutLog.workout_id, WorkoutLog.weight_lbs, WorkoutLog.reps, WorkoutLog.rpe, WorkoutLog.rir)
+def _latest_e1rm_estimates(db, exercise_id, today, loads=None):
+    loads = loads or bodyweight_load.current(db)
+    load = lambda r: loads.load(r.exercise_title, r.weight_lbs, r.workout_date, r.workout_id)
+    rows = (db.query(WorkoutLog.workout_id, WorkoutLog.weight_lbs, WorkoutLog.reps, WorkoutLog.rpe, WorkoutLog.rir,
+                     WorkoutLog.exercise_title, WorkoutSession.workout_date)
             .join(WorkoutSession, WorkoutLog.workout_id == WorkoutSession.hevy_workout_id)
             .filter(WorkoutLog.exercise_id.collate('NOCASE') == exercise_id,
                     WorkoutSession.verification_status == 'verified',
                     WorkoutSession.workout_date.between(trend_window_start(today), today))
             .order_by(WorkoutSession.workout_date.desc(), WorkoutLog.workout_id.desc()))
     for _, sets in groupby(rows, key=lambda row: row.workout_id):
-        estimate = best_session_e1rm(sets)
+        estimate = best_session_e1rm(sets, load)
         if estimate is not None and isfinite(estimate) and estimate > 0:
             yield estimate
 
 
-def e1rm_trend(db, exercise_id, today):
-    return _compare_latest(_latest_e1rm_estimates(db, exercise_id, today), rise=NOISE_PCT, drop=DECLINE_PCT)
+def e1rm_trend(db, exercise_id, today, loads=None):
+    return _compare_latest(_latest_e1rm_estimates(db, exercise_id, today, loads), rise=NOISE_PCT, drop=DECLINE_PCT)

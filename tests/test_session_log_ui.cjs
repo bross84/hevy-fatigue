@@ -85,6 +85,72 @@ vm.runInContext(save,saveCtx);
   console.log('session log UI: ok');
 })().catch(e=>{console.error(e);process.exit(1);});
 
+// #392: the detail says why sets are not scored.
+const bodyCtx=vm.createContext({});
+vm.runInContext('function escHtml(s){return String(s);}function _fmt1(n){return Number(n).toFixed(1);}'+
+  'const _sessionDetailExerciseList=()=>"",_sessionSorenessButton=()=>"",_sessionSetList=()=>"",_sessionDetailMetric=()=>"";'+
+  between('function _sessionScoringSentence','\n  if (detail.detail_type === \'conditioning\')')+'}',bodyCtx);
+const why=scoring=>bodyCtx._renderSessionDetailBody({detail_type:'strength',scoring});
+assert.match(why({unscored_sets:0,lifting_sets:6}),/Every lifting set has an RPE and is scored\./);
+for(const same of [{unscored_sets:2,lifting_sets:6},{unscored_sets:2,unscored_no_rpe:2,lifting_sets:6}])
+  assert.match(why(same),/Only sets with an RPE add stress: 2 of 6 sets have none and are not scored\./);
+assert.ok(why({unscored_sets:5,unscored_no_rpe:3,lifting_sets:9})
+  .includes("5 of 9 sets are not scored: 3 have no RPE and 2 can't be read from the RPE chart (timed, or more than 30 reps)."));
+assert.ok(why({unscored_sets:2,unscored_no_rpe:0,lifting_sets:9})
+  .includes("2 of 9 sets are not scored: 2 can't be read from the RPE chart (timed, or more than 30 reps)."));
+console.log('session log scoring sentence: ok');
+
+// #392: answering the body weight question, a failed answer, and the Settings switch.
+const answerSource=between('async function answerBodyweight','async function _reloadSessionDetail');
+async function answering(ok){
+  const note={textContent:''},buttons=[{disabled:false},{disabled:false}],seen=[],reloaded=[];
+  const line={querySelectorAll:()=>buttons,querySelector:()=>note};
+  const card={getAttribute:()=>'w3'};
+  const btn={closest:q=>q==='.session-log-item'?card:line};
+  const ctx=vm.createContext({JSON,encodeURIComponent,
+    fetch:async(url,o)=>{seen.push({url,method:o.method,body:JSON.parse(o.body),disabled:buttons.map(b=>b.disabled)});
+      return {ok,json:async()=>ok?{}:{detail:'No weigh-in to answer about.'}};},
+    _reloadSessionDetail:async(c,id)=>{reloaded.push(id);}});
+  vm.runInContext('var sessionDetailCache={w3:{}};'+answerSource,ctx);
+  await ctx.answerBodyweight(btn,true);
+  return {note,buttons,seen,reloaded,cache:ctx.sessionDetailCache};
+}
+(async()=>{
+  const good=await answering(true);
+  assert.deepEqual(good.seen,[{url:'/api/workout-sessions/w3/bodyweight',method:'PUT',body:{use:true},disabled:[true,true]}]);
+  assert.deepEqual(good.reloaded,['w3']);assert.ok(!('w3' in good.cache));
+  const bad=await answering(false);
+  assert.deepEqual(bad.buttons.map(b=>b.disabled),[false,false]);
+  assert.equal(bad.note.textContent,'No weigh-in to answer about.');assert.deepEqual(bad.reloaded,[]);
+  console.log('session log body weight answer: ok');
+
+  const page=fs.readFileSync('static/index.html','utf8');
+  assert.match(page,/Body weight in lifts<\/div>/);
+  assert.match(page,/<input type="checkbox" id="bodyweight-lifts" onchange="saveBodyweightLifts\(this\)"[^>]*>\s*Count body weight in pull-ups, chin-ups and dips/);
+  assert.match(page,/Uses your weigh-ins for volume and estimated max\. Fatigue is not affected\./);
+  const settings=fs.readFileSync('static/settings.js','utf8');
+  const a=settings.indexOf('async function loadBodyweightLifts'),b=settings.indexOf('// end: body weight in lifts');
+  assert.ok(a>=0&&b>a,'missing settings functions');
+  async function toggle(ok){
+    const box={checked:false,disabled:false},results=[],seen=[];
+    const ctx=vm.createContext({JSON,document:{getElementById:()=>box},
+      _setSectionResult:(id,msg,good)=>results.push([msg,good]),
+      fetch:async(url,o)=>{seen.push({url,method:o.method,body:JSON.parse(o.body)});return {ok,json:async()=>({})};}});
+    vm.runInContext('var sessionDetailCache={w3:{}},workoutsLoaded=true;'+settings.slice(a,b),ctx);
+    await ctx.saveBodyweightLifts(box);
+    return {box,results,seen,ctx};
+  }
+  const saved=await toggle(true);
+  assert.deepEqual(saved.seen,[{url:'/api/settings/bodyweight-lifts',method:'PUT',body:{enabled:false}}]);
+  assert.equal(saved.box.checked,false);assert.equal(saved.ctx.workoutsLoaded,false);
+  assert.equal(Object.keys(saved.ctx.sessionDetailCache).length,0);
+  const failed=await toggle(false);
+  assert.equal(failed.box.checked,true,'goes back');assert.equal(failed.box.disabled,false);
+  assert.ok(failed.results.some(([msg,good])=>msg&&good===false),'says why');
+  assert.equal(failed.ctx.workoutsLoaded,true);
+  console.log('session log body weight switch: ok');
+})().catch(e=>{console.error(e);process.exit(1);});
+
 // #198: Show Details absorbs the old Recent page. Sets in the order done; this app's own record when it has one.
 assert.ok(!html.includes('/training/recent'),'no link to the retired Recent page');
 assert.ok(!fs.readFileSync('training/static/app-menu.js','utf8').includes('/training/recent'),'Recent left the shared menu');

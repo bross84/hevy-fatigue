@@ -42,6 +42,11 @@ class SyncBodyMeasurementsTest(unittest.TestCase):
         self.assertEqual(rows[0]["lean_mass_kg"], 64.1)
         self.assertIsNone(rows[1]["lean_mass_kg"])
 
+    def test_max_pages_stops_early(self):
+        client = FakeClient([[{"date": "2026-10-11", "weight_kg": 76.9}], [{"date": "2026-10-10", "weight_kg": 77.5}]])
+        self.assertEqual(body_weight.sync_body_measurements(client, max_pages=1), 1)
+        self.assertEqual(client.requested, [1])
+
     def test_resync_updates_a_revised_day_without_duplicating(self):
         body_weight.sync_body_measurements(FakeClient([[{"date": "2026-10-11", "weight_kg": 76.9}]]))
         body_weight.sync_body_measurements(FakeClient([[{"date": "2026-10-11", "weight_kg": 77.2}]]))

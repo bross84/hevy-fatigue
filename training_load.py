@@ -54,6 +54,7 @@ def calculate_stress_scores(
     only rated lifting sets use Pathway 1 (unrated sets are left out), Pathway 4 is gone, and a
     session with no lifting sets uses Pathway 2 when its exercises have pattern mappings or
     Pathway 3 otherwise, once it has sRPE and duration. Labels and verification are ignored.
+    From the bodyweight start (#392) a rated set with no weight is scored from RPE and reps alone.
     Returns {"central": float, "peripheral": float, "knee": float, "hip": float, "push": float, "pull": float,
     "arms": float}
     """
@@ -83,6 +84,8 @@ def calculate_stress_scores(
     ]
 
     by_content = session_scoring.applies(target_date, session_scoring.start_date(db, host_database))
+    bodyweight = by_content and session_scoring.applies(
+        target_date, session_scoring.start_date(db, host_database, session_scoring.BODYWEIGHT_START_SETTING))
 
     # Choose the HYP stress source before accumulating any per-set stress.
     # A qualifying fallback replaces the entire session, including sets with RPE.
@@ -153,10 +156,10 @@ def calculate_stress_scores(
     for s in working_sets:
         if s.workout_id in hyp_fallback_ids:
             continue
-        if by_content and not session_scoring.is_rated(s):
+        if by_content and not session_scoring.is_scored(s, bodyweight):
             continue  # Unrated lifting sets are left out, never estimated (#201).
-        c = get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
-        p = get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
+        c = get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
+        p = get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
         central    += c
         peripheral += p
         central_by_session[s.workout_id] = central_by_session.get(s.workout_id, 0.0) + c

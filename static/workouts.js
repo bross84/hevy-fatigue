@@ -288,6 +288,30 @@ async function pullWorkoutFromHevy(btn) {
   }
 }
 
+// "Use the last weigh-in?" for this workout's pull-ups and dips (#392). Changes in place; no popup.
+async function answerBodyweight(btn, use) {
+  const card = btn.closest('.session-log-item');
+  const sessionId = card?.getAttribute('data-session-id');
+  const line = btn.closest('.session-bodyweight-note');
+  if (!sessionId || !line) return;
+  const buttons = line.querySelectorAll('button');
+  const note = line.querySelector('.session-bodyweight-error');
+  buttons.forEach(b => { b.disabled = true; });
+  note.textContent = '';
+  try {
+    const r = await fetch(`/api/workout-sessions/${encodeURIComponent(sessionId)}/bodyweight`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use }),
+    });
+    const result = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Could not save that.');
+    delete sessionDetailCache[sessionId];
+    await _reloadSessionDetail(card, sessionId);
+  } catch (e) {
+    buttons.forEach(b => { b.disabled = false; });
+    note.textContent = e.message || 'Could not save that.';
+  }
+}
+
 async function _reloadSessionDetail(card, sessionId, message) {
   const wrap = card.querySelector('.session-detail-wrap');
   const [r, record] = await Promise.all([
@@ -303,6 +327,16 @@ async function _reloadSessionDetail(card, sessionId, message) {
     const note = wrap.querySelector('.session-weight-fix-note');
     if (note) { note.style.display = 'block'; note.textContent = message; }
   }
+}
+
+// Why a strength session's sets are or are not scored (#392).
+function _sessionScoringSentence(scoring) {
+  if (!scoring) return 'Per-set stress, scored with the rules in use on this date.';
+  const unscored = Number(scoring.unscored_sets || 0), total = Number(scoring.lifting_sets);
+  if (!unscored) return 'Every lifting set has an RPE and is scored.';
+  const noRpe = scoring.unscored_no_rpe == null ? unscored : Number(scoring.unscored_no_rpe);
+  if (noRpe === unscored) return `Only sets with an RPE add stress: ${unscored} of ${total} sets have none and are not scored.`;
+  return `${unscored} of ${total} sets are not scored: ${noRpe ? `${noRpe} have no RPE and ` : ''}${unscored - noRpe} can't be read from the RPE chart (timed, or more than 30 reps).`;
 }
 
 function _renderSessionDetailBody(detail) {
@@ -326,7 +360,7 @@ function _renderSessionDetailBody(detail) {
         ${session.srpe == null ? '' : _sessionDetailMetric('Session RPE', _fmt1(session.srpe))}
       </div>
       ${detail.srpe_adjustment?.note ? `<div class="session-detail-note srpe-feel-note">${escHtml(detail.srpe_adjustment.note)}</div>` : ''}
-      <div class="session-detail-note">${detail.scoring ? (detail.scoring.unscored_sets ? `Only sets with an RPE add stress: ${Number(detail.scoring.unscored_sets)} of ${Number(detail.scoring.lifting_sets)} sets have none and are not scored.` : 'Every lifting set has an RPE and is scored.') : 'Per-set stress, scored with the rules in use on this date.'}</div>
+      <div class="session-detail-note">${_sessionScoringSentence(detail.scoring)}</div>
       <div class="session-detail-section">
         <div class="session-detail-section-title">Sets, in the order done</div>
         ${_sessionSetList(detail)}

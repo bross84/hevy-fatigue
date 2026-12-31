@@ -254,6 +254,17 @@ class ExerciseConflict(Base):
 
 
 # This part actually creates the file and tables when you run the script
+# --- "Use the last weigh-in?" answers for one workout (#392). Its own table so a full sync keeps them. ---
+class BodyweightChoice(Base):
+    __tablename__ = "bodyweight_choices"
+
+    workout_id: Mapped[str] = mapped_column(String, primary_key=True)   # the session's hevy_workout_id
+    use: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    weight_lbs: Mapped[float] = mapped_column(Float, nullable=False)    # the weight that was offered
+    weighed_on: Mapped[date_type] = mapped_column(Date, nullable=False)
+    answered_at: Mapped[dt_datetime] = mapped_column(DateTime, nullable=False, default=dt_datetime.utcnow)
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
     with engine.connect() as conn:

@@ -1212,3 +1212,13 @@ claims. No real phone, live provider or deployed-data checks were performed.
 ### Workout set alignment
 
 Mocked Edge checks at 375, 393, 430 and 1024 px confirmed centered targets and borderless active rows. The sticky selector test expects y=0 and also fails with the original CSS. Docker mock startup returned HTTP 200 for /training/log.
+
+### Weigh-ins read by the host, and their background refresh (#392)
+
+Weigh-ins stay in the logging database (`body_measurements`). The host reads them only through
+`training_integration.weigh_ins()`, which returns `[]` before the host has started or when the read fails; the
+dashboard then shows logged weights. The host's answers per workout are in its own `bodyweight_choices` table.
+
+The Hevy backup worker refreshes weigh-ins (read-only) at most every 6 hours while the Hevy switch is On: page 1,
+or every page when none are stored. It records `body_weight_synced_at`, waits an hour after a failure and does
+nothing in the read-only preview. Opening the Progress page still syncs everything.

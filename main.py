@@ -42,6 +42,7 @@ import ai_prompt
 import exercise_mappings
 import exercise_report
 import session_detail
+import bodyweight_load
 import volfatigue
 import diagnostics_snapshot
 import training_integration
@@ -248,6 +249,14 @@ class SessionStatusUpdate(BaseModel):
     srpe: Optional[float] = Field(None, ge=0.0, le=10.0)
 
 
+class BodyweightAnswerInput(BaseModel):
+    use: bool
+
+
+class BodyweightLiftsInput(BaseModel):
+    enabled: bool
+
+
 class ExerciseCanonicalInput(BaseModel):
     exercise_id: str
     canonical_title: str
@@ -284,6 +293,9 @@ def startup():
         # version first starts (#200); earlier days keep their label-based numbers.
         if _get_setting_value(db, session_scoring.START_SETTING) is None:
             _set_setting_value(db, session_scoring.START_SETTING, local_today().isoformat())
+        # Rated sets with no weight add stress from the day this version first starts (#392).
+        if _get_setting_value(db, session_scoring.BODYWEIGHT_START_SETTING) is None:
+            _set_setting_value(db, session_scoring.BODYWEIGHT_START_SETTING, local_today().isoformat())
         session_scoring.verify_retired_days(db, host_database)
         # Arms stress group (#253): once, move unreviewed auto-classified curls and triceps
         # isolation into Arms. Mappings reviewed by hand are never changed.
@@ -2261,6 +2273,31 @@ class SetWeightUpdate(BaseModel):
     weight_lbs: float = Field(gt=0, le=2000)
 
 
+@app.put("/api/workout-sessions/{hevy_workout_id}/bodyweight")
+def put_workout_bodyweight(hevy_workout_id: str, data: BodyweightAnswerInput, db: Session = Depends(get_db)):
+    """Answer (or change the answer to) "use the last weigh-in?" for one workout (#392)."""
+    titles = db.query(WorkoutLog.exercise_title).filter(WorkoutLog.workout_id == hevy_workout_id).distinct().all()
+    known = db.query(WorkoutSession.id).filter(WorkoutSession.hevy_workout_id == hevy_workout_id).first()
+    if not known or not any(bodyweight_load.kind(row.exercise_title) for row in titles):
+        raise HTTPException(status_code=404, detail="No pull-up, chin-up or dip workout with that ID.")
+    try:
+        return bodyweight_load.answer(db, hevy_workout_id, data.use)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.get("/api/settings/bodyweight-lifts")
+def get_bodyweight_lifts(db: Session = Depends(get_db)):
+    return {"enabled": bodyweight_load.enabled(db)}
+
+
+@app.put("/api/settings/bodyweight-lifts")
+def put_bodyweight_lifts(data: BodyweightLiftsInput, db: Session = Depends(get_db)):
+    _set_setting_value(db, bodyweight_load.ENABLED_SETTING, "1" if data.enabled else "0")
+    db.commit()
+    return {"enabled": data.enabled}
+
+
 @app.put("/api/workout-sessions/{hevy_workout_id}/sets/{log_id}/weight")
 def correct_set_weight(hevy_workout_id: str, log_id: int, data: SetWeightUpdate, db: Session = Depends(get_db)):
     """Correct one imported set's weight (lbs), e.g. typed as lbs while Hevy held kg."""
@@ -2395,10 +2432,11 @@ def get_exercise_trends(request: ExerciseTrendRequest, db: Session = Depends(get
     ids = dict.fromkeys(request.exercise_ids)
     today = local_today()
     loads = coaching.exercise_load_trends(db, ids, today=today)
+    body_loads = bodyweight_load.current(db)
     return {
         exercise_id: {
             "load_trend": loads[exercise_id],
-            "e1rm_trend": exercise_metrics.e1rm_trend(db, exercise_id, today),
+            "e1rm_trend": exercise_metrics.e1rm_trend(db, exercise_id, today, body_loads),
         }
         for exercise_id in ids
     }
@@ -2824,11 +2862,15 @@ def movements_session_trend(
     rows = query.all()
 
     from collections import defaultdict
+    loads = bodyweight_load.current(db)
+    counted = {}  # log id -> the weight the set counts as (#392)
     session_sets = defaultdict(list)
     session_dates = {}
     movement_title = None
     for log_row, session_row, display_title in rows:
         sid = session_row.hevy_workout_id
+        counted[log_row.id] = loads.load(display_title or log_row.exercise_title, log_row.weight_lbs,
+                                         session_row.workout_date, sid)
         session_sets[sid].append(log_row)
         session_dates[sid] = session_row.workout_date
         if movement_title is None and display_title:
@@ -2837,7 +2879,7 @@ def movements_session_trend(
     result = []
     for sid in sorted(session_sets.keys(), key=lambda s: (session_dates[s], s)):
         set_rows = session_sets[sid]
-        weights = [float(r.weight_lbs) for r in set_rows if r.weight_lbs is not None]
+        weights = [float(counted[r.id]) for r in set_rows if counted[r.id] is not None]
         top_set = round(max(weights), 1) if weights else None
         avg_weight = round(sum(weights) / len(weights), 1) if weights else None
 
@@ -2847,7 +2889,7 @@ def movements_session_trend(
             "movement_title": movement_title or set_rows[0].exercise_title,
             "top_set": top_set,
             "avg_weight": avg_weight,
-            "e1rm": exercise_metrics.best_session_e1rm(set_rows),
+            "e1rm": exercise_metrics.best_session_e1rm(set_rows, lambda r: counted[r.id]),
         })
 
     return result
@@ -2904,11 +2946,16 @@ def movements_volume_trend(
     rows = query.all()
 
     from collections import defaultdict
+    loads = bodyweight_load.current(db)
     weekly_volume = defaultdict(float)
     movement_title = None
     for log_row, session_row, display_title in rows:
         ws = session_row.workout_date - timedelta(days=session_row.workout_date.weekday())
-        weekly_volume[ws] += float(log_row.weight_lbs or 0) * int(log_row.reps or 0)
+        title = display_title or log_row.exercise_title
+        weight = loads.load(title, log_row.weight_lbs, session_row.workout_date, session_row.hevy_workout_id)
+        # A pull-up or dip set with no usable body weight counts for nothing (#392).
+        if weight is not None or not loads.applies(title):
+            weekly_volume[ws] += float(weight or 0) * int(log_row.reps or 0)
         if movement_title is None and display_title:
             movement_title = display_title
 

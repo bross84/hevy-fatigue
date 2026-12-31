@@ -19,7 +19,7 @@ from fastapi import HTTPException
 
 from .storage import get_db
 from .hevy_api import WorkoutNotSent
-from . import workout_saves, local_exercises, exercise_backup, hevy_mode
+from . import workout_saves, local_exercises, exercise_backup, hevy_mode, body_weight
 from .workout_saves import normalized, body_hash, rejection_reason, canonical
 
 logger = logging.getLogger(__name__)
@@ -303,6 +303,34 @@ def _sync_catalog(client_factory, now):
         logger.error('The background exercise catalog refresh did not complete')
 
 
+BODY_WEIGHT_SYNC_HOURS = 6
+BODY_WEIGHT_SYNC_KEY = 'body_weight_synced_at'
+_body_weight_retry_at = None  # after a failure, leave Hevy alone for an hour
+
+
+def _sync_body_weight(client_factory, now):
+    """Refresh recent weigh-ins now and then (read-only), so today's is usually here before it matters (#392)."""
+    global _body_weight_retry_at
+    if os.environ.get('RACKBOOK_READ_ONLY_PREVIEW') == '1':
+        return
+    if _body_weight_retry_at and now < _body_weight_retry_at:
+        return
+    try:
+        with closing(get_db()) as conn:
+            row = conn.execute('SELECT value FROM app_settings WHERE key=?', (BODY_WEIGHT_SYNC_KEY,)).fetchone()
+            stored = conn.execute('SELECT 1 FROM body_measurements LIMIT 1').fetchone()
+        if row and _parse(row[0]) > now - timedelta(hours=BODY_WEIGHT_SYNC_HOURS):
+            return
+        body_weight.sync_body_measurements(client_factory(), max_pages=1 if stored else None)
+        with closing(get_db()) as conn, conn:
+            conn.execute('INSERT INTO app_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                         (BODY_WEIGHT_SYNC_KEY, _iso(now)))
+        _body_weight_retry_at = None
+    except Exception:
+        _body_weight_retry_at = now + timedelta(hours=1)
+        logger.error('The background body weight refresh did not complete')
+
+
 # ── The pass ───────────────────────────────────────────────────────────────────
 
 def run_once(client_factory, now=None):
@@ -397,6 +425,7 @@ def start(client_factory, interval=30):
                 logger.error('Hevy backup worker pass failed')
             if hevy_mode.is_on():
                 _sync_catalog(client_factory, _now())
+                _sync_body_weight(client_factory, _now())
 
     _thread = threading.Thread(target=loop, name='hevy-backup', daemon=True)
     _thread.start()

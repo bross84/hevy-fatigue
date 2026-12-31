@@ -35,6 +35,18 @@ def hevy_mode():
         return 'on'
 
 
+def weigh_ins():
+    """Stored weigh-ins, raw and oldest first, for body weight in pull-ups and dips (#392). [] when unavailable."""
+    if not _host_started:
+        return []
+    try:
+        from training import body_weight
+        return body_weight.list_body_measurements()
+    except Exception:
+        logger.error('Could not read the stored weigh-ins')
+        return []
+
+
 def monitoring_visible(workout_id):
     """A later normal/manual sync may have imported a previously delayed save."""
     if not _host_started or not workout_id:

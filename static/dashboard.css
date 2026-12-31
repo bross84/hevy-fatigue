@@ -1885,6 +1885,11 @@ tbody tr:hover td { background: var(--row-hover); }
 /* Show Details, merged from the old Recent page (#198). */
 .session-detail-description { margin-top: 10px; font-size: 13px; line-height: 1.5; white-space: pre-line; }
 .session-exercise-notes { font-size: 12px; color: var(--muted); margin: 2px 0 12px; white-space: pre-line; }
+/* Body weight in pull-ups and dips (#392): one quiet line with small buttons. */
+.session-bodyweight-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 10px; }
+.host-workspace .session-bodyweight-note .btn-sm { width: auto; margin: 0; min-height: 30px; padding: 3px 10px; font-size: 12px; }
+.session-bodyweight-error:empty { display: none; }
+.session-bodyweight-error { color: var(--danger); }
 .session-set-list { display: grid; gap: 12px; }
 .session-set-list .session-detail-exercise { padding: 16px; }
 .session-set-list .session-detail-exercise-title { margin-bottom: 10px; }

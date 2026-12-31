@@ -29,6 +29,10 @@ assert.equal(T.backupChip({ backup_state: 'sent' }), '');
 // Scoring chip and status note.
 assert.match(T.scoringChip({ scored_by: 'sets', unscored_sets: 3, lifting_sets: 18 }), />3 of 18 sets not scored: no RPE</);
 assert.equal(T.scoringChip({ scored_by: 'sets', unscored_sets: 0, lifting_sets: 18 }), '');
+// #392: "no RPE" only when that is the reason for every unscored set.
+assert.match(T.scoringChip({ scored_by: 'sets', unscored_sets: 3, unscored_no_rpe: 3, lifting_sets: 18 }), />3 of 18 sets not scored: no RPE</);
+assert.match(T.scoringChip({ scored_by: 'sets', unscored_sets: 3, unscored_no_rpe: 1, lifting_sets: 18 }), />3 of 18 sets not scored</);
+assert.match(T.scoringChip({ scored_by: 'sets', unscored_sets: 2, unscored_no_rpe: 0, lifting_sets: 18 }), />2 of 18 sets not scored</);
 assert.match(T.scoringChip({ scored_by: 'not_counted' }), /add a session RPE under Edit/);
 assert.equal(T.statusNote({ scored_by: 'srpe_minutes' }), 'Counted as session RPE × minutes.');
 assert.equal(T.statusNote({ scored_by: 'before_change', verification_status: 'pending', needs_manual_duration: true }), 'Not counted: add its minutes under Edit.');
@@ -74,6 +78,38 @@ assert.match(hevy, /set-no">1<\/span><span>185 × 5<\/span><span class="set-rpe"
 assert.doesNotMatch(hevy, /Other/);
 assert.match(hevy, /E1RM<\/div><div class="stat-value">—/);
 assert.match(T.setList({ exercises: [] }), /No set rows were imported/);
+
+// Body weight in pull-ups, chin-ups and dips (#392): one line under the title of each such exercise.
+const lifts = state => T.setList({ bodyweight: state, exercises: [
+  { exercise_title: 'Squat', bodyweight_applies: false },
+  { exercise_title: 'Pull Up', bodyweight_applies: true, notes: 'strict' },
+  { exercise_title: 'Triceps Dip', bodyweight_applies: true }] });
+const bw = (status, days_old, answered) => ({ status, weight_lbs: 171.5, days_old, answered });
+const notes = html => html.match(/<div class="session-exercise-notes session-bodyweight-note">[\s\S]*?<\/div>/g) || [];
+// The line's words are in its first span; the buttons and the error message follow it.
+const text = html => html.match(/<span>([^<]*)<\/span>/)[1];
+const buttons = html => (html.match(/<button[^>]*>[^<]*/g) || []).map(b => b.replace(/^[^>]*>/, ''));
+for (const [state, line, offered] of [
+  [bw('included', 0, false), 'E1RM and volume include body weight (171.5 lb)', []],
+  [bw('included', 9, false), 'E1RM and volume include body weight (171.5 lb)', []],
+  [bw('included', 4, true), 'E1RM and volume include body weight (171.5 lb, 4 days earlier)', ["Don't use"]],
+  [bw('included', 1, true), 'E1RM and volume include body weight (171.5 lb, 1 day earlier)', ["Don't use"]],
+  [bw('ask', 4, false), 'Last weigh-in: 171.5 lb, 4 days before this workout. Use it?', ['Yes', 'No']],
+  [bw('ask', 1, false), 'Last weigh-in: 171.5 lb, 1 day before this workout. Use it?', ['Yes', 'No']],
+  [bw('declined', 4, true), 'Body weight not included', ['Use 171.5 lb']],
+]) {
+  const out = lifts(state), found = notes(out);
+  assert.equal(found.length, 2, line);
+  assert.deepEqual([text(found[0]), text(found[1])], [line, line]);
+  assert.deepEqual(buttons(found[0]), offered, line);
+  assert.deepEqual(buttons(found[1]), [], 'buttons on the first matching exercise only: ' + line);
+  assert.ok(out.indexOf('2. Pull Up') < out.indexOf(found[0]) && out.indexOf(found[0]) < out.indexOf('>strict<'), 'between title and notes');
+}
+assert.match(lifts(bw('ask', 4, false)), /onclick="answerBodyweight\(this, true\)">Yes<[\s\S]*onclick="answerBodyweight\(this, false\)">No</);
+assert.match(lifts(bw('included', 4, true)), /onclick="answerBodyweight\(this, false\)">Don't use</);
+assert.match(lifts(bw('declined', 4, true)), /onclick="answerBodyweight\(this, true\)">Use 171\.5 lb</);
+assert.equal(notes(lifts({ status: 'unavailable', weight_lbs: null, days_old: null, answered: false })).length, 0);
+assert.equal(notes(lifts(null)).length, 0);
 
 // Soreness button only for this app's own editable records.
 assert.equal(T.sorenessButton({}), '');

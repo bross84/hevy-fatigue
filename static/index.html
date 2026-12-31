@@ -487,6 +487,13 @@
     <button class="btn btn-secondary" type="button" onclick="activateTab('dashboard');StartingLimits.open()">Set or edit limits</button>
   </div>
 
+  <div class="card settings-card settings-card-bodyweight">
+    <div class="card-title">Body weight in lifts</div>
+    <label class="checkbox-label" style="margin-bottom:8px;"><input type="checkbox" id="bodyweight-lifts" onchange="saveBodyweightLifts(this)" disabled> Count body weight in pull-ups, chin-ups and dips</label>
+    <p class="settings-diag-body">Uses your weigh-ins for volume and estimated max. Fatigue is not affected.</p>
+    <div class="settings-result" id="bodyweight-lifts-result"></div>
+  </div>
+
   <div class="card settings-card settings-card-diagnostics">
     <div class="card-title">Engine Diagnostics &amp; Tweaks</div>
     <p class="settings-diag-body">The diagnostics page shows how your scores are calculated, the raw numbers behind your Today recommendation, and settings for fine-tuning how the engine classifies and patterns your training data.</p>
@@ -1087,7 +1094,7 @@ if (tabName === 'exercise-metrics')                    { loadExerciseConflicts()
   if (tabName === 'workouts'  && !workoutsLoaded)        loadWorkouts();
   if (tabName === 'ai')                                   { loadAISettings().then(() => loadAIContext()); loadCoachEquipment(); loadProgramSetupPointer(); }
   if (tabName === 'log'       && !logLoaded)             loadLog();
-  if (tabName === 'settings')                            { loadSettingsTab(); loadAISettings(); }
+  if (tabName === 'settings')                            { loadSettingsTab(); loadAISettings(); loadBodyweightLifts(); }
 }
 
 // ═══ Tabs ════════════════════════════════════════════

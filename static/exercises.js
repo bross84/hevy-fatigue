@@ -720,6 +720,7 @@ async function loadExerciseDetail(exerciseId, windowDays = 0) {
       ${_exmTrendTag(data.e1rm_trend, 'e1RM')}
     </div>
     <div class="exm-detail-sesscount">Total Sessions: ${data.total_sessions ?? '\u2014'}</div>
+    ${data.includes_bodyweight ? '<div class="exm-detail-sesscount">Weights, volume and e1RM include body weight. The Load trend uses the weight you logged.</div>' : ''}
     <div id="exm-movement-trend"></div>
 
     <div class="exm-stats-row">
