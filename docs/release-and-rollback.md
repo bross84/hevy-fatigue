@@ -81,9 +81,9 @@ New entries go here, newest first.
 - Mocked browser: the coaching and weekly compact checks inspect the full report, so they now start their preview with
   the switch off; no assertion changed. The other checks ran with the default, and pass and fail as for #287 above, at
   the same lines.
-- Not checked: the real model, deployed data.
-- **Before release:** ask "what should next week look like?" by hand in a new check-in chat on the dev copy. If the
-  reply invents a week, do not release the default.
+- Real model, asked by hand in a new check-in chat on the rebuilt dev copy (port 8136): "what should next week look
+  like?" carried the finished week forward.
+- Not checked: deployed data.
 
 ### The proposed week stays through follow-up questions (2026-12-30, local; #389)
 
