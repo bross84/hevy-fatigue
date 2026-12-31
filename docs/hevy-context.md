@@ -3273,3 +3273,14 @@ loaded, so an early Escape was lost and the picker stayed open. Opening the day-
 picker itself at once, then on the search box after loading as before. Add exercise and mid-workout Swap are unchanged.
 
 Check: `tools/check_builder_replacement_browser.py` holds the exercise list back and presses Escape while it loads.
+
+## Planner shows the current e1RM (2026-12-30, local; #244)
+
+The Microcycles editor shows a line under each movement's e1RM source, on days not yet completed, in the page's kg or
+lb. It follows the Log page: a chosen source's history (named; no TS), otherwise a pinned TS from the last 90 days,
+otherwise the movement's history from the last 90 days. A pinned TS that is older or undated is shown as needing
+confirmation on the Log page and does not fall back to history, as the logger does not either. "e1RM unavailable"
+means a request failed; it is retried on the next redraw. Answers are kept until the page reloads. Display only: no
+new route, and nothing is written to the plan or draft. The Log page's e1RM tile stays in lb.
+
+Tests: `training/tests/test_builder_current_e1rm.cjs`, `tools/check_builder_weight_settings_browser.py`.

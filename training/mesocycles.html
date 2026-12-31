@@ -30,6 +30,7 @@ a {color:var(--accent)} h2 {font-size:19px;margin:0} h3 {font-size:16px;margin:0
 .split-note {margin-top:4px;font-size:13px;color:var(--muted)} .split-note a {font-weight:600;text-decoration:underline}
 .split-note.warn {color:var(--danger,#a32d2d)} .split-note.warn a {color:inherit}
 .weight-settings {margin:12px 0}.weight-settings .row {align-items:flex-end;margin-bottom:0}
+.current-e1rm {margin-top:6px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .weight-settings select,.weight-settings button {max-width:100%}.source-controls {display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .set-tools {align-items:flex-end}.set-tools input {width:7.5rem}
 .set-scroll {overflow:auto}.plan-set {display:grid;grid-template-columns:30px minmax(100px,1.6fr) minmax(60px,1fr) minmax(74px,1.2fr) 44px 44px;gap:6px;align-items:center;min-width:370px;margin-bottom:6px}
@@ -139,7 +140,55 @@ function weightSettings(day, ex) {
  row.append(sourceLabel,
   choice('Weight basis','weight_basis',[['','Saved setting'],['e1rm','e1RM'],['tm','TM'],['manual','Manual']]),
   choice('LSe1RM','ls_e1rm',[['','Saved setting'],['true','On'],['false','Off']]));
- fields.append(row);return fields;
+ fields.append(row);
+ if(!completed(day)){
+  const current=el('div','muted current-e1rm','Loading e1RM…');
+  fields.append(current);loadCurrentE1rm(ex,current);
+ }
+ return fields;
+}
+// The e1RM the Log page would start this movement from: the chosen source's history, else a pinned TS from the
+// last 90 days, else the movement's history. A stale TS waits for confirmation on the Log page, as it does there.
+// Display only: nothing here goes into the plan or the draft.
+const e1rmRequests = new Map();
+function e1rmRead(path, movementId) {
+ const url = path + encodeURIComponent(movementId);
+ if (!e1rmRequests.has(url)) e1rmRequests.set(url, api(url).catch(error => {
+  e1rmRequests.delete(url);
+  throw error;
+ }));
+ return e1rmRequests.get(url);
+}
+function recentE1rm(stamp) {
+ const time = Date.parse(stamp), now = Date.now();
+ return Number.isFinite(time) && time <= now && now - time <= 90 * 86400000;
+}
+function e1rmWeight(lb) {return Math.round(unit === 'lb' ? lb : lb / 2.20462262185) + ' ' + unit;}
+function e1rmDate(stamp, withYear) {
+ if (!Number.isFinite(Date.parse(stamp))) return 'date unavailable';
+ return new Date(stamp).toLocaleDateString(undefined, {month: 'short', day: 'numeric', ...(withYear ? {year: 'numeric'} : {})});
+}
+async function currentE1rmText(exerciseId, source) {
+ if (!source) {
+  const ts = await e1rmRead('/training-max/', exerciseId);
+  if (ts.found) {
+   if (recentE1rm(ts.set_at)) return 'Current e1RM: ' + e1rmWeight(ts.e1rm_lb) + ' · TS · ' + e1rmDate(ts.set_at);
+   return 'Pinned TS ' + e1rmWeight(ts.e1rm_lb) + ' (' + e1rmDate(ts.set_at, true) + ') is older than 90 days or undated. Confirm it on the Log page, or choose a similar movement as the source.';
+  }
+ }
+ const state = await e1rmRead('/hevy/exercise-state/', source ? source.exercise_template_id : exerciseId);
+ if (state.found && recentE1rm(state.workout_start_time)) return 'Current e1RM: ' + e1rmWeight(state.e1rm_lb) +
+  (source ? ' · from ' + source.title : '') + ' · ' + e1rmDate(state.workout_start_time);
+ return source ? source.title + ' has no e1RM from the last 90 days. Choose another movement as the source.' :
+  'No e1RM from the last 90 days. Choose a similar movement as the source.';
+}
+// Each render makes new rows, so an answer that arrives after a newer render lands on a detached row.
+function loadCurrentE1rm(ex, row) {
+ currentE1rmText(ex.exercise_template_id, ex.e1rm_source).then(text => {
+  if (row.isConnected) row.textContent = text;
+ }).catch(() => {
+  if (row.isConnected) row.textContent = 'e1RM unavailable';
+ });
 }
 function planSetEditor(ex, done){
  const tools=el('div','row set-tools'), scroll=el('div','set-scroll');
