@@ -86,7 +86,8 @@ const lifts = state => T.setList({ bodyweight: state, exercises: [
   { exercise_title: 'Triceps Dip', bodyweight_applies: true }] });
 const bw = (status, days_old, answered) => ({ status, weight_lbs: 171.5, days_old, answered });
 const notes = html => html.match(/<div class="session-exercise-notes session-bodyweight-note">[\s\S]*?<\/div>/g) || [];
-const text = html => html.replace(/<button[\s\S]*?<\/button>/g, '').replace(/<[^>]*>/g, '').trim();
+// The line's words are in its first span; the buttons and the error message follow it.
+const text = html => html.match(/<span>([^<]*)<\/span>/)[1];
 const buttons = html => (html.match(/<button[^>]*>[^<]*/g) || []).map(b => b.replace(/^[^>]*>/, ''));
 for (const [state, line, offered] of [
   [bw('included', 0, false), 'E1RM and volume include body weight (171.5 lb)', []],
