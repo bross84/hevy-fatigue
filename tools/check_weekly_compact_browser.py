@@ -13,7 +13,8 @@ OUT=ROOT/'artifacts/weekly-compact';OUT.mkdir(parents=True,exist_ok=True)
 URL='http://127.0.0.1:18250'
 
 with (OUT/'preview.log').open('w',encoding='utf-8') as log:
-    server=subprocess.Popen([sys.executable,'-X','utf8','-m','uvicorn','tools.weekly_compact_preview:app','--host','127.0.0.1','--port','18250','--no-access-log'],cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,
+    server=subprocess.Popen([sys.executable,'-X','utf8','-m','uvicorn','tools.weekly_compact_preview:app','--host','127.0.0.1','--port','18250','--no-access-log'],cwd=ROOT,env={**os.environ,'COACH_TOOLS_ENABLED':'0'},  # covers the full report
+        stdout=log,stderr=subprocess.STDOUT,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
     try:
         for _ in range(150):

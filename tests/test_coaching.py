@@ -27,7 +27,7 @@ class CoachingTests(TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.path=Path(self.temp.name)/'logging.db'
-        self.env=patch.dict(os.environ,RACKBOOK_DB_PATH=str(self.path))
+        self.env=patch.dict(os.environ,RACKBOOK_DB_PATH=str(self.path),COACH_TOOLS_ENABLED='0')
         self.env.start()
         logger.init_db()
         self.engine=create_engine('sqlite://',connect_args={'check_same_thread':False},poolclass=StaticPool)
@@ -189,7 +189,16 @@ class CoachingTests(TestCase):
     def sent_system(self, remote, index=0):
         return remote.build_request.call_args_list[index].kwargs['json']['messages'][0]['content']
 
-    def test_lookups_are_off_by_default(self):
+    def test_lookups_are_on_when_the_switch_is_not_set(self):
+        identity,_=self.create()
+        provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep."}}]}\n\ndata: [DONE]\n\n'])
+        with patch.dict(os.environ),patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
+            os.environ.pop('COACH_TOOLS_ENABLED',None)
+            self.assertEqual(self.send(identity).status_code,200)
+        self.assertEqual(5,len(remote.build_request.call_args.kwargs['json']['tools']))
+        self.assertIn('LOOKUPS:',self.sent_system(remote))
+
+    def test_switched_off_no_lookups_are_offered(self):
         identity,_=self.create()
         provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep."}}]}\n\ndata: [DONE]\n\n'])
         with patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:

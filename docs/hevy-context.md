@@ -862,8 +862,9 @@ provider's own message clipped to one 160-character line, a reply cut off at the
 limit, a content-filter stop, an empty reply, unreadable data, a stream that ended early,
 a reply over the saved size limit, a dropped connection) and passes the first one to a
 recorder that declares a third `reason` parameter; two-parameter recorders are unchanged.
-An HTTP error before streaming (bad key, unknown model, no credit) is recorded from the
-provider's message. `coaching.parse_daily_recommendation` names the exact format rule that
+An HTTP error before streaming (bad key, unknown model, no credit) is recorded in plain
+words that quote the provider (see "A failed coach message says why", 2026-12-30, which also
+covers error events). `coaching.parse_daily_recommendation` names the exact format rule that
 a daily reply broke, and `finish_turn` stores it. The conversation view's turns gain
 `failure`; the daily card shows "Response failed. <reason> You can retry the
 interpretation." and the AI chat page adds "Reason: …" to its recorded-status message, both as
@@ -2144,7 +2145,8 @@ fixed instructions, not something the athlete said) is never shown as a "you" bu
 a reply posts to the conversation's existing `/api/ai/conversations/{id}/messages` route with
 `expected_sequence` set to the turn count already read (same guard the route already enforces) and streams it
 with `AICoach.readStream`, the same reader the AI Coach tab uses — not a reimplementation; the card then
-reloads from the server, which re-reads the latest turn the same way as any other action here. The section
+reloads from the server the same way as any other action here (the proposal shown is the newest usable one, #389).
+The section
 shows one of: not started (chat input disabled — no conversation exists yet to post to), ready (per-day
 changes with reasons, a watch line; the coach's actual reply conveys "no changes" or "keep the plan" in its own
 words now, so there is no separate condensed label), failed or interrupted (shown as part of the conversation,
@@ -2422,7 +2424,9 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
   nothing received removes its two live bubbles. The Georgia font on the card's coach replies is gone (the app font
   is used, as in the AI Coach tab). Checked in the mocked preview with a slow fake stream. Tests:
   `tests/test_weekly_review_next_week.cjs` (cases 7b, 7c).
-- **Not done.** Other provider errors (out of credits, bad key) still show only the generic failure (#287). A fresh
+- Provider errors (out of credits, bad key, unknown model, rate limit) are explained in plain words since 2026-12-30
+  (#287).
+- **Not done.** A fresh
   report is about 394,000 characters of the 460,000-character conversation cap (the `exercises` section is about
   236,000 of it) before the coach's instructions or any chat, so a conversation starts around 90% used and fills
   after a few exchanges. Whether to shrink the report for weekly calls is undecided.
@@ -2451,12 +2455,13 @@ athlete's own words (a skip note, a plan note) appear only in fields named `athl
 No settings, credentials, Hevy client or network are touched. No route calls these yet and nothing in the stored
 conversation changes. Tests: `tests/test_coach_tools.py`.
 
-## Coach lookups wired into the chat, off by default (2026-12-14, local)
+## Coach lookups wired into the chat (2026-12-14, local; on by default since 2026-12-31)
 
-`COACH_TOOLS_ENABLED=1` (default 0; set in the dev `docker-compose.yml` as `${COACH_TOOLS_ENABLED:-0}`, not in
-the production compose) makes `POST /api/ai/conversations/{id}/messages` offer the four `coach_tools` lookups
-through `coaching_agent.run`. The report and everything stored are unchanged: the full report is still sent, the
-lookups are added on top, and only the final reply is saved. The provider request now lives in
+With the switch on (the default; `COACH_TOOLS_ENABLED=0` turns it off, see the 2026-12-31 section on next week;
+`docker-compose.yml` passes `${COACH_TOOLS_ENABLED:-1}` and the production compose does not set it),
+`POST /api/ai/conversations/{id}/messages` offers the `coach_tools` lookups through `coaching_agent.run`. The wiring
+itself changes nothing stored (a chat built from the full report still sends it; new chats start from the digest
+below), the lookups are added on top, and only the final reply is saved. The provider request now lives in
 `coaching_provider.open_round`. If the provider answers 400, 404 or 422 to a request carrying tools, the same
 request is sent once more without them, so a model with no tool support still replies; any other refusal (bad key,
 no credit) is not retried and shows its own message. A refusal on a later round is recorded as a failed reply
@@ -2469,8 +2474,8 @@ Tests: `tests/test_coaching_provider.py`, `tests/test_coaching.py`, `tests/test_
 
 ## Coach digest: conversations that start short (2026-12-14, local, same switch)
 
-With `COACH_TOOLS_ENABLED=1`, a conversation created from then on starts from a short digest instead of the
-trimmed six-month report. Without the switch nothing changes, and a conversation already saved is never rebuilt
+With the switch on (the default), a conversation created from then on starts from a short digest instead of the
+trimmed six-month report. With `COACH_TOOLS_ENABLED=0` the report is as before, and a conversation already saved is never rebuilt
 (the weekly call has one fixed conversation per finished microcycle, so an existing one keeps the evidence it
 was frozen with). `coaching_digest.condense` takes the full report after every summary is calculated and keeps:
 `plans` (each non-archived plan's days with trained/skipped/marked/pending state, planned sets, and a skip note
@@ -2491,7 +2496,7 @@ overhead are the later UI step. Tests: `tests/test_coaching_digest.py`.
 
 The daily interpretation used to keep its own trimmed report under a 36,000-character limit. On real data
 (34 movements, 159k characters before trimming) the trimming removed every exercise, session and plan, and the
-2026-12-15 check-in still did not fit: "Daily context is too large". With `COACH_TOOLS_ENABLED=1`,
+2026-12-15 check-in still did not fit: "Daily context is too large". With the switch on,
 `daily_coaching.prepare(..., digest=True)` now builds `build_report(today=day-1, digest=True)` (the weekly call's
 digest, same exclusive same-day cutoff) and adds `daily_context`. That covers today's ratings, the current day's
 full score row, the next planned session and joint levels. `recent_daily_scores` keeps only
@@ -3298,3 +3303,42 @@ Tests: `training/tests/test_builder_current_e1rm.cjs`, `tools/check_builder_weig
   same switch as the other lookups (`COACH_TOOLS_ENABLED`, or a digest conversation). No schema or setting change.
 
 Tests: `tests/test_coaching.py`, `tests/test_coach_tools.py`, `tests/test_daily_coaching.py`.
+
+## A failed coach message says why (2026-12-30, local; #287)
+
+`provider_errors.py` turns a refused or failed request into one plain sentence (out of credits or over the spending
+limit, rejected key, rate limit, unknown model, provider trouble, unreachable), followed by the provider's own words,
+clipped. Other failures read as before. Refusals before streaming, errors in the middle of a reply and errors after a
+lookup all use it. An error event now ends the reply: the turn is saved as failed before the page sees the error.
+
+On the Week in review card a second status line under the reply box shows chat progress and errors. The typed text goes
+back in the box and the saved turns are read again, so the next send is not refused. A chat that changed elsewhere (409)
+reloads the card with the text kept. A failed Plan next week or Try again reloads the card and shows the reason. AI Coach
+also keeps the typed text and reads the turns again. Nothing is resent automatically. No schema, setting or route change.
+
+Tests: `tests/test_provider_errors.py`, `tests/test_coaching_stream.py`, `tests/test_weekly_review_next_week.cjs`,
+`tests/test_ai_chat_send_failure.cjs`.
+
+## The proposed week stays through follow-up questions (2026-12-30, local; #389)
+
+The Week in review card shows the newest usable proposal in the weekly call's conversation, not only what the newest
+reply holds. It previews complete replies from newest to oldest and stops at the first usable one, so Accept posts that
+reply's text and turn. A newer reply whose plan cannot be used is skipped, and the card says the week shown is the
+earlier one. With no usable proposal, a failed latest turn reads "Didn't finish" as before and a complete one reads
+"No proposed week yet". Once a reply is complete, Try again sends the call message as a normal turn, because
+`AICoach.reviewWeek` sends nothing then. Page code only: no route, schema or setting change.
+
+Tests: `tests/test_weekly_review_next_week.cjs`, `training/tests/test_weekly_call.py`.
+
+## Next week in any chat carries the finished week forward (2026-12-31, local; #288)
+
+A check-in chat could be handed evidence with the finished week missing, and the coach then invented a new one. The
+lookups and the digest are now on unless `COACH_TOOLS_ENABLED=0`, so a new chat lists every plan day by day and can
+look a plan up. `coaching.CARRY_FORWARD` is added to every turn except the daily note, with the switch on or off and
+for models that refuse tools: next week starts from the finished microcycle's days and movements, and a coach that
+cannot see all of them says so and asks instead of listing movements. Saved conversations are never rebuilt, so only
+chats created after the update get the digest. No schema or route change.
+
+What the real model answers is checked by hand on the dev copy; automated tests use mocks only.
+
+Tests: `tests/test_coaching_digest.py`, `tests/test_coaching.py`, `tests/test_daily_coaching.py`.

@@ -4,7 +4,7 @@ from datetime import timedelta
 import json
 import os
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import coaching
@@ -12,7 +12,7 @@ import coaching_digest as digest
 import main
 import test_coaching as base
 from database import DailyReadiness
-from training import storage as logger
+from training import mesocycles, storage as logger
 
 
 class SetTextTests(TestCase):
@@ -255,8 +255,10 @@ class DigestBuildTests(TestCase):
         today = coaching.local_day.local_today()
         self.long_history(today)
         with patch.object(main, '_build_diagnostics_snapshot', return_value=self.snapshot(today)):
-            plain = self.client.post('/api/ai/conversations', json=dict(id=str(uuid4()))).json()
-            with patch.dict(os.environ, COACH_TOOLS_ENABLED='1'):
+            with patch.dict(os.environ, COACH_TOOLS_ENABLED='0'):
+                plain = self.client.post('/api/ai/conversations', json=dict(id=str(uuid4()))).json()
+            with patch.dict(os.environ):
+                os.environ.pop('COACH_TOOLS_ENABLED', None)
                 short = self.client.post('/api/ai/conversations', json=dict(id=str(uuid4())))
         self.assertNotIn('mode', plain['evidence'])
         self.assertIn('exercises', plain['evidence'])
@@ -399,3 +401,61 @@ class DigestBuildTests(TestCase):
             evidence = joint_coaching.prepare(self.db, {}, today, digest=True)['evidence']
         self.assertEqual('digest', evidence['mode'])
         self.assertEqual(['upper'], evidence['joint_context']['regions'])
+
+    # A finished week of main lifts and accessories, and a next microcycle holding only the main lifts (#288).
+    FINISHED = [('sq', 'Squat'), ('bench', 'Bench Press'), ('curl', 'EZ Curl'), ('row', 'Cable Row')]
+
+    def check_in_after_a_finished_week(self):
+        """Today's check-in chat with the switch left unset; returns (conversation id, its frozen evidence)."""
+        today = coaching.local_day.local_today()
+
+        def week(plan_id, name, movements, active):
+            document = dict(name=name, weeks=[dict(name='Week', sessions=[dict(id=plan_id + '-d1', name='Day 1', exercises=[
+                dict(exercise_template_id=key, title=title, sets=[dict(reps=5, rpe=8)] * 3) for key, title in movements])])])
+            with logger.get_db() as conn:
+                conn.execute('INSERT INTO mesocycles(id,document,active) VALUES (?,?,?)', (plan_id, json.dumps(document), active))
+
+        week('p5', 'KBR1.5', self.FINISHED, 0)
+        week('p6', 'KBR1.6', self.FINISHED[:2], 1)
+        mesocycles.mark_completed('p5', 'p5-d1')
+        self.db.add(DailyReadiness(date=today, **{k: 1 for k in coaching.RATINGS}))
+        self.db.commit()
+        os.environ.pop('COACH_TOOLS_ENABLED', None)  # setUp's patch.dict puts the environment back
+        response = self.client.post('/api/ai/daily-reviews', json=dict(date=str(today)))
+        self.assertEqual(200, response.status_code, response.text)
+        return response.json()['id'], response.json()['evidence']
+
+    def test_a_check_in_chat_holds_every_movement_of_the_finished_week(self):
+        _, evidence = self.check_in_after_a_finished_week()
+        finished = next(p for p in evidence['plans'] if p['plan_id'] == 'p5')
+        self.assertEqual([title for _, title in self.FINISHED], [m['title'] for d in finished['days'] for m in d['planned']])
+
+    def test_a_follow_up_in_a_check_in_chat_can_look_up_the_finished_week(self):
+        identity, _ = self.check_in_after_a_finished_week()
+
+        def streamed(**delta):
+            response = MagicMock(status_code=200)
+            response.iter_text.return_value = iter(['data: ' + json.dumps(dict(choices=[dict(delta=delta)])) + '\n\ndata: [DONE]\n\n'])
+            return response
+
+        client = MagicMock()
+        client.send.side_effect = [
+            streamed(content=json.dumps(dict(action='continue', reason='Steady.'))),
+            streamed(tool_calls=[dict(index=0, id='c1', function=dict(name='plan_document', arguments=json.dumps(dict(plan_id='p5'))))]),
+            streamed(content='Same week again.')]
+        with patch.object(main, '_get_ai_api_key', return_value='mock-only'), patch.object(main.httpx, 'Client', return_value=client):
+            self.assertEqual(200, self.send(identity).status_code)
+            self.assertEqual(200, self.send(identity, 1, message='What should next week look like?').status_code)
+        note, asked, answered = [call.kwargs['json'] for call in client.build_request.call_args_list]
+        self.assertNotIn('PLANNING NEXT WEEK IN ANY CHAT', note['messages'][0]['content'], 'the daily note has its own format')
+        self.assertIn('plan_document', [t['function']['name'] for t in asked['tools']])
+        self.assertIn('PLANNING NEXT WEEK IN ANY CHAT', asked['messages'][0]['content'])
+        found = json.loads(answered['messages'][-1]['content'])
+        self.assertEqual([title for _, title in self.FINISHED], [e['title'] for d in found['sessions'] for e in d['exercises']])
+
+    def test_every_normal_chat_is_told_to_carry_the_finished_week_forward(self):
+        for switch in ('0', '1'):
+            with self.subTest(switch=switch), patch.dict(os.environ, COACH_TOOLS_ENABLED=switch):
+                view = dict(evidence=dict(captured_at='x'), turns=[])
+                system = coaching.messages(view, 'next week?', lookups=main._coach_tools_enabled())[0]['content']
+                self.assertIn(coaching.CARRY_FORWARD, system)

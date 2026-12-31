@@ -10,7 +10,7 @@ main._get_ai_api_key = lambda db: 'mock-preview-only'
 ai_calls=0
 
 
-def stream(model, api_key, messages, on_finish=None, endpoint=None):
+def stream(model, api_key, messages, on_finish=None, endpoint=None, tools=None, answer_only=False):
     global ai_calls
     ai_calls+=1
     # The frozen report is one JSON line; live planning state may follow it on later lines.

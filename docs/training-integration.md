@@ -864,7 +864,8 @@ usual, lift-trend counts, evidence gaps). The card picks which plan id to reques
 Below the computed review, a **Next week** section embeds the weekly coaching call's own conversation
 permanently on the card (2026-12-07, superseding the first cut of this section, which only read the latest
 turn and linked out to the AI Coach tab for any reply) — reading the whole conversation
-(GET /api/ai/conversations/{call_id}, the host's existing route) and, for a complete last turn, POSTing it to
+(GET /api/ai/conversations/{call_id}, the host's existing route) and POSTing complete replies, newest first until
+one holds a usable week (#389), to
 the existing POST /training/api/weekly-call/{plan_id}/preview for both the plan diff and a new additive
 `weekly_summary` field (parsed by `training/weekly_summary.py` from a `weekly-summary-v1` block the
 weekly-call prompt now also produces: verdict, a two-sentence take, a watch line, per-movement reasons;

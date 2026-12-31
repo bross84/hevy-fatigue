@@ -67,7 +67,7 @@ class HistoricalRangeTests(TestCase):
 class DailyCoachingTests(TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
-        self.env=patch.dict(os.environ,RACKBOOK_DB_PATH=str(Path(self.temp.name)/'logging.db'));self.env.start()
+        self.env=patch.dict(os.environ,RACKBOOK_DB_PATH=str(Path(self.temp.name)/'logging.db'),COACH_TOOLS_ENABLED='0');self.env.start()
         logger.init_db()
         self.engine=create_engine('sqlite://',connect_args={'check_same_thread':False},poolclass=StaticPool)
         Base.metadata.create_all(self.engine);self.sessions=sessionmaker(bind=self.engine);self.db=self.sessions()
@@ -420,7 +420,8 @@ class DailyCoachingTests(TestCase):
         remote.send.return_value.iter_text.return_value = iter(['data: {"error":{"message":"Rate limited"}}\n\ndata: [DONE]\n\n'])
         self.assertEqual(200, self.send(view, 0, remote=remote).status_code)
         turn = self.turns(view)[0]
-        self.assertEqual(('failed', 'The AI provider reported an error: Rate limited'), (turn['status'], turn['failure']))
+        self.assertEqual(('failed', 'OpenRouter is limiting how often you can send. Wait a minute and try again. '
+                                    '(OpenRouter said: "Rate limited")'), (turn['status'], turn['failure']))
         self.assertIsNone(self.client.get('/api/ai/daily-reviews/' + str(DAY)).json().get('daily_recommendation'))
 
     def test_an_http_error_before_streaming_is_recorded_with_the_provider_message(self):

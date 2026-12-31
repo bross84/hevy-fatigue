@@ -190,30 +190,40 @@ const WeeklyReview = (() => {
   // the Dashboard never triggers a call — Plan next week, Accept, Repeat this week, Try again and
   // sending a chat reply are all explicit taps (see nextWeekSection), each a request to an existing
   // weekly-call or AI Coach route. conversation is the full read (all turns, for the inline chat
-  // history), already fetched once by load(); this only interprets its latest turn. /api/weekly-call
+  // history), already fetched once by load(); this finds the newest reply that holds a usable week, so
+  // a follow-up question or a failed one does not take the proposal away. /api/weekly-call
   // (no latest=1) already excludes a plan whose next week is set, so that state never reaches here —
   // the whole card disappears instead (see load()).
   async function loadNextWeek(callId, planId, conversation) {
-    let dayChanges = null, summary = null, nextName = null, failure = null, turnText = null, turnId = null, proposal = null;
+    let dayChanges = null, summary = null, nextName = null, turnText = null, turnId = null, proposal = null;
+    let skippedBroken = false, previewFailed = false;
     const turns = (conversation && conversation.turns) || [];
-    const turn = turns.length ? turns[turns.length - 1] : null;
     try {
-      if (turn && (turn.status === 'failed' || turn.status === 'interrupted')) {
-        failure = (typeof turn.failure === 'string' && turn.failure.trim()) || 'That weekly call did not finish.';
-      } else if (turn && turn.status === 'complete') {
+      for (let i = turns.length - 1; i >= 0 && !dayChanges; i--) {
+        const turn = turns[i];
+        if (turn.status !== 'complete') continue;
         const preview = await postJSON(trainingUrl('/api/weekly-call/' + encodeURIComponent(planId) + '/preview'),
           {text: turn.response, conversation_id: callId, turn_id: turn.id});
         if (preview.valid) {
           dayChanges = preview.day_changes; summary = preview.weekly_summary; nextName = preview.call.next_name;
           proposal = {rationale: preview.rationale || '', sessions: preview.sessions || []};
           turnText = turn.response; turnId = turn.id;
-        } else failure = 'No usable plan was found in that reply.';
+        } else if (preview.found) skippedBroken = true; // a plan the app cannot use; look further back
       }
-    } catch (error) { /* preview failed; not_started/failed below still render something sensible */ }
-    if (failure) return {kind: 'failed', failure, turnCount: turns.length, turns};
-    if (!dayChanges) return {kind: 'not_started', turns};
+    } catch (error) { previewFailed = true; /* not_started below still renders something sensible */ }
+    if (!dayChanges) {
+      const latest = turns.length ? turns[turns.length - 1] : null;
+      if (latest && (latest.status === 'failed' || latest.status === 'interrupted')) {
+        const failure = (typeof latest.failure === 'string' && latest.failure.trim()) || 'That weekly call did not finish.';
+        return {kind: 'failed', failure, turnCount: turns.length, turns};
+      }
+      if (latest && latest.status === 'complete' && !previewFailed) {
+        return {kind: 'failed', failure: 'No usable plan was found in that reply.', noPlan: true, turnCount: turns.length, turns};
+      }
+      return {kind: 'not_started', turns};
+    }
     const noChanges = dayChanges.days.every(d => !d.added_day && !d.removed_day && d.changes.length === 0);
-    return {kind: noChanges ? 'ready_no_changes' : 'ready', nextName, dayChanges, summary, proposal, turnText, turnId, turns};
+    return {kind: noChanges ? 'ready_no_changes' : 'ready', nextName, dayChanges, summary, proposal, turnText, turnId, turns, skippedBroken};
   }
 
   // The proposed week itself, day by day, so the athlete can see exactly what Accept would set up. The
@@ -356,14 +366,17 @@ const WeeklyReview = (() => {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({id: crypto.randomUUID(), message, model, expected_sequence: conversation.turns.length}),
     });
-    if (response.status === 409) return; // conversation moved on elsewhere; reload shows its latest state
+    if (response.status === 409) {
+      const err = await response.json().catch(() => ({}));
+      throw Object.assign(new Error(typeof err.detail === 'string' && err.detail ? err.detail : 'This chat changed somewhere else.'), {conflict: true});
+    }
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
       throw new Error(typeof err.detail === 'string' ? err.detail : 'That message failed to send.');
     }
-    if (!response.body) throw new Error('Response interrupted. Reload to check its saved status.');
+    if (!response.body) throw new Error('The reply stopped before it finished.');
     const done = await AICoach.readStream(response, {fallback: 'That message failed to send.', onDelta});
-    if (!done) throw new Error('Response interrupted. Reload to check its saved status; no automatic resend.');
+    if (!done) throw new Error('The reply stopped before it finished.');
   }
 
   // The same conversation-space reading the AI Coach tab shows (the server measures the whole request a
@@ -444,7 +457,10 @@ const WeeklyReview = (() => {
     };
   }
 
-  function chatInputRow(conversation, status, reload, messages) {
+  function chatInputRow(ctx, status, messages) {
+    const conversation = ctx.conversation;
+    const draft = ctx.draft || {};
+    const say = (text, error) => { status.textContent = text; status.className = 'wr-next-status wr-chat-status' + (error ? ' error' : ''); };
     const row = node('div', null, 'wr-chat-input-row');
     const input = document.createElement('textarea');
     input.className = 'wr-chat-input'; input.rows = 1;
@@ -461,24 +477,38 @@ const WeeklyReview = (() => {
     } else {
       input.placeholder = conversation.turns.length ? 'Reply to the coach…' : 'Ask the coach something…';
     }
-    input.addEventListener('input', () => {
+    const fit = () => {
       input.style.height = 'auto';
       input.style.height = Math.min(input.scrollHeight, 160) + 'px';
-    });
+    };
+    input.addEventListener('input', fit);
+    // The row is not on the page yet, so its height can only be measured a moment later.
+    if (draft.text) { input.value = draft.text; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fit); }
+    if (draft.chatNotice) say(draft.chatNotice, true);
     const doSend = async () => {
       const message = input.value.trim();
       if (!message || send.disabled) return;
       input.value = ''; input.style.height = 'auto';
       send.disabled = true; input.disabled = true;
-      status.textContent = '';
+      say('');
       const live = messages ? liveReply(messages, message, conversation.evidence, status) : null;
       try {
-        await sendMessage(conversation, message, text => { status.textContent = text; }, live && live.onDelta);
+        await sendMessage(conversation, message, text => say(text), live && live.onDelta);
         if (live) live.finish();
-        reload();
+        ctx.reload();
       } catch (error) {
         if (live) live.fail();
-        status.textContent = (error.message || 'That message failed to send.') + ' Nothing was changed.';
+        const reason = error.message || 'That message failed to send.';
+        if (error.conflict) {
+          ctx.reloadWith({text: message, chatNotice: reason + ' Your message was not sent. It is back in the box.'});
+          return;
+        }
+        // The server saved the failed turn, so the next send has to count it. Only the turns are read
+        // again, so the card is not redrawn under the athlete.
+        try { conversation.turns = (await getJSON('/api/ai/conversations/' + encodeURIComponent(conversation.id))).turns || conversation.turns; }
+        catch (readError) { /* keep the count already read */ }
+        input.value = message; fit();
+        say(reason + ' Your message is back in the box.', true);
         send.disabled = false; input.disabled = false;
       }
     };
@@ -497,6 +527,12 @@ const WeeklyReview = (() => {
   function nextWeekSection(nextWeek, ctx) {
     const section = node('div', null, 'wr-next');
     const status = node('p', null, 'wr-next-status');
+    if (ctx.draft && ctx.draft.actionNotice) { status.textContent = ctx.draft.actionNotice; status.className = 'wr-next-status error'; }
+    const chatStatus = node('p', null, 'wr-next-status wr-chat-status');
+    chatStatus.setAttribute('role', 'status');
+    // Plan next week and Try again save a failed turn too, so a failure reads the card again.
+    const settle = sending => sending.then(ctx.reload, error => ctx.reloadWith({actionNotice: error.message || 'That action failed.'}));
+    const review = (setStatus, ...args) => settle(AICoach.reviewWeek(ctx.planId, 'call', null, setStatus, ...args));
     const buttons = node('div', null, 'wr-next-buttons');
     const addButton = (label, primary, action) => buttons.append(actionButton(label, primary, status, action));
     const writeUrl = tail => trainingUrl('/api/weekly-call/' + encodeURIComponent(ctx.planId) + tail);
@@ -504,7 +540,8 @@ const WeeklyReview = (() => {
 
     const head = node('div', null, 'wr-next-head');
     if (nextWeek.kind === 'not_started') head.append(node('p', 'Next week', 'wr-title'), node('span', 'Not started', 'wr-next-state'));
-    else if (nextWeek.kind === 'failed') head.append(node('p', 'Next week', 'wr-title'), node('span', "Didn't finish", 'wr-next-state'));
+    else if (nextWeek.kind === 'failed') head.append(node('p', 'Next week', 'wr-title'),
+      node('span', nextWeek.noPlan ? 'No proposed week yet' : "Didn't finish", 'wr-next-state'));
     else head.append(node('p', 'Next week' + (nextWeek.nextName ? ' · ' + nextWeek.nextName : ''), 'wr-title'), node('span', 'Ready to accept', 'wr-next-state'));
     section.append(head);
 
@@ -516,6 +553,7 @@ const WeeklyReview = (() => {
     if (nextWeek.kind === 'ready' || nextWeek.kind === 'ready_no_changes') {
       const kept = nextWeek.kind === 'ready_no_changes';
       const proposal = nextWeek.proposal;
+      if (nextWeek.skippedBroken) section.append(node('p', "The coach's latest plan could not be used, so this is the earlier one.", 'wr-next-note'));
       section.append(node('p', kept ? 'Proposed week · no changes from this week' : 'Proposed week', 'wr-week-title'));
       if (proposal && proposal.rationale) section.append(node('p', proposal.rationale, 'wr-week-why'));
       if (proposal && proposal.sessions.length) section.append(proposedWeek(proposal, nextWeek.dayChanges));
@@ -527,15 +565,19 @@ const WeeklyReview = (() => {
     }
 
     if (ctx.conversation) {
-      section.append(chatInputRow(ctx.conversation, status, ctx.reload, messages),
+      section.append(chatInputRow(ctx, chatStatus, messages), chatStatus,
         ...contextMeter(ctx.conversation, nextWeek.kind === 'ready' || nextWeek.kind === 'ready_no_changes'));
     }
 
     if (nextWeek.kind === 'not_started') {
-      addButton('Plan next week', true, setStatus => AICoach.reviewWeek(ctx.planId, 'call', null, setStatus).then(ctx.reload));
+      addButton('Plan next week', true, setStatus => review(setStatus));
       addButton('Repeat this week', false, repeatThisWeek);
     } else if (nextWeek.kind === 'failed') {
-      addButton('Try again', true, setStatus => AICoach.reviewWeek(ctx.planId, 'call', null, setStatus, () => {}, nextWeek.turnCount).then(ctx.reload));
+      // AICoach.reviewPrepared sends nothing once a reply is complete, so then the call message goes as a
+      // normal turn. The count is read at the click: a typed message that failed since this card was drawn added a turn.
+      addButton('Try again', true, setStatus => ctx.conversation && ctx.conversation.turns.some(t => t.status === 'complete')
+        ? settle(sendMessage(ctx.conversation, AICoach.callMessage, setStatus))
+        : review(setStatus, () => {}, ctx.conversation ? ctx.conversation.turns.length : nextWeek.turnCount));
       addButton('Repeat this week', false, repeatThisWeek);
     } else {
       addButton('Accept as next week', true, () => postJSON(writeUrl('/next-week'),
@@ -564,7 +606,8 @@ const WeeklyReview = (() => {
   }
 
   let request = 0;
-  async function load(box) {
+  // `draft` ({text, chatNotice, actionNotice}) is what a failed send or action carries over the redraw.
+  async function load(box, draft = null) {
     const mine = ++request;
     try {
       const call = await getJSON(trainingUrl('/api/weekly-call'));
@@ -579,7 +622,9 @@ const WeeklyReview = (() => {
       let nextWeek;
       try { nextWeek = await loadNextWeek(call.call_id, planId, conversation); } catch (error) { nextWeek = {kind: 'not_started', turns: (conversation && conversation.turns) || []}; }
       if (mine !== request) return;
-      render(box, data, nextWeek, {planId, callId: call.call_id, conversation, reload: () => load(box)});
+      // reload is passed to .then, so it must ignore its arguments.
+      render(box, data, nextWeek, {planId, callId: call.call_id, conversation, draft,
+        reload: () => load(box), reloadWith: notes => load(box, notes)});
     } catch (error) {
       if (mine === request) { box.hidden = true; box.replaceChildren(); }
     }

@@ -70,6 +70,48 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### Coach lookups on by default, and next week carries the finished week (2026-12-31, local; #288)
+
+- No migration, route or schema change. The default of `COACH_TOOLS_ENABLED` is now on, so an ordinary image update
+  switches it on; the production Compose file is unchanged. Rollback is `COACH_TOOLS_ENABLED=0` or the previous image.
+  Chats already created from the digest still open on either.
+- Windows with `PYTHONUTF8=1`: host 843 tests pass (4 more than before), logging 763 with the one `test_rest_alerts`
+  error (#300), deployment 10, all `.cjs` pass.
+- Docker: the image built; host 843 and logging 763 (2 skipped) pass inside it; the write-disabled startup check passes.
+- Mocked browser: the coaching and weekly compact checks inspect the full report, so they now start their preview with
+  the switch off; no assertion changed. The other checks ran with the default, and pass and fail as for #287 above, at
+  the same lines.
+- Real model, asked by hand in a new check-in chat on the rebuilt dev copy (port 8136): "what should next week look
+  like?" carried the finished week forward.
+- Not checked: deployed data.
+
+### The proposed week stays through follow-up questions (2026-12-30, local; #389)
+
+- Page code only: no migration, setting, route or schema change. Rollback is the previous image; there is no data
+  change to undo.
+- Windows with `PYTHONUTF8=1`: host 839 tests pass, logging 763 (1 more than before) with the one `test_rest_alerts`
+  error (#300), all `.cjs` pass. The two follow-up card tests (a reply with no plan, a failed question) failed before
+  the change.
+- Docker: the image built; host 839 and logging 763 (2 skipped) pass inside it; the write-disabled startup check passes.
+  The dev container was not rebuilt.
+- Mocked browser: the same checks pass and fail as for #287 above, at the same lines.
+- Not checked: the card in a real browser, a real model's follow-up reply, deployed data.
+
+### A failed coach message says why (2026-12-30, local; #287)
+
+- No migration, setting, route or schema change. Rollback is the previous image; there is no data change to undo.
+  Failure reasons saved by this version still show under the previous one.
+- Windows with `PYTHONUTF8=1`: host 839 tests pass, logging 762 with one `test_rest_alerts` error (`pywebpush` not
+  installed, #300), all `.cjs` pass. The send-again card test failed on the old code (typed text lost, and the next send
+  carried the old turn count).
+- Docker: the image built; host 839 and logging 762 (2 skipped) pass inside it; the write-disabled startup check passes.
+  The dev container was not rebuilt.
+- Mocked browser: coaching, daily coaching, muscle split, reference recency, review copy, weekly compact, rest alerts and
+  builder replacement pass. Builder weight settings, dashboard layout, logger layout, rep range, stabilization, training,
+  training recovery and weekly coaching stop at the same line with the change and on an untouched copy. Plan proposal
+  failed once and passed once on both.
+- Not checked: the new card status line in a real browser, a real provider's refusal, deployed data.
+
 ### Current tab and home-screen icons on the training pages (2026-12-27, local; #371)
 
 - Icons, page tags and the manifest only, plus `/training/favicon.ico` serving `resources/favicon.png`. That file was an

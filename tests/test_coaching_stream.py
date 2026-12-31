@@ -90,6 +90,51 @@ class FailureReasonTests(TestCase):
         self.assertEqual([('cut', 'failed')], recorder.calls)
 
 
+def error_event(**error):
+    return 'data: ' + json.dumps({'error': error}) + '\n\n'
+
+
+class ErrorEventTests(TestCase):
+    def run_relay(self, chunks, **kwargs):
+        recorder = ReasonRecorder()
+        events = []
+        for event in coaching_stream.relay(iter(chunks), recorder, **kwargs):
+            if '"error"' in event:
+                self.assertEqual(1, len(recorder.calls), 'the turn is saved before the page sees the error')
+            events.append(event)
+        return ''.join(events), recorder.calls
+
+    def test_explain_words_the_reason_from_the_code_and_message(self):
+        asked = []
+
+        def explain(status, detail):
+            asked.append((status, detail))
+            return 'In plain words.'
+        events, calls = self.run_relay([delta('Half'), error_event(message='slow down', code=429) + 'data: [DONE]\n\n'],
+                                       explain=explain)
+        self.assertEqual([(429, 'slow down')], asked)
+        self.assertEqual([('Half', 'failed', 'In plain words.')], calls)
+        self.assertTrue(events.endswith(error_event(message='In plain words.') + 'data: [DONE]\n\n'))
+
+    def test_a_code_that_is_not_a_number_is_not_passed_as_a_status(self):
+        asked = []
+        self.run_relay([error_event(message='boom', code='server_error')],
+                       explain=lambda status, detail: asked.append((status, detail)) or 'Words.')
+        self.assertEqual([(None, 'boom')], asked)
+
+    def test_an_explained_message_is_kept_as_it_is(self):
+        events, calls = self.run_relay([error_event(message='Already plain.', explained=True)],
+                                       explain=lambda *_: self.fail('already explained'))
+        self.assertEqual([('', 'failed', 'Already plain.')], calls)
+        self.assertIn(error_event(message='Already plain.'), events)
+
+    def test_without_explain_the_event_is_forwarded_as_sent(self):
+        raw = error_event(message='boom', code=500)
+        events, calls = self.run_relay([raw, delta('never read')])
+        self.assertEqual(raw + 'data: [DONE]\n\n', events)
+        self.assertEqual([('', 'failed', 'The AI provider reported an error: boom')], calls)
+
+
 class RelayTests(TestCase):
     def run_relay(self, chunks, **kwargs):
         recorder = Recorder()

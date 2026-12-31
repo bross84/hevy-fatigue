@@ -26,6 +26,7 @@ import coaching_equipment
 import coaching_provider
 import coaching_volume
 import program_setup_draft
+import provider_errors
 import recoverable_volume
 import starting_limits
 import coaching_stream
@@ -432,8 +433,8 @@ def _ai_endpoint(db: Session) -> dict:
 
 
 def _coach_tools_enabled() -> bool:
-    """The coach's lookups are off unless COACH_TOOLS_ENABLED=1 (docs/plans/coach-tools.md)."""
-    return os.environ.get("COACH_TOOLS_ENABLED", "0") == "1"
+    """The coach's lookups are on unless COACH_TOOLS_ENABLED=0 (docs/plans/coach-tools.md)."""
+    return os.environ.get("COACH_TOOLS_ENABLED", "1") != "0"
 
 
 def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish=None, endpoint: dict | None = None, tools=None,
@@ -474,12 +475,13 @@ def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish
             try:
                 return open_round(round_messages, tool_schemas).iter_text()
             except coaching_provider.ProviderRequestError as exc:
-                raise coaching_agent.ProviderError(str(exc)) from exc
+                raise coaching_agent.ProviderError(str(exc), exc.status, explained=True) from exc
         chunks = coaching_agent.run(later_round, messages, tools, first=first.iter_text(), answer_only=answer_only)
     else:
         chunks = first.iter_text()
     return StreamingResponse(
-        coaching_stream.relay(chunks, on_finish, close=_close),
+        coaching_stream.relay(chunks, on_finish, close=_close,
+                              explain=lambda status, detail: provider_errors.explain(endpoint["label"], status, detail, model)),
         media_type="text/event-stream",
     )
 

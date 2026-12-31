@@ -396,6 +396,17 @@ about report structure, word limits and citing field names are for reviews; in c
 """
 
 
+CARRY_FORWARD = """
+PLANNING NEXT WEEK IN ANY CHAT
+When the athlete asks for next week or the next microcycle, start from the microcycle they just finished: the same days
+and the same movements, accessories included, changing only what the evidence supports. Find it first: in
+week_context, plans or saved_plans, or with a lookup when lookups are offered. A plan that holds only main lifts, or a
+report whose limitations say plans or sessions were omitted, is not the finished week. If you cannot see all of its
+movements, say so in one sentence, ask the athlete for them or point them to Plan next week on the Dashboard, and give
+no movement list and no plan-proposal block in that reply. A new set of movements needs the athlete to ask for one.
+"""
+
+
 def now_iso():
     return datetime.now(timezone.utc).isoformat()
 
@@ -1172,7 +1183,7 @@ def program_block(program, daily=False):
 def _request(view, message, live=None, lookups=False, program=None):
     """The provider messages for this view plus one new user message; never checks size."""
     daily = needs_daily_recommendation(view)
-    brief = BRIEF + DAILY_RECOMMENDATION_INSTRUCTIONS if daily else BRIEF + CHAT_STYLE
+    brief = BRIEF + DAILY_RECOMMENDATION_INSTRUCTIONS if daily else BRIEF + CHAT_STYLE + CARRY_FORWARD
     digest = coaching_digest.is_digest(view['evidence'])
     system = (brief+(DIGEST_NOTE if digest else '')+(LOOKUPS_NOTE if lookups else '')+program_block(program, daily)
               +'\nFROZEN TRAINING REPORT:\n'+encode(view['evidence']))

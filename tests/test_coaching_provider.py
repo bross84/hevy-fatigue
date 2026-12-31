@@ -89,7 +89,8 @@ class ProviderWithLookupsTests(TestCase):
         with patch.object(main.httpx, 'Client', return_value=client):
             with self.assertRaises(main.HTTPException) as caught:
                 main._stream_openrouter('m', 'key', [], endpoint=ENDPOINT, tools=[lookup_tool([])])
-        self.assertEqual((502, 'TestAI error: Invalid key'), (caught.exception.status_code, caught.exception.detail))
+        self.assertEqual((502, 'TestAI rejected your API key. Check it in Settings → AI Settings. (TestAI said: "Invalid key")'),
+                         (caught.exception.status_code, caught.exception.detail))
         self.assertEqual(1, client.send.call_count)
 
     def test_a_refusal_after_a_lookup_is_recorded_as_a_failed_reply(self):
@@ -97,6 +98,7 @@ class ProviderWithLookupsTests(TestCase):
         (content, status, reason), = self.saved
         self.assertEqual('failed', status)
         self.assertIn('Rate limited', reason)
+        self.assertNotIn('The AI provider reported an error', reason)
 
     def test_every_response_and_the_client_are_closed_afterwards(self):
         first, second = reply(ask('plan_document', {})), reply(answer('Done.'))
