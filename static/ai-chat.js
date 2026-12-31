@@ -370,7 +370,21 @@ async function sendAIMessage(reviewMessage = null, newReview = false, retryPendi
       bubbleEl.classList.remove('streaming');
       bubbleEl.innerHTML = `<span style="color:var(--danger)">Error: ${_aiEscapeHtml(e.message || 'Unknown error')}</span>`;
     }
-    _setAIChatStatus((e.message || 'Chat request failed.')+' Reload the saved review before sending again. Nothing was automatically retried.', true);
+    // The server saved the failed turn, so read the turns again or the next send is refused.
+    if (aiConversation) {
+      try {
+        const saved = await coachingJSON('/api/ai/conversations/'+encodeURIComponent(aiConversation.id));
+        if (aiConversation && saved.id === aiConversation.id) {
+          aiConversation.turns = saved.turns;
+          aiConversation.retry_pending_turn_id = saved.retry_pending_turn_id;
+        }
+      } catch (readError) { /* keep what was already read */ }
+    }
+    if (!reviewMessage) {
+      input.value = message;
+      input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 180) + 'px';
+    }
+    _setAIChatStatus((e.message || 'Chat request failed.')+(reviewMessage ? '' : ' Your message is back in the box.')+' Nothing was automatically retried.', true);
   } finally {
     if (follow) follow.stop();
     _setAIChatStreaming(false);

@@ -47,6 +47,8 @@ function noChatInput(root) {
   assert.equal(findAll(root, n => n.tag === 'textarea' && n.className === 'wr-chat-input').length, 0, 'expected no chat input when there is no conversation to reply to');
   assert.equal(findAll(root, n => n.tag === 'button' && n.textContent === 'Send').length, 0, 'expected no Send button when there is no conversation to reply to');
 }
+// Lets a card reload that was started but not awaited finish.
+const settle = () => new Promise(resolve => setImmediate(resolve));
 async function click(node) { for (const handler of (node.listeners.click || [])) await handler({preventDefault() {}}); }
 
 const REVIEW = {
@@ -79,6 +81,7 @@ function makeContext(state) {
     const reply = (responseBody, ok = true, status) => ({ok, status: status || (ok ? 200 : 400), json: async () => responseBody, body: {}});
     if (url.endsWith('/messages')) {
       sentMessages.push(body);
+      if (state.messageReply) { const r = state.messageReply(body); return reply(r.body, r.ok, r.status); }
       if (state.onMessage) return reply(state.onMessage(body));
       return reply({});
     }
@@ -298,7 +301,8 @@ function makeContext(state) {
       const text = allText(box);
       assert.equal(text.includes('Question that may not land'), kept);
       assert.equal(text.includes('Half a repl'), kept);
-      assert.ok(text.includes('Nothing was changed'));
+      assert.ok(text.includes('The reply stopped before it finished. Your message is back in the box.'));
+      assert.equal(chatInput(box).value, 'Question that may not land');
       assert.ok(follows[0].stopped);
     }
   }
@@ -317,9 +321,88 @@ function makeContext(state) {
     input.value = 'Hello';
     const loadsBeforeSend = calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
     await click(sendButton(box));
-    assert.ok(allText(box).includes('Nothing was changed'));
+    assert.ok(allText(box).includes('Your message is back in the box'));
+    assert.equal(chatInput(box).value, 'Hello');
     const loadsAfterSend = calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
     assert.equal(loadsAfterSend, loadsBeforeSend, 'a failed send must not reload (nothing changed)');
+  }
+
+  // 8b. The server saves a failed turn, so the next send must carry the new turn count, or it is
+  // refused and silently lost. Accept stays on the card meanwhile.
+  {
+    const first = {id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'};
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'}, conversation: {id: 'call-1', turns: [first]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY}};
+    state.messageReply = body => {
+      state.conversation = {id: 'call-1', turns: [first,
+        {id: 't2', sequence: 2, message: body.message, status: 'failed', response: null, failure: 'Out of credits.'}]};
+      return {ok: false, status: 502, body: {detail: 'Out of credits.'}};
+    };
+    const {WeeklyReview, sentMessages} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    chatInput(box).value = 'First try';
+    await click(sendButton(box));
+    assert.equal(chatInput(box).value, 'First try', 'the typed text goes back in the box');
+    assert.ok(allText(box).includes('Out of credits. Your message is back in the box.'));
+    await click(sendButton(box));
+    assert.equal(sentMessages.length, 2);
+    assert.equal(sentMessages[1].expected_sequence, 2, 'the second send must use the new turn count');
+    button(box, 'Accept as next week');
+  }
+
+  // 8c. A chat that changed somewhere else is read again, and the unsent message is not lost.
+  {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'},
+      conversation: {id: 'call-1', turns: [{id: 't1', sequence: 1, message: '(the canned call prompt)', status: 'complete', response: '(mocked reply)'}]},
+      preview: {valid: true, call: {next_name: 'KBR1.5'}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY},
+      messageReply: () => ({ok: false, status: 409, body: {detail: 'Reload the conversation before sending.'}})};
+    const {WeeklyReview, calls, sentMessages} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    const loads = () => calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
+    const before = loads();
+    chatInput(box).value = 'Not sent yet';
+    await click(sendButton(box));
+    await settle();
+    assert.ok(loads() > before, 'the card is read again');
+    assert.equal(chatInput(box).value, 'Not sent yet');
+    assert.ok(allText(box).includes('Reload the conversation before sending. Your message was not sent. It is back in the box.'));
+    assert.equal(sentMessages.length, 1, 'nothing is resent by itself');
+  }
+
+  // 8d. Plan next week fails: the card is read again and says why.
+  {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'}, conversation: null,
+      onReviewWeek: async () => { throw new Error('Your account is out of credits.'); }};
+    const {WeeklyReview, calls} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    const loads = () => calls.filter(c => c.url.endsWith('/api/weekly-call')).length;
+    const before = loads();
+    await click(button(box, 'Plan next week'));
+    await settle();
+    assert.ok(loads() > before, 'the card is read again');
+    assert.ok(allText(box).includes('Your account is out of credits.'));
+    assert.ok(!allText(box).includes('Nothing was changed'), 'the failed turn was saved');
+    button(box, 'Plan next week');
+  }
+
+  // 8e. Try again after a typed message failed counts the turn that failure saved.
+  {
+    const first = {id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'failed', response: null, failure: 'Timed out.'};
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'}, conversation: {id: 'call-1', turns: [first]}};
+    state.messageReply = body => {
+      state.conversation = {id: 'call-1', turns: [first, {id: 't2', sequence: 2, message: body.message, status: 'failed', response: null}]};
+      return {ok: false, status: 502, body: {detail: 'Still down.'}};
+    };
+    const {WeeklyReview, aiCalls} = makeContext(state);
+    const box = element('section');
+    await WeeklyReview.load(box);
+    chatInput(box).value = 'Are you there?';
+    await click(sendButton(box));
+    await click(button(box, 'Try again'));
+    assert.equal(aiCalls[0][5], 2);
   }
 
   // 9. A retry re-sends the fixed call prompt as a new turn. That turn is still not something the

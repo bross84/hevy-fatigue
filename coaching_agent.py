@@ -52,7 +52,16 @@ def _sse(payload):
 
 
 class ProviderError(Exception):
-    """The provider sent an error event or data that could not be read."""
+    """The provider sent an error event or data that could not be read, or refused a later request.
+
+    `status` is the provider's status or error code when it gave one. `explained` means the message is
+    already in plain words and is passed on as it is.
+    """
+
+    def __init__(self, message, status=None, explained=False):
+        super().__init__(message)
+        self.status = status
+        self.explained = explained
 
 
 def _events(chunks):
@@ -126,7 +135,9 @@ def _read_round(chunks):
         if data.get('error'):
             error = data['error']
             message = error.get('message') if isinstance(error, dict) else error
-            raise ProviderError(str(message or 'The AI provider reported an error.'))
+            code = error.get('code') if isinstance(error, dict) else None
+            raise ProviderError(str(message or 'The AI provider reported an error.'),
+                                code if type(code) is int else None)
         for choice in data.get('choices', []):
             delta = choice.get('delta') or {}
             piece = delta.get('content') or choice.get('text') or ''
@@ -224,7 +235,12 @@ def run(open_round, messages, tools, *, first=None, max_calls=MAX_TOOL_CALLS, ma
                 conversation.append({'role': 'tool', 'tool_call_id': call['id'], 'content': result})
             break_before_text = bool(round_.text)
     except ProviderError as exc:
-        yield _sse({'error': {'message': str(exc)}})
+        error = {'message': str(exc)}
+        if exc.status is not None:
+            error['code'] = exc.status
+        if exc.explained:
+            error['explained'] = True
+        yield _sse({'error': error})
         yield 'data: [DONE]\n\n'
         return
     if last_finish in ('length', 'content_filter'):

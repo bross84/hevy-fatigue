@@ -70,6 +70,21 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### A failed coach message says why (2026-12-30, local; #287)
+
+- No migration, setting, route or schema change. Rollback is the previous image; there is no data change to undo.
+  Failure reasons saved by this version still show under the previous one.
+- Windows with `PYTHONUTF8=1`: host 839 tests pass, logging 762 with one `test_rest_alerts` error (`pywebpush` not
+  installed, #300), all `.cjs` pass. The send-again card test failed on the old code (typed text lost, and the next send
+  carried the old turn count).
+- Docker: the image built; host 839 and logging 762 (2 skipped) pass inside it; the write-disabled startup check passes.
+  The dev container was not rebuilt.
+- Mocked browser: coaching, daily coaching, muscle split, reference recency, review copy, weekly compact, rest alerts and
+  builder replacement pass. Builder weight settings, dashboard layout, logger layout, rep range, stabilization, training,
+  training recovery and weekly coaching stop at the same line with the change and on an untouched copy. Plan proposal
+  failed once and passed once on both.
+- Not checked: the new card status line in a real browser, a real provider's refusal, deployed data.
+
 ### Current tab and home-screen icons on the training pages (2026-12-27, local; #371)
 
 - Icons, page tags and the manifest only, plus `/training/favicon.ico` serving `resources/favicon.png`. That file was an

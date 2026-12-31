@@ -97,7 +97,8 @@ class ProviderTests(TestCase):
         with self.client(lambda r: httpx.Response(401, json={'error': {'message': 'bad key'}})) as c:
             with self.assertRaises(coaching_provider.ProviderRequestError) as caught:
                 coaching_provider.complete(c, ENDPOINT, 'k', 'm', [], lambda r: r.json()['error']['message'])
-        self.assertEqual((401, 'TestAI error: bad key'), (caught.exception.status, str(caught.exception)))
+        self.assertEqual((401, 'TestAI rejected your API key. Check it in Settings → AI Settings. (TestAI said: "bad key")'),
+                         (caught.exception.status, str(caught.exception)))
         with self.client(lambda r: httpx.Response(200, text='not json')) as c:
             with self.assertRaises(coaching_provider.ProviderRequestError):
                 coaching_provider.complete(c, ENDPOINT, 'k', 'm', [], str)

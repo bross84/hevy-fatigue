@@ -23,6 +23,20 @@ def _provider_message(error):
     return clip(message, 160) if isinstance(message, str) and message.strip() else None
 
 
+def _error_reason(error, explain):
+    """(reason, rewritten) for an error event; `rewritten` means the page should show the reason itself."""
+    fields = error if isinstance(error, dict) else {'message': error}
+    message = fields.get('message') or fields.get('type')
+    message = message if isinstance(message, str) and message.strip() else None
+    if fields.get('explained') is True and message:
+        return clip(message), True
+    if explain:
+        code = fields.get('code')
+        return clip(explain(code if type(code) is int else None, message)), True
+    detail = _provider_message(error)
+    return ('The AI provider reported an error: ' + detail if detail else 'The AI provider reported an error.'), False
+
+
 def _record(on_finish, content, status, reason):
     """Call `on_finish(content, status)`, adding `reason` only for callbacks that declare a third parameter."""
     try:
@@ -36,7 +50,7 @@ def _record(on_finish, content, status, reason):
         on_finish(content, status)
 
 
-def relay(chunks, on_finish=None, close=None):
+def relay(chunks, on_finish=None, close=None, explain=None):
     """Yield server-sent events for `chunks`, calling `on_finish(content, status[, reason])` once.
 
     `status` is 'complete', 'failed' or 'interrupted'. A callback that accepts a third
@@ -44,6 +58,11 @@ def relay(chunks, on_finish=None, close=None):
     reply. With no `on_finish` (plain chat) events are forwarded untouched and nothing is
     tracked. `close` always runs last. A reply that never finalizes is recorded as
     interrupted and never resent.
+
+    An error event ends the reply: the turn is recorded as failed before the event is
+    passed on, because the page rereads the conversation as soon as it sees the error.
+    `explain(status, detail)` returns plain words for it; an event marked `explained`
+    already has them.
     """
     accumulated = ''
     finalized = False
@@ -71,10 +90,13 @@ def relay(chunks, on_finish=None, close=None):
                         try:
                             event_data = json.loads(raw)
                             if event_data.get('error'):
-                                failed = True
-                                detail = _provider_message(event_data['error'])
-                                reason = reason or ('The AI provider reported an error: ' + detail if detail
-                                                    else 'The AI provider reported an error.')
+                                reason, rewritten = _error_reason(event_data['error'], explain)
+                                _record(on_finish, accumulated, 'failed', reason)
+                                finalized = True
+                                shown = json.dumps({'error': {'message': reason}}, ensure_ascii=False) if rewritten else raw
+                                yield f"data: {shown}\n\n"
+                                yield "data: [DONE]\n\n"
+                                return
                             for choice in event_data.get('choices', []):
                                 accumulated += choice.get('delta', {}).get('content') or choice.get('text') or ''
                                 finish_reason = choice.get('finish_reason')

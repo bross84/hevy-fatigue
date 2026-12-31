@@ -862,8 +862,9 @@ provider's own message clipped to one 160-character line, a reply cut off at the
 limit, a content-filter stop, an empty reply, unreadable data, a stream that ended early,
 a reply over the saved size limit, a dropped connection) and passes the first one to a
 recorder that declares a third `reason` parameter; two-parameter recorders are unchanged.
-An HTTP error before streaming (bad key, unknown model, no credit) is recorded from the
-provider's message. `coaching.parse_daily_recommendation` names the exact format rule that
+An HTTP error before streaming (bad key, unknown model, no credit) is recorded in plain
+words that quote the provider (see "A failed coach message says why", 2026-12-30, which also
+covers error events). `coaching.parse_daily_recommendation` names the exact format rule that
 a daily reply broke, and `finish_turn` stores it. The conversation view's turns gain
 `failure`; the daily card shows "Response failed. <reason> You can retry the
 interpretation." and the AI chat page adds "Reason: …" to its recorded-status message, both as
@@ -2422,7 +2423,9 @@ Collapsed Workouts cards use compact spacing and place Edit and Show Details bes
   nothing received removes its two live bubbles. The Georgia font on the card's coach replies is gone (the app font
   is used, as in the AI Coach tab). Checked in the mocked preview with a slow fake stream. Tests:
   `tests/test_weekly_review_next_week.cjs` (cases 7b, 7c).
-- **Not done.** Other provider errors (out of credits, bad key) still show only the generic failure (#287). A fresh
+- Provider errors (out of credits, bad key, unknown model, rate limit) are explained in plain words since 2026-12-30
+  (#287).
+- **Not done.** A fresh
   report is about 394,000 characters of the 460,000-character conversation cap (the `exercises` section is about
   236,000 of it) before the coach's instructions or any chat, so a conversation starts around 90% used and fills
   after a few exchanges. Whether to shrink the report for weekly calls is undecided.
@@ -3298,3 +3301,18 @@ Tests: `training/tests/test_builder_current_e1rm.cjs`, `tools/check_builder_weig
   same switch as the other lookups (`COACH_TOOLS_ENABLED`, or a digest conversation). No schema or setting change.
 
 Tests: `tests/test_coaching.py`, `tests/test_coach_tools.py`, `tests/test_daily_coaching.py`.
+
+## A failed coach message says why (2026-12-30, local; #287)
+
+`provider_errors.py` turns a refused or failed request into one plain sentence (out of credits or over the spending
+limit, rejected key, rate limit, unknown model, provider trouble, unreachable), followed by the provider's own words,
+clipped. Other failures read as before. Refusals before streaming, errors in the middle of a reply and errors after a
+lookup all use it. An error event now ends the reply: the turn is saved as failed before the page sees the error.
+
+On the Week in review card a second status line under the reply box shows chat progress and errors. The typed text goes
+back in the box and the saved turns are read again, so the next send is not refused. A chat that changed elsewhere (409)
+reloads the card with the text kept. A failed Plan next week or Try again reloads the card and shows the reason. AI Coach
+also keeps the typed text and reads the turns again. Nothing is resent automatically. No schema, setting or route change.
+
+Tests: `tests/test_provider_errors.py`, `tests/test_coaching_stream.py`, `tests/test_weekly_review_next_week.cjs`,
+`tests/test_ai_chat_send_failure.cjs`.

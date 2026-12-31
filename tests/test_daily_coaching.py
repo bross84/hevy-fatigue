@@ -420,7 +420,8 @@ class DailyCoachingTests(TestCase):
         remote.send.return_value.iter_text.return_value = iter(['data: {"error":{"message":"Rate limited"}}\n\ndata: [DONE]\n\n'])
         self.assertEqual(200, self.send(view, 0, remote=remote).status_code)
         turn = self.turns(view)[0]
-        self.assertEqual(('failed', 'The AI provider reported an error: Rate limited'), (turn['status'], turn['failure']))
+        self.assertEqual(('failed', 'OpenRouter is limiting how often you can send. Wait a minute and try again. '
+                                    '(OpenRouter said: "Rate limited")'), (turn['status'], turn['failure']))
         self.assertIsNone(self.client.get('/api/ai/daily-reviews/' + str(DAY)).json().get('daily_recommendation'))
 
     def test_an_http_error_before_streaming_is_recorded_with_the_provider_message(self):

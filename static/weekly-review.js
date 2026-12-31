@@ -356,14 +356,17 @@ const WeeklyReview = (() => {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({id: crypto.randomUUID(), message, model, expected_sequence: conversation.turns.length}),
     });
-    if (response.status === 409) return; // conversation moved on elsewhere; reload shows its latest state
+    if (response.status === 409) {
+      const err = await response.json().catch(() => ({}));
+      throw Object.assign(new Error(typeof err.detail === 'string' && err.detail ? err.detail : 'This chat changed somewhere else.'), {conflict: true});
+    }
     if (!response.ok) {
       const err = await response.json().catch(() => ({}));
       throw new Error(typeof err.detail === 'string' ? err.detail : 'That message failed to send.');
     }
-    if (!response.body) throw new Error('Response interrupted. Reload to check its saved status.');
+    if (!response.body) throw new Error('The reply stopped before it finished.');
     const done = await AICoach.readStream(response, {fallback: 'That message failed to send.', onDelta});
-    if (!done) throw new Error('Response interrupted. Reload to check its saved status; no automatic resend.');
+    if (!done) throw new Error('The reply stopped before it finished.');
   }
 
   // The same conversation-space reading the AI Coach tab shows (the server measures the whole request a
@@ -444,7 +447,10 @@ const WeeklyReview = (() => {
     };
   }
 
-  function chatInputRow(conversation, status, reload, messages) {
+  function chatInputRow(ctx, status, messages) {
+    const conversation = ctx.conversation;
+    const draft = ctx.draft || {};
+    const say = (text, error) => { status.textContent = text; status.className = 'wr-next-status wr-chat-status' + (error ? ' error' : ''); };
     const row = node('div', null, 'wr-chat-input-row');
     const input = document.createElement('textarea');
     input.className = 'wr-chat-input'; input.rows = 1;
@@ -461,24 +467,38 @@ const WeeklyReview = (() => {
     } else {
       input.placeholder = conversation.turns.length ? 'Reply to the coach…' : 'Ask the coach something…';
     }
-    input.addEventListener('input', () => {
+    const fit = () => {
       input.style.height = 'auto';
       input.style.height = Math.min(input.scrollHeight, 160) + 'px';
-    });
+    };
+    input.addEventListener('input', fit);
+    // The row is not on the page yet, so its height can only be measured a moment later.
+    if (draft.text) { input.value = draft.text; if (typeof requestAnimationFrame === 'function') requestAnimationFrame(fit); }
+    if (draft.chatNotice) say(draft.chatNotice, true);
     const doSend = async () => {
       const message = input.value.trim();
       if (!message || send.disabled) return;
       input.value = ''; input.style.height = 'auto';
       send.disabled = true; input.disabled = true;
-      status.textContent = '';
+      say('');
       const live = messages ? liveReply(messages, message, conversation.evidence, status) : null;
       try {
-        await sendMessage(conversation, message, text => { status.textContent = text; }, live && live.onDelta);
+        await sendMessage(conversation, message, text => say(text), live && live.onDelta);
         if (live) live.finish();
-        reload();
+        ctx.reload();
       } catch (error) {
         if (live) live.fail();
-        status.textContent = (error.message || 'That message failed to send.') + ' Nothing was changed.';
+        const reason = error.message || 'That message failed to send.';
+        if (error.conflict) {
+          ctx.reloadWith({text: message, chatNotice: reason + ' Your message was not sent. It is back in the box.'});
+          return;
+        }
+        // The server saved the failed turn, so the next send has to count it. Only the turns are read
+        // again: reloading the card here would hide Accept behind the newest turn.
+        try { conversation.turns = (await getJSON('/api/ai/conversations/' + encodeURIComponent(conversation.id))).turns || conversation.turns; }
+        catch (readError) { /* keep the count already read */ }
+        input.value = message; fit();
+        say(reason + ' Your message is back in the box.', true);
         send.disabled = false; input.disabled = false;
       }
     };
@@ -497,6 +517,12 @@ const WeeklyReview = (() => {
   function nextWeekSection(nextWeek, ctx) {
     const section = node('div', null, 'wr-next');
     const status = node('p', null, 'wr-next-status');
+    if (ctx.draft && ctx.draft.actionNotice) { status.textContent = ctx.draft.actionNotice; status.className = 'wr-next-status error'; }
+    const chatStatus = node('p', null, 'wr-next-status wr-chat-status');
+    chatStatus.setAttribute('role', 'status');
+    // Plan next week and Try again save a failed turn too, so a failure reads the card again.
+    const review = (setStatus, ...args) => AICoach.reviewWeek(ctx.planId, 'call', null, setStatus, ...args)
+      .then(ctx.reload, error => ctx.reloadWith({actionNotice: error.message || 'That action failed.'}));
     const buttons = node('div', null, 'wr-next-buttons');
     const addButton = (label, primary, action) => buttons.append(actionButton(label, primary, status, action));
     const writeUrl = tail => trainingUrl('/api/weekly-call/' + encodeURIComponent(ctx.planId) + tail);
@@ -527,15 +553,16 @@ const WeeklyReview = (() => {
     }
 
     if (ctx.conversation) {
-      section.append(chatInputRow(ctx.conversation, status, ctx.reload, messages),
+      section.append(chatInputRow(ctx, chatStatus, messages), chatStatus,
         ...contextMeter(ctx.conversation, nextWeek.kind === 'ready' || nextWeek.kind === 'ready_no_changes'));
     }
 
     if (nextWeek.kind === 'not_started') {
-      addButton('Plan next week', true, setStatus => AICoach.reviewWeek(ctx.planId, 'call', null, setStatus).then(ctx.reload));
+      addButton('Plan next week', true, setStatus => review(setStatus));
       addButton('Repeat this week', false, repeatThisWeek);
     } else if (nextWeek.kind === 'failed') {
-      addButton('Try again', true, setStatus => AICoach.reviewWeek(ctx.planId, 'call', null, setStatus, () => {}, nextWeek.turnCount).then(ctx.reload));
+      // The count is read at the click: a typed message that failed since this card was drawn added a turn.
+      addButton('Try again', true, setStatus => review(setStatus, () => {}, ctx.conversation ? ctx.conversation.turns.length : nextWeek.turnCount));
       addButton('Repeat this week', false, repeatThisWeek);
     } else {
       addButton('Accept as next week', true, () => postJSON(writeUrl('/next-week'),
@@ -564,7 +591,8 @@ const WeeklyReview = (() => {
   }
 
   let request = 0;
-  async function load(box) {
+  // `draft` ({text, chatNotice, actionNotice}) is what a failed send or action carries over the redraw.
+  async function load(box, draft = null) {
     const mine = ++request;
     try {
       const call = await getJSON(trainingUrl('/api/weekly-call'));
@@ -579,7 +607,9 @@ const WeeklyReview = (() => {
       let nextWeek;
       try { nextWeek = await loadNextWeek(call.call_id, planId, conversation); } catch (error) { nextWeek = {kind: 'not_started', turns: (conversation && conversation.turns) || []}; }
       if (mine !== request) return;
-      render(box, data, nextWeek, {planId, callId: call.call_id, conversation, reload: () => load(box)});
+      // reload is passed to .then, so it must ignore its arguments.
+      render(box, data, nextWeek, {planId, callId: call.call_id, conversation, draft,
+        reload: () => load(box), reloadWith: notes => load(box, notes)});
     } catch (error) {
       if (mine === request) { box.hidden = true; box.replaceChildren(); }
     }

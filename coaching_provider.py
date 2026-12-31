@@ -6,6 +6,8 @@ so the caller can decide whether the refusal means "this model does not take too
 """
 import httpx
 
+import provider_errors
+
 # A provider that cannot take `tools` answers with one of these; the same request without tools is then sent once.
 TOOLS_REFUSED_STATUSES = (400, 404, 422)
 
@@ -31,13 +33,13 @@ def open_round(client, endpoint, api_key, model, messages, tool_schemas, extract
     try:
         response = client.send(request, stream=True)
     except httpx.HTTPError as exc:
-        raise ProviderRequestError(f'{label} request failed: {exc}') from exc
+        raise ProviderRequestError(provider_errors.unreachable(label)) from exc
     if response.status_code >= 400:
         response.read()
         detail = extract_error(response)
         status = response.status_code
         response.close()
-        raise ProviderRequestError(f'{label} error: {detail}', status)
+        raise ProviderRequestError(provider_errors.explain(label, status, detail, model), status)
     return response
 
 
@@ -50,9 +52,10 @@ def complete(client, endpoint, api_key, model, messages, extract_error):
             headers={'Authorization': f'Bearer {api_key}', 'Content-Type': 'application/json'},
             json={'model': model, 'messages': messages, 'stream': False})
     except httpx.HTTPError as exc:
-        raise ProviderRequestError(f'{label} request failed: {exc}') from exc
+        raise ProviderRequestError(provider_errors.unreachable(label)) from exc
     if response.status_code >= 400:
-        raise ProviderRequestError(f'{label} error: {extract_error(response)}', response.status_code)
+        status = response.status_code
+        raise ProviderRequestError(provider_errors.explain(label, status, extract_error(response), model), status)
     try:
         content = response.json()['choices'][0]['message']['content']
     except (ValueError, KeyError, IndexError, TypeError) as exc:
