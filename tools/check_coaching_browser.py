@@ -69,12 +69,12 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
                 expect(page.locator('#ai-model-note')).to_contain_text('qwen/qwen3.8-flash via OpenRouter')
                 page.locator('#ai-training-review').click()
                 try:
-                    expect(page.locator('#ai-chat-messages')).to_contain_text('Recorded sessions: 12.')
+                    expect(page.locator('#ai-chat-messages')).to_contain_text('Recorded sessions: 13.')
                 except AssertionError:
                     print(json.dumps(dict(status=page.locator('#ai-chat-status').inner_text(),errors=errors,calls=calls)))
                     raise
                 expect(page.locator('#ai-training-review')).to_be_enabled()
-                expect(page.locator('#ai-evidence-date')).to_contain_text('12 sessions')
+                expect(page.locator('#ai-evidence-date')).to_contain_text('13 sessions')
                 assert page.locator('#ai-chat-messages a[href]').count()==1
                 assert page.locator('#ai-chat-messages a[href]').get_attribute('href')=='https://pubmed.ncbi.nlm.nih.gov/19204579/'
                 assert page.locator('#ai-chat-messages img').count()==0
@@ -82,8 +82,8 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
                 expect(page.locator('#ai-chat-messages')).to_contain_text('unverified link')
                 identity=page.locator('#ai-conversation-select').input_value()
                 evidence=page.request.get(URL+'/api/ai/conversations/'+identity).json()['evidence']
-                assert evidence['coverage']['sessions']==12
-                assert evidence['exercises'][0]['exposure_count']==12
+                assert evidence['coverage']['sessions']==13
+                assert evidence['exercises'][0]['exposure_count']==13
                 page.locator('#ai-chat-input').fill('I want to focus on strength.')
                 page.locator('#ai-chat-send').click()
                 expect(page.locator('#ai-chat-send')).to_be_enabled()
@@ -94,6 +94,27 @@ with (OUT/'preview.log').open('w',encoding='utf-8') as log:
                 assert recorded['evidence']==evidence and len(recorded['turns'])==2
                 assert all(t['model']=='qwen/qwen3.8-flash' for t in recorded['turns'])
                 expect(page.locator('#ai-model-note')).to_contain_text('qwen/qwen3.8-flash')
+                # The chat stays with the newest text of a long reply, and leaves a reader who scrolled up alone (#249).
+                chat=page.locator('#ai-chat-messages')
+                below="e => e.scrollHeight - e.scrollTop - e.clientHeight"
+                page.locator('#ai-chat-input').fill('Give me a long reply.')
+                page.locator('#ai-chat-send').click()
+                expect(chat).to_contain_text('Long reply paragraph 40:',timeout=15000)
+                expect(page.locator('#ai-chat-send')).to_be_enabled()
+                page.wait_for_timeout(300)
+                assert chat.evaluate(below)<=48,chat.evaluate(below)
+                page.locator('#ai-chat-input').fill('Another long reply, please.')
+                page.locator('#ai-chat-send').click()
+                last=chat.locator('.ai-chat-msg.assistant').last
+                expect(last).to_contain_text('Long reply paragraph 10:',timeout=15000)
+                chat.hover()
+                page.mouse.wheel(0,-600)
+                page.wait_for_function(f"() => {{ const e = document.querySelector('#ai-chat-messages'); return ({below})(e) > 48; }}")
+                assert 'Long reply paragraph 40:' not in last.inner_text(),'the wheel scroll must happen mid-reply'
+                expect(last).to_contain_text('Long reply paragraph 40:',timeout=15000)
+                expect(page.locator('#ai-chat-send')).to_be_enabled()
+                page.wait_for_timeout(300)
+                assert chat.evaluate(below)>48,'the reader was pulled back to the end'
                 page.locator('#ai-chat-input').fill('Please interrupt this response.')
                 page.locator('#ai-chat-send').click()
                 expect(page.locator('#ai-chat-status')).to_contain_text('Nothing was automatically retried.')

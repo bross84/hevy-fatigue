@@ -1762,9 +1762,9 @@ def _coach_lookups(view):
         if not digest:
             return None, False
         cutoff = date_type.fromisoformat(view['evidence']['daily_context']['training_cutoff']) - timedelta(days=1)
-        return coach_tools.build_tools(SessionLocal, cutoff=cutoff), True
+        return coach_tools.build_tools(SessionLocal, cutoff=cutoff, conversation_id=view['id']), True
     if _coach_tools_enabled() or digest:
-        return coach_tools.build_tools(SessionLocal), False
+        return coach_tools.build_tools(SessionLocal, conversation_id=view['id']), False
     return None, False
 
 

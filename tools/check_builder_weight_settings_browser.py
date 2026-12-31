@@ -1,11 +1,13 @@
 """Exercise issue #217 against the disposable Docker preview at 127.0.0.1:8135."""
 from datetime import datetime, timezone
+from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 
 ORIGIN = 'http://127.0.0.1:8135'
 PLANS = f'{ORIGIN}/training/api/mesocycles'
+OUT = Path(__file__).resolve().parents[1] / 'artifacts/builder-e1rm'
 
 
 def check(browser, width):
@@ -32,6 +34,7 @@ def check(browser, width):
         })
 
     context.route('**/training/hevy/exercise-state/*', history)
+    context.route('**/training/training-max/*', lambda route: route.fulfill(json={'found': False}))
     movement = dict(exercise_template_id='sq', title='Squat (Barbell)',
                     sets=[dict(reps=3, reps_max=5, rpe=8, ts=True)])
     response = page.request.post(PLANS, data=dict(name='Builder check',
@@ -40,6 +43,10 @@ def check(browser, width):
     plan_id = response.json()['id']
     builder = f'{ORIGIN}/training/microcycles?plan={plan_id}'
     page.goto(builder)
+    # The current e1RM (#244), in the page's unit; showing it leaves the microcycle unchanged.
+    current = page.locator('.current-e1rm')
+    expect(current).to_contain_text('e1RM 181 kg · 400 lb')
+    expect(page.locator('#saveState')).to_have_text('Microcycle saved')
 
     add_one = page.get_by_role('button', name='+ Set', exact=True)
     page.get_by_label('Additional sets').fill('7')
@@ -63,6 +70,14 @@ def check(browser, width):
     expect(dialog.get_by_role('button', name='Squat (Barbell)', exact=True)).to_have_count(0)
     dialog.get_by_role('button', name='Old Squat', exact=True).click()
     expect(pick).to_have_text('Old Squat')
+    expect(current).to_contain_text('e1RM 91 kg · 200 lb · from Old Squat')
+    page.evaluate("localStorage.setItem('training.unit', 'lb')")
+    page.reload()
+    expect(current).to_contain_text('e1RM 200 lb · 91 kg · from Old Squat')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    current.evaluate("e => e.scrollIntoView({block: 'center'})")
+    page.screenshot(path=str(OUT / f'current-e1rm-{width}.png'))
+    page.evaluate("localStorage.removeItem('training.unit')")
     basis = page.get_by_label('Weight basis for Squat (Barbell)')
     ls = page.get_by_label('LSe1RM for Squat (Barbell)')
     basis.select_option('tm')
@@ -110,7 +125,12 @@ def check(browser, width):
     assert page.evaluate('draft.exercises[0].sets[0].kg') == ''
 
     page.goto(builder)
+    expect(current).to_have_text('No recent e1RM · Old Squat has none in the last 90 days, choose another movement below')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    current.evaluate("e => e.scrollIntoView({block: 'center'})")
+    page.screenshot(path=str(OUT / f'no-e1rm-{width}.png'))
     page.get_by_role('button', name='Use own history', exact=True).click()
+    expect(current).to_contain_text('e1RM 181 kg · 400 lb')
     basis.select_option('manual')
     ls.select_option('true')
     page.get_by_role('button', name='Save microcycle', exact=True).click()
@@ -127,6 +147,7 @@ def check(browser, width):
 
 
 if __name__ == '__main__':
+    OUT.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel='msedge', headless=True)
         for width in (390, 1280):

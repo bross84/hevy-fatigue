@@ -3273,3 +3273,28 @@ loaded, so an early Escape was lost and the picker stayed open. Opening the day-
 picker itself at once, then on the search box after loading as before. Add exercise and mid-workout Swap are unchanged.
 
 Check: `tools/check_builder_replacement_browser.py` holds the exercise list back and presses Escape while it loads.
+
+## Planner shows the current e1RM (2026-12-30, local; #244)
+
+The Microcycles editor shows the current e1RM under each movement's name, on days not yet completed: the page's kg or
+lb in bold, then the other unit, where it came from and its date. It follows the Log page: a chosen source's history (named; no TS), otherwise a pinned TS from the last 90 days,
+otherwise the movement's history from the last 90 days. A pinned TS that is older or undated is shown as needing
+confirmation on the Log page and does not fall back to history, as the logger does not either. "e1RM unavailable"
+means a request failed; it is retried on the next redraw. Answers are kept until the page reloads. Display only: no
+new route, and nothing is written to the plan or draft. The Log page's e1RM tile stays in lb.
+
+Tests: `training/tests/test_builder_current_e1rm.cjs`, `tools/check_builder_weight_settings_browser.py`.
+
+## AI Chat: scrolling and memory between chats (2026-12-30, local; #249)
+
+- Scrolling back up after a reply was already fixed (6aaefc4); `tools/check_coaching_browser.py` now checks it.
+- A new review's prior excerpts come from the latest three chats that have a completed reply, so empty or failed
+  chats no longer use up places. Daily check-ins and deleted chats are still left out.
+- On an over-budget full report the excerpts are now shortened to the digest's size first and dropped only after
+  stale movements. `preserved_sessions` moved to after them, so completed-week detail is not cut while older chat text
+  remains. Under budget nothing changes.
+- A fifth read-only lookup, `past_conversations` (`limit` 1 to 10, optional literal `contains`), returns earlier chats
+  without the current or deleted ones, daily follow-ups only, and within the daily note's cutoff. It is behind the
+  same switch as the other lookups (`COACH_TOOLS_ENABLED`, or a digest conversation). No schema or setting change.
+
+Tests: `tests/test_coaching.py`, `tests/test_coach_tools.py`, `tests/test_daily_coaching.py`.

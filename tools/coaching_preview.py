@@ -1,5 +1,6 @@
 """Disposable, fully mocked coaching extension of preview_app. No provider traffic."""
 import json
+import time
 from datetime import date, timedelta
 from fastapi.responses import StreamingResponse
 from tools.preview_app import app, main, preview_seed
@@ -19,9 +20,15 @@ def stream(model, api_key, messages, on_finish=None, endpoint=None):
     content+=' <a href="https://pubmed.ncbi.nlm.nih.gov/19204579/">ACSM2009</a>'
     content+=' <a href="https://example.invalid/fabricated">Unverified</a><img src=x onerror="window.unsafeAI=true">'
     interrupted='interrupt' in messages[-1]['content'].lower()
+    # "long reply" streams many slow paragraphs, for checking that the chat follows (or leaves alone) the reader.
+    pieces=[content]
+    if 'long reply' in messages[-1]['content'].lower():
+        pieces+=[f'\n\nLong reply paragraph {i}: hold the load, keep the reps and check in again.' for i in range(1,41)]
     def events():
-        yield 'data: '+json.dumps(dict(choices=[dict(delta=dict(content=content))]))+'\n\n'
-        if on_finish: on_finish(content,'interrupted' if interrupted else 'complete')
+        for piece in pieces:
+            yield 'data: '+json.dumps(dict(choices=[dict(delta=dict(content=piece))]))+'\n\n'
+            if len(pieces)>1: time.sleep(.08)
+        if on_finish: on_finish(''.join(pieces),'interrupted' if interrupted else 'complete')
         if interrupted:
             yield 'data: {"error":{"message":"Mock interruption; reload the saved review."}}\n\n'
         else:

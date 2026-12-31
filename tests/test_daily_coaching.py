@@ -235,7 +235,7 @@ class DailyCoachingTests(TestCase):
                 id=turn,message='What should I do at my next training session?',model='test/model',expected_sequence=0))
         self.assertEqual(200,result.status_code,result.text)
         body=remote.build_request.call_args_list[0].kwargs['json']
-        self.assertEqual(4,len(body['tools']))
+        self.assertEqual(5,len(body['tools']))
         system=body['messages'][0]['content']
         self.assertIn('return exactly one JSON object',system)
         self.assertIn('If lookups are offered',system)
