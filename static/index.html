@@ -21,12 +21,12 @@
 <script src="/static/dashboard-data.js?v=1"></script>
 <script src="/static/exercise-text.js?v=1"></script>
 <script src="/static/weekly-review.js?v=7"></script>
-<script src="/static/settings.js?v=1"></script>
+<script src="/static/settings.js?v=2"></script>
 <script src="/static/ai-chat.js?v=1"></script>
 <script src="/static/workouts.js?v=1"></script>
 <link rel="icon" href="/resources/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/resources/apple-touch-icon.png">
-<link rel="stylesheet" href="/static/dashboard.css?v=4">
+<link rel="stylesheet" href="/static/dashboard.css?v=5">
 </head>
 <body class="host-workspace">
 
@@ -489,8 +489,11 @@
 
   <div class="card settings-card settings-card-bodyweight">
     <div class="card-title">Body weight in lifts</div>
-    <label class="checkbox-label" style="margin-bottom:8px;"><input type="checkbox" id="bodyweight-lifts" onchange="saveBodyweightLifts(this)" disabled> Count body weight in pull-ups, chin-ups and dips</label>
+    <label class="checkbox-label" style="margin-bottom:8px;"><input type="checkbox" id="bodyweight-lifts" onchange="saveBodyweightLifts(this)" disabled> Count body weight in these exercises</label>
     <p class="settings-diag-body">Uses your weigh-ins for volume and estimated max. Fatigue is not affected.</p>
+    <input type="search" id="bodyweight-search" placeholder="Add a bodyweight exercise" aria-label="Add a bodyweight exercise" autocomplete="off" oninput="renderBodyweightMatches()" onkeydown="bodyweightSearchKey(event)">
+    <div id="bodyweight-matches" onclick="bodyweightClick(event)"></div>
+    <div id="bodyweight-chosen" onclick="bodyweightClick(event)"></div>
     <div class="settings-result" id="bodyweight-lifts-result"></div>
   </div>
 

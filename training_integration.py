@@ -4,6 +4,7 @@ Host code reaches the logging database only through this module (ADR 0003: recor
 """
 import logging
 import threading
+from contextlib import closing
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,20 @@ def weigh_ins():
         return body_weight.list_body_measurements()
     except Exception:
         logger.error('Could not read the stored weigh-ins')
+        return []
+
+
+def bodyweight_exercises():
+    """The library's bodyweight exercises, for the Settings picker (#396). [] when unavailable."""
+    if not _host_started:
+        return []
+    try:
+        from training import local_exercises
+        from training.storage import get_db
+        with closing(get_db()) as conn:
+            return local_exercises.bodyweight_catalog(conn)
+    except Exception:
+        logger.error('Could not read the bodyweight exercises')
         return []
 
 

@@ -2117,6 +2117,37 @@ tbody tr:hover td { background: var(--row-hover); }
   margin-bottom: 0;
 }
 #tab-settings .ai-settings-card { max-width: none; }
+/* Body weight in lifts: the exercise picker (#396). Matches push the content down; nothing floats. */
+#bodyweight-search {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+}
+#bodyweight-search:focus { outline: none; border-color: var(--accent); }
+.bw-match, .bw-chip { min-height: 30px; font-family: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
+.bw-match {
+  display: block;
+  width: 100%;
+  padding: 5px 10px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.bw-match:hover, .bw-match:focus-visible { background: var(--border); }
+.bw-none { padding: 6px 10px; font-size: 13px; color: var(--muted); }
+#bodyweight-chosen { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.bw-chip { padding: 4px 10px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; text-align: left; overflow-wrap: anywhere; }
+.bw-chip:hover { border-color: var(--accent); }
+.bw-more { color: var(--muted); }
 .settings-diag-body { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 16px; }
 .settings-diag-cta {
   display: inline-block;
