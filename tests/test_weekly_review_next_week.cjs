@@ -87,7 +87,7 @@ function makeContext(state) {
     }
     if (url.endsWith('/run-it-back')) return reply(state.onRunItBack ? state.onRunItBack() : {already_applied: false});
     if (url.endsWith('/next-week')) return reply(state.onAccept ? state.onAccept() : {already_applied: false});
-    if (url.endsWith('/preview')) return reply(state.preview);
+    if (url.endsWith('/preview')) return reply(state.onPreview ? state.onPreview(body) : state.preview);
     if (url.endsWith('/api/weekly-call')) return reply(state.due);
     if (url.endsWith('/api/settings/ai')) return reply(state.settings || {configured: true, model: 'gpt-test'});
     if (url.includes('/api/ai/conversations/')) return state.conversation ? reply(state.conversation) : reply({detail: 'not found'}, false, 404);
@@ -542,6 +542,70 @@ function makeContext(state) {
     assert.equal(bubbles.length, 1);
     assert.equal(bubbles[0].innerHTML,
       '**Trends:**\n- Volume rose.\n- Stress is up.\n\n**Next week:** Keep the plan.\n\nSecond paragraph\n- a bullet\nwrapped on the next line');
+  }
+
+  // 12. A follow-up does not take the proposed week away (#389). The newest usable proposal stays, and
+  // Accept posts that reply's own text and turn.
+  const callTurn = {id: 't1', sequence: 1, message: '(the fixed call prompt)', status: 'complete', response: '(proposal one)'};
+  const usable = name => ({found: true, valid: true, call: {next_name: name}, day_changes: DAY_CHANGES, weekly_summary: SUMMARY});
+  const followUps = {
+    'a reply with no plan': {id: 't2', sequence: 2, message: 'Why that change?', status: 'complete', response: '(an explanation)'},
+    'a question that failed': {id: 't2', sequence: 2, message: 'Why that change?', status: 'failed', response: null, failure: 'Out of credits.'},
+  };
+  // Loads a card over `turns`; each reply's preview result is looked up by its text.
+  async function loadCard(turns, previews) {
+    const state = {due: {source: {id: 'finished'}, call_id: 'call-1'}, conversation: {id: 'call-1', turns},
+      onPreview: body => previews[body.text] || {found: false, valid: false}};
+    const made = makeContext(state);
+    const box = element('section');
+    await made.WeeklyReview.load(box);
+    assert.ok(made.calls.every(c => c.method === 'GET' || c.url.endsWith('/preview')), 'loading sends nothing: ' + JSON.stringify(made.calls));
+    assert.equal(made.aiCalls.length, 0);
+    return {...made, box, previewed: () => made.calls.filter(c => c.url.endsWith('/preview')).map(c => c.body.turn_id)};
+  }
+  for (const [name, followUp] of Object.entries(followUps)) {
+    const {box, calls} = await loadCard([callTurn, followUp], {'(proposal one)': usable('KBR1.5')});
+    assert.ok(allText(box).includes('Ready to accept') && allText(box).includes('Proposed week'), name);
+    assert.ok(allText(box).includes('Why that change?'), name + ': the chat still shows every message');
+    if (followUp.status === 'failed') assert.ok(allText(box).includes('Out of credits.'), 'the failed reason stays in the chat');
+    await click(button(box, 'Accept as next week'));
+    assert.deepEqual(calls.find(c => c.url.endsWith('/next-week')).body,
+      {text: '(proposal one)', conversation_id: 'call-1', turn_id: 't1'}, name);
+  }
+
+  const second = (response, extra) => ({id: 't2', sequence: 2, message: 'Change the pull day', status: 'complete', response, ...extra});
+
+  // 13. The newer of two usable proposals wins, and the older reply is not even checked.
+  {
+    const {box, previewed} = await loadCard([callTurn, second('(proposal two)')],
+      {'(proposal one)': usable('KBR1.5'), '(proposal two)': usable('KBR1.6')});
+    assert.ok(allText(box).includes('Next week · KBR1.6'));
+    assert.deepEqual(previewed(), ['t2']);
+    assert.ok(!allText(box).includes('could not be used'));
+  }
+
+  // 14. A newer plan the app cannot use leaves the earlier one, and says so.
+  {
+    const {box} = await loadCard([callTurn, second('(broken plan)')],
+      {'(proposal one)': usable('KBR1.5'), '(broken plan)': {found: true, valid: false}});
+    assert.ok(allText(box).includes('Next week · KBR1.5'));
+    assert.ok(allText(box).includes("The coach's latest plan could not be used, so this is the earlier one."));
+    button(box, 'Accept as next week');
+  }
+
+  // 15. A finished reply with no plan anywhere: said plainly, and Try again asks for the week again as a
+  // normal turn, because reviewWeek sends nothing once a reply is complete.
+  {
+    const {box, calls, aiCalls, sentMessages} = await loadCard([{...callTurn, response: '(an explanation)'}], {});
+    assert.ok(allText(box).includes('No proposed week yet'));
+    assert.ok(!allText(box).includes("Didn't finish"));
+    await click(button(box, 'Try again'));
+    await settle();
+    assert.equal(sentMessages.length, 1);
+    assert.equal(sentMessages[0].message, '(the fixed call prompt)');
+    assert.equal(sentMessages[0].expected_sequence, 1);
+    assert.equal(aiCalls.length, 0);
+    assert.ok(calls.filter(c => c.url.endsWith('/api/weekly-call')).length > 1, 'the card is read again');
   }
 
   console.log('Weekly review Next week: every state renders the inline chat (never the canned call prompt as a "you" bubble), Accept/Run it back/Try again/Send post only on a click with correct bodies, reload after success, card disappears once accepted/repeated (nothing due), no chat input when no conversation exists, no write route on page load passed.');

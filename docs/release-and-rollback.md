@@ -70,6 +70,18 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### The proposed week stays through follow-up questions (2026-12-30, local; #389)
+
+- Page code only: no migration, setting, route or schema change. Rollback is the previous image; there is no data
+  change to undo.
+- Windows with `PYTHONUTF8=1`: host 839 tests pass, logging 763 (1 more than before) with the one `test_rest_alerts`
+  error (#300), all `.cjs` pass. The two follow-up card tests (a reply with no plan, a failed question) failed before
+  the change.
+- Docker: the image built; host 839 and logging 763 (2 skipped) pass inside it; the write-disabled startup check passes.
+  The dev container was not rebuilt.
+- Mocked browser: the same checks pass and fail as for #287 above, at the same lines.
+- Not checked: the card in a real browser, a real model's follow-up reply, deployed data.
+
 ### A failed coach message says why (2026-12-30, local; #287)
 
 - No migration, setting, route or schema change. Rollback is the previous image; there is no data change to undo.

@@ -2145,7 +2145,8 @@ fixed instructions, not something the athlete said) is never shown as a "you" bu
 a reply posts to the conversation's existing `/api/ai/conversations/{id}/messages` route with
 `expected_sequence` set to the turn count already read (same guard the route already enforces) and streams it
 with `AICoach.readStream`, the same reader the AI Coach tab uses — not a reimplementation; the card then
-reloads from the server, which re-reads the latest turn the same way as any other action here. The section
+reloads from the server the same way as any other action here (the proposal shown is the newest usable one, #389).
+The section
 shows one of: not started (chat input disabled — no conversation exists yet to post to), ready (per-day
 changes with reasons, a watch line; the coach's actual reply conveys "no changes" or "keep the plan" in its own
 words now, so there is no separate condensed label), failed or interrupted (shown as part of the conversation,
@@ -3316,3 +3317,14 @@ also keeps the typed text and reads the turns again. Nothing is resent automatic
 
 Tests: `tests/test_provider_errors.py`, `tests/test_coaching_stream.py`, `tests/test_weekly_review_next_week.cjs`,
 `tests/test_ai_chat_send_failure.cjs`.
+
+## The proposed week stays through follow-up questions (2026-12-30, local; #389)
+
+The Week in review card shows the newest usable proposal in the weekly call's conversation, not only what the newest
+reply holds. It previews complete replies from newest to oldest and stops at the first usable one, so Accept posts that
+reply's text and turn. A newer reply whose plan cannot be used is skipped, and the card says the week shown is the
+earlier one. With no usable proposal, a failed latest turn reads "Didn't finish" as before and a complete one reads
+"No proposed week yet". Once a reply is complete, Try again sends the call message as a normal turn, because
+`AICoach.reviewWeek` sends nothing then. Page code only: no route, schema or setting change.
+
+Tests: `tests/test_weekly_review_next_week.cjs`, `training/tests/test_weekly_call.py`.

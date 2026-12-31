@@ -162,6 +162,16 @@ class AcceptTests(CallCase):
         self.assertTrue(again['this_turn'])
         self.assertFalse(weekly_call.preview(proposal(), self.call(), uuid4(), self.source)['call']['this_turn'])
 
+    def test_an_earlier_replys_proposal_can_still_be_accepted_after_later_replies(self):
+        # The card keeps the newest usable proposal on screen after follow-up questions (#389).
+        self.finish()
+        earlier, later = uuid4(), uuid4()
+        self.assertTrue(weekly_call.preview(proposal(), self.call(), earlier, self.source)['valid'])
+        self.assertFalse(weekly_call.preview('Because day 2 ran hard.', self.call(), later, self.source)['found'])
+        result = weekly_call.accept_next_week(proposal(), self.call(), earlier, self.source)
+        self.assertEqual(plan_proposals.proposal_id(self.call(), earlier), result['call']['next']['proposal_id'])
+        self.assertEqual([result['call']['next']['plan_id']], self.active())
+
     def test_a_plan_without_a_program_name_keeps_the_proposal_title(self):
         self.source = mesocycles.save_plan(week(program_name='', name='Upper lower'))['id']
         mesocycles.activate(self.source)
