@@ -265,6 +265,13 @@ class BodyweightChoice(Base):
     answered_at: Mapped[dt_datetime] = mapped_column(DateTime, nullable=False, default=dt_datetime.utcnow)
 
 
+class BodyweightExercise(Base):
+    __tablename__ = "bodyweight_exercises"
+
+    exercise_id: Mapped[str] = mapped_column(String, primary_key=True)   # upper case
+    counts: Mapped[str] = mapped_column(String, nullable=False)          # 'added', 'assisted' or 'off'
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
     with engine.connect() as conn:

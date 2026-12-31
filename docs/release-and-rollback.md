@@ -70,6 +70,20 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### Choose which bodyweight exercises count body weight (2026-12-31, local; #396)
+
+- Adds the host table `bodyweight_exercises` at startup; no other migration. Rollback is the previous image, which
+  goes back to pull-ups, chin-ups and dips; the table is a harmless leftover.
+- Windows with `PYTHONUTF8=1`: host 887 tests pass, logging 771 with the one `test_rest_alerts` error (#300), all 84
+  `.cjs` pass. The deployment tests were not run separately. Two page-asset assertions follow the raised `?v=` numbers.
+- Docker: the dev copy (port 8136, Hevy writes off) was rebuilt on its existing volumes, started, and served the
+  dashboard and the new exercise list. The test suites were not run inside the image.
+- Mocked browser: 10 of 17 checks pass, with the checks that expect a running preview given a mocked one. The other 7
+  stop at the same lines on an untouched copy of the code from before the change.
+- A separate drive of the mocked preview at phone and desktop widths passed: search, add Push Up, see it in workout
+  details and on the Exercises page, remove it, remove and re-add Pull Up, reload Settings, and the switch off and on.
+- Not run: the real Hevy account. Not checked: physical device, deployed data.
+
 ### Bodyweight sets scored, and body weight in pull-ups, chin-ups and dips (2026-12-31, local; #392)
 
 - Adds the host table `bodyweight_choices` at startup; no other migration. Rollback is the previous image. The

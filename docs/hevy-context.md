@@ -3356,9 +3356,10 @@ Stress:
 - This applies from app setting `bodyweight_sets_start`, set to the local date at first startup and never moved.
   Earlier days keep their numbers.
 
-Body weight in volume and estimated max (`bodyweight_load.py`), for pull-ups, chin-ups and dips only:
-- Plain is body weight, weighted is body weight plus added, assisted is body weight minus assistance. Band,
-  machine, scapular, muscle-up, bench and floor versions stay as logged, as do push-ups and everything else.
+Body weight in volume and estimated max (`bodyweight_load.py`), for pull-ups, chin-ups and dips by default
+(#396 lets the athlete add or remove bodyweight exercises, see below):
+- Plain is body weight, weighted is body weight plus added, assisted is body weight minus assistance. By default
+  band, machine, scapular, muscle-up, bench and floor versions stay as logged, as do push-ups and everything else.
 - It shows in workout details and on the Exercises page, past workouts included. A weigh-in dated the workout day
   is used automatically (7-day average). Workouts before the start use the 7-day average at most 60 days old and
   ask nothing. Later workouts with no weigh-in that day ask in workout details, offering the last weigh-in from
@@ -3382,3 +3383,23 @@ progress) and the Progress page's 14-day limit.
 Tests: `tests/test_session_scoring.py`, `tests/test_bodyweight_load.py`, `tests/test_bodyweight_exercises.py`,
 `tests/test_session_log_detail.py`, `tests/test_session_log_text.cjs`, `tests/test_session_log_ui.cjs`,
 `training/tests/test_body_weight.py`, `training/tests/test_hevy_backup.py`.
+
+## Choosing which bodyweight exercises count (2026-12-31, local; #396)
+
+- Settings -> Body weight in lifts has a search box over the library's bodyweight exercises. One click adds, one
+  click removes; there is no popup or Save button. Chosen exercises that have never been logged wait behind one
+  "not logged yet" button.
+- Defaults are unchanged (the title rule in `bodyweight_load.kind`). Any can be removed and any other bodyweight
+  exercise added. There are no percentages: full body weight, plus added weight or minus assistance.
+- Choices apply to past workouts too, and the weigh-in rules, the question and the switch work the same for every
+  chosen exercise. Stress is never affected.
+- Only differences from the title rule are stored, in the host table `bodyweight_exercises` by upper-case exercise
+  ID (`added`, `assisted`, `off`), so a rename keeps the choice. A full sync keeps them.
+- The list: `reps_only` and the bodyweight types, without cardio and band `reps_only` work
+  (`training/local_exercises.bodyweight_catalog`). A logged exercise that counts but left the library is still
+  listed so it can be removed.
+- Routes: `GET /api/settings/bodyweight-lifts/exercises` (`{"exercises": [{id, title, on, logged}]}`) and
+  `PUT /api/settings/bodyweight-lifts/exercises/{id}` (`{"on": true|false}`; 404 for an unlisted ID).
+
+Tests: `tests/test_bodyweight_load.py`, `tests/test_bodyweight_exercises.py`, `tests/test_session_log_detail.py`,
+`tests/test_session_log_ui.cjs`, `training/tests/test_bodyweight_catalog.py`.

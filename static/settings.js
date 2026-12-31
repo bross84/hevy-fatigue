@@ -28,18 +28,112 @@ async function loadSettingsTab() {
   }
 }
 
-// Body weight in pull-ups, chin-ups and dips (#392): saves as soon as it changes.
+// Body weight in bodyweight exercises (#392, #396): the switch and each choice save as soon as they change.
 async function loadBodyweightLifts() {
   const box = document.getElementById('bodyweight-lifts');
+  let error = '';
   try {
     const r = await fetch('/api/settings/bodyweight-lifts');
     if (!r.ok) throw new Error();
     box.checked = (await r.json()).enabled;
     box.disabled = false;
-    _setSectionResult('bodyweight-lifts-result', '', null);
   } catch (e) {
     box.disabled = true;
-    _setSectionResult('bodyweight-lifts-result', 'Could not load this setting.', false);
+    error = 'Could not load this setting.';
+  }
+  try {
+    const r = await fetch('/api/settings/bodyweight-lifts/exercises');
+    if (!r.ok) throw new Error();
+    bodyweightExercises = (await r.json()).exercises;
+  } catch (e) {
+    bodyweightExercises = null;
+    error = error || 'Could not load the exercises.';
+  }
+  bodyweightShowAll = false;
+  renderBodyweightChosen();
+  renderBodyweightMatches();
+  _setSectionResult('bodyweight-lifts-result', error, false);
+}
+
+const BODYWEIGHT_MATCH_LIMIT = 8;
+let bodyweightExercises = null;       // [{id, title, on, logged}] once loaded
+const bodyweightAdded = new Set();    // IDs added while this page has been open
+let bodyweightShowAll = false;
+
+function _byTitle(a, b) {
+  return a.title.toLowerCase().localeCompare(b.title.toLowerCase());
+}
+
+// Exercises not chosen whose title has every typed word: those starting with the text, then logged ones.
+function _bodyweightMatches(text) {
+  const typed = text.trim().toLowerCase();
+  const words = typed.split(/\s+/);
+  const starts = item => item.title.toLowerCase().startsWith(typed);
+  return (bodyweightExercises || [])
+    .filter(item => !item.on && words.every(word => item.title.toLowerCase().includes(word)))
+    .sort((a, b) => starts(b) - starts(a) || b.logged - a.logged || _byTitle(a, b))
+    .slice(0, BODYWEIGHT_MATCH_LIMIT);
+}
+
+function renderBodyweightMatches() {
+  const box = document.getElementById('bodyweight-matches');
+  const text = document.getElementById('bodyweight-search').value;
+  if (!text.trim() || !bodyweightExercises) { box.innerHTML = ''; return; }
+  box.innerHTML = _bodyweightMatches(text).map(item =>
+    `<button type="button" class="bw-match" data-id="${escHtml(item.id)}" data-add="1">${escHtml(item.title)}</button>`
+  ).join('') || '<div class="bw-none">No other bodyweight exercise matches.</div>';
+}
+
+function renderBodyweightChosen() {
+  const chosen = (bodyweightExercises || []).filter(item => item.on).sort(_byTitle);
+  const shown = chosen.filter(item => bodyweightShowAll || item.logged || bodyweightAdded.has(item.id));
+  const hidden = chosen.length - shown.length;
+  document.getElementById('bodyweight-chosen').innerHTML = shown.map(item =>
+    `<button type="button" class="bw-chip" data-id="${escHtml(item.id)}" aria-label="Remove ${escHtml(item.title)}">${escHtml(item.title)} <span aria-hidden="true">×</span></button>`
+  ).join('') + (hidden ? `<button type="button" class="bw-chip bw-more" data-more="1">+${hidden} not logged yet</button>` : '');
+}
+
+async function chooseBodyweight(button, id, on) {
+  const search = document.getElementById('bodyweight-search');
+  button.disabled = true;
+  _setSectionResult('bodyweight-lifts-result', '', null);
+  try {
+    const r = await fetch(`/api/settings/bodyweight-lifts/exercises/${encodeURIComponent(id)}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }),
+    });
+    if (!r.ok) throw new Error();
+    const saved = await r.json();
+    const item = bodyweightExercises.find(entry => entry.id === id);
+    if (item) Object.assign(item, saved);
+    if (on) { bodyweightAdded.add(id); search.value = ''; }
+    // Workout details already on screen are out of date; the Session Log reloads when next opened.
+    sessionDetailCache = {};
+    workoutsLoaded = false;
+    renderBodyweightChosen();
+    renderBodyweightMatches();
+    if (on) search.focus();
+  } catch (e) {
+    button.disabled = false;
+    _setSectionResult('bodyweight-lifts-result', 'Could not save this exercise.', false);
+  }
+}
+
+function bodyweightClick(event) {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.more) { bodyweightShowAll = true; renderBodyweightChosen(); return; }
+  return chooseBodyweight(button, button.dataset.id, button.dataset.add === '1');
+}
+
+function bodyweightSearchKey(event) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    document.getElementById('bodyweight-search').value = '';
+    renderBodyweightMatches();
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const first = document.getElementById('bodyweight-matches').querySelector('button');
+    if (first && !first.disabled) return chooseBodyweight(first, first.dataset.id, true);
   }
 }
 

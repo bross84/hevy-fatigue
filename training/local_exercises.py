@@ -128,6 +128,21 @@ def migrate_creations(conn):
                      (keyed, state, check_at, 'Hevy did not confirm this exercise; checking Hevy.' if state == 'needs_check' else None, identity))
 
 
+def bodyweight_catalog(conn):
+    """Exercises done with body weight, for the Settings picker (#396): {'id', 'title', 'assisted'}, by title.
+    id is the key sets are filed under. Cardio and band work logged as reps only are not bodyweight lifts."""
+    rows = conn.execute(
+        """SELECT CASE WHEN c.local_keyed=1 THEN l.id ELSE l.hevy_id END AS id, l.title, l.exercise_type
+           FROM local_exercises l LEFT JOIN exercise_creations c ON c.id = l.id AND c.local_keyed=1
+           WHERE l.exercise_type IN ('reps_only','bodyweight_reps','bodyweight_weighted','bodyweight_assisted',
+                                     'bodyweight_assisted_reps')
+             AND COALESCE(l.primary_muscle,'') != 'cardio'
+             AND NOT (l.exercise_type='reps_only' AND COALESCE(l.equipment,'')='resistance_band')""").fetchall()
+    assisted = ('bodyweight_assisted', 'bodyweight_assisted_reps')
+    return sorted(({'id': r['id'], 'title': r['title'], 'assisted': r['exercise_type'] in assisted}
+                   for r in rows if r['id']), key=lambda e: e['title'].casefold())
+
+
 def get(conn, identity):
     row = conn.execute('SELECT * FROM local_exercises WHERE id=?', (identity,)).fetchone()
     if not row:

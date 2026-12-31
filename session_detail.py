@@ -37,9 +37,10 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
         reps = int(s.reps or 0)
         e1rm = s.estimated_1rm
         counted = None
-        if loads.applies(s.exercise_title):
+        if loads.applies(s.exercise_title, s.exercise_id):
             body_weight = loads.state(session_row.workout_date, hevy_workout_id)
-            counted = loads.load(s.exercise_title, s.weight_lbs, session_row.workout_date, hevy_workout_id)
+            counted = loads.load(s.exercise_title, s.weight_lbs, session_row.workout_date, hevy_workout_id,
+                                 s.exercise_id)
         if counted is not None:
             weight = counted
             e1rm = calculate_e1rm(counted, reps, s.rpe, s.rir)
@@ -59,7 +60,7 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
             "top_weight": 0.0,
             "top_e1rm": None,
             "rpe_values": [],
-            "bodyweight_applies": loads.applies(s.exercise_title),
+            "bodyweight_applies": loads.applies(s.exercise_title, s.exercise_id),
             "bodyweight_lbs": None,
         })
         if counted is not None:

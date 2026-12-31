@@ -126,7 +126,7 @@ async function answering(ok){
 
   const page=fs.readFileSync('static/index.html','utf8');
   assert.match(page,/Body weight in lifts<\/div>/);
-  assert.match(page,/<input type="checkbox" id="bodyweight-lifts" onchange="saveBodyweightLifts\(this\)"[^>]*>\s*Count body weight in pull-ups, chin-ups and dips/);
+  assert.match(page,/<input type="checkbox" id="bodyweight-lifts" onchange="saveBodyweightLifts\(this\)"[^>]*>\s*Count body weight in these exercises/);
   assert.match(page,/Uses your weigh-ins for volume and estimated max\. Fatigue is not affected\./);
   const settings=fs.readFileSync('static/settings.js','utf8');
   const a=settings.indexOf('async function loadBodyweightLifts'),b=settings.indexOf('// end: body weight in lifts');
@@ -149,6 +149,104 @@ async function answering(ok){
   assert.ok(failed.results.some(([msg,good])=>msg&&good===false),'says why');
   assert.equal(failed.ctx.workoutsLoaded,true);
   console.log('session log body weight switch: ok');
+
+  // #396: the search box that picks which bodyweight exercises count.
+  assert.match(page,/<input type="search" id="bodyweight-search" placeholder="Add a bodyweight exercise" aria-label="Add a bodyweight exercise" autocomplete="off"[^>]*>\s*<div id="bodyweight-matches"[^>]*><\/div>\s*<div id="bodyweight-chosen"[^>]*><\/div>\s*<div class="settings-result" id="bodyweight-lifts-result">/);
+  const item=(id,title,on=false,logged=false)=>({id,title,on,logged});
+  const library=()=>[item('a','Air Squat'),item('h','Handstand Push Up'),item('d','Diamond Push Up',false,true),
+    item('p','Push Up'),item('q','Push Up (Weighted)'),item('pull','Pull Up',true,true),
+    item('u1','Chest Dip',true),item('u2','Ring Dips',true)];
+  const esc='function escHtml(s){return (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}';
+  async function picker({items=library(),saveOk=true,listOk=true}={}){
+    const seen=[],results=[];
+    const element=()=>({value:'',innerHTML:'',disabled:false,focused:0,focus(){this.focused++;},
+      querySelector(){const m=this.innerHTML.match(/<button[^>]*data-id="([^"]*)"/);
+        return m?{disabled:false,dataset:{id:m[1],add:'1'}}:null;}});
+    const elements={'bodyweight-lifts':element(),'bodyweight-search':element(),'bodyweight-matches':element(),'bodyweight-chosen':element()};
+    const ctx=vm.createContext({JSON,encodeURIComponent,document:{getElementById:id=>elements[id]},
+      _setSectionResult:(id,msg,good)=>results.push([msg,good]),
+      fetch:async(url,o)=>{
+        if(!o){const isList=url.endsWith('/exercises');
+          return {ok:!isList||listOk,json:async()=>isList?{exercises:items}:{enabled:false}};}
+        const button=ctx.button;
+        seen.push({url,method:o.method,body:JSON.parse(o.body),disabled:button&&button.disabled});
+        const id=decodeURIComponent(url.split('/').pop());
+        return {ok:saveOk,json:async()=>({...items.find(i=>i.id===id),on:JSON.parse(o.body).on})};
+      }});
+    vm.runInContext(esc+'var sessionDetailCache={w3:{}},workoutsLoaded=true;'+settings.slice(a,b),ctx);
+    await ctx.loadBodyweightLifts();
+    const box=elements['bodyweight-search'],matches=elements['bodyweight-matches'],chosen=elements['bodyweight-chosen'];
+    const titles=el=>[...el.innerHTML.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map(m=>m[1].replace(/ <span.*<\/span>/,''));
+    const type=text=>{box.value=text;ctx.renderBodyweightMatches();return titles(matches);};
+    const press=key=>{const event={key,prevented:false,preventDefault(){this.prevented=true;}};return ctx.bodyweightSearchKey(event);};
+    const click=(dataset)=>{const button={disabled:false,dataset};ctx.button=button;
+      return {button,done:ctx.bodyweightClick({target:{closest:()=>button}})};};
+    return {ctx,elements,box,matches,chosen,titles,type,press,click,seen,results};
+  }
+
+  let v=await picker();
+  assert.equal(v.elements['bodyweight-lifts'].checked,false);
+  assert.deepEqual(v.type(''),[]);assert.equal(v.matches.innerHTML,'','an empty box shows no list');
+  assert.deepEqual(v.type('  '),[]);assert.equal(v.matches.innerHTML,'');
+  // Starting with the text first, then logged, then by title.
+  assert.deepEqual(v.type('push'),['Push Up','Push Up (Weighted)','Diamond Push Up','Handstand Push Up']);
+  assert.deepEqual(v.type('UP PUSH'),['Diamond Push Up','Handstand Push Up','Push Up','Push Up (Weighted)'],'every word, any order');
+  assert.deepEqual(v.type('pull'),[],'a chosen exercise is not offered');
+  assert.match(v.matches.innerHTML,/No other bodyweight exercise matches\./);
+  const many=await picker({items:Array.from({length:12},(_,i)=>item('m'+i,'Row '+String(i).padStart(2,'0')))});
+  assert.deepEqual(many.type('row'),['Row 00','Row 01','Row 02','Row 03','Row 04','Row 05','Row 06','Row 07']);
+
+  // Chosen: logged ones show; the rest wait behind one button.
+  assert.deepEqual(v.titles(v.chosen),['Pull Up','+2 not logged yet']);
+  assert.match(v.chosen.innerHTML,/aria-label="Remove Pull Up"/);
+  await v.click({more:'1'}).done;
+  assert.deepEqual(v.titles(v.chosen),['Chest Dip','Pull Up','Ring Dips']);
+  assert.equal(v.seen.length,0);
+
+  // Adding saves, clears the box, closes the list and returns the cursor.
+  v=await picker();
+  v.type('push');
+  const added=v.click({id:'p',add:'1'});await added.done;
+  assert.deepEqual(v.seen,[{url:'/api/settings/bodyweight-lifts/exercises/p',method:'PUT',body:{on:true},disabled:true}]);
+  assert.equal(v.box.value,'');assert.equal(v.matches.innerHTML,'');assert.equal(v.box.focused,1);
+  assert.deepEqual(v.titles(v.chosen),['Pull Up','Push Up','+2 not logged yet'],'added this visit shows');
+  assert.equal(v.ctx.workoutsLoaded,false);assert.equal(Object.keys(v.ctx.sessionDetailCache).length,0);
+
+  // Removing.
+  await v.click({id:'pull'}).done;
+  assert.deepEqual(v.seen[1],{url:'/api/settings/bodyweight-lifts/exercises/pull',method:'PUT',body:{on:false},disabled:true});
+  assert.deepEqual(v.titles(v.chosen),['Push Up','+2 not logged yet']);
+  assert.deepEqual(v.type('pull'),['Pull Up']);
+
+  // Enter adds the first match; Escape clears.
+  v=await picker();
+  v.type('push');await v.press('Enter');
+  assert.equal(v.seen[0].url,'/api/settings/bodyweight-lifts/exercises/p');assert.equal(v.box.value,'');
+  v.type('zzz');await v.press('Enter');assert.equal(v.seen.length,1,'nothing to add');
+  v.type('push');v.press('Escape');
+  assert.equal(v.box.value,'');assert.equal(v.matches.innerHTML,'');assert.equal(v.seen.length,1);
+
+  // A failed save changes nothing.
+  v=await picker({saveOk:false});
+  v.type('push');
+  const before=v.chosen.innerHTML,listed=v.matches.innerHTML,lost=v.click({id:'p',add:'1'});await lost.done;
+  assert.equal(v.chosen.innerHTML,before);assert.equal(v.matches.innerHTML,listed);assert.equal(v.box.value,'push');
+  assert.equal(lost.button.disabled,false);assert.equal(v.ctx.workoutsLoaded,true);
+  assert.deepEqual(v.results.at(-1),['Could not save this exercise.',false]);
+
+  // Only the list failing leaves the switch working.
+  v=await picker({listOk:false});
+  assert.equal(v.elements['bodyweight-lifts'].disabled,false);
+  assert.deepEqual(v.results.at(-1),['Could not load the exercises.',false]);
+  assert.deepEqual(v.type('push'),[]);assert.equal(v.matches.innerHTML,'');
+
+  // Titles are shown as text.
+  v=await picker({items:[item('x"y','<b onclick="x">Dip</b>',true,true),item('z','<i>"Row"</i>')]});
+  v.type('row');
+  for(const html of [v.chosen.innerHTML,v.matches.innerHTML]) assert.ok(!/<b |<i>/.test(html),html);
+  assert.match(v.chosen.innerHTML,/&lt;b onclick=&quot;x&quot;&gt;Dip/);assert.match(v.chosen.innerHTML,/data-id="x&quot;y"/);
+  assert.match(v.matches.innerHTML,/&lt;i&gt;&quot;Row&quot;&lt;\/i&gt;/);
+  console.log('session log body weight picker: ok');
 })().catch(e=>{console.error(e);process.exit(1);});
 
 // #198: Show Details absorbs the old Recent page. Sets in the order done; this app's own record when it has one.

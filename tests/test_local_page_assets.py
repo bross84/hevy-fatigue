@@ -50,7 +50,7 @@ class LocalPageAssetsTest(unittest.TestCase):
         # #315 step 1: the dashboard's styles moved out of the page; the page links them where the block was.
         page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("<style", page)
-        self.assertIn('<link rel="stylesheet" href="/static/dashboard.css?v=4">', page.split("</head>")[0])
+        self.assertIn('<link rel="stylesheet" href="/static/dashboard.css?v=5">', page.split("</head>")[0])
         self.assertTrue((ROOT / "static" / "dashboard.css").is_file())
 
     def test_settings_and_ai_chat_scripts_load_in_order(self):
@@ -58,8 +58,8 @@ class LocalPageAssetsTest(unittest.TestCase):
         # the trial and Hevy backup cards load last, after the elements they look up.
         page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         head, body = page.split("</head>")
-        for name in ("settings.js", "ai-chat.js", "workouts.js"):
-            self.assertIn(f'<script src="/static/{name}?v=1"></script>', head)
+        for name, version in (("settings.js", 2), ("ai-chat.js", 1), ("workouts.js", 1)):
+            self.assertIn(f'<script src="/static/{name}?v={version}"></script>', head)
         self.assertTrue(body.rstrip().endswith('<script src="/static/trial-backup-settings.js?v=1"></script>\n</body>\n</html>'))
         # #315 steps 4-7: Exercises sets up its listeners when it runs, so it loads after the markup; the other screens follow, just before the
         # page script.

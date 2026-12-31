@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import bodyweight_load
+import database
 import main
 import session_scoring
 import training_integration
@@ -113,6 +114,43 @@ class ExerciseBodyweightTests(unittest.TestCase):
         self.assertEqual(without['plain']['e1rm_trend']['eligible_sessions'], 0)
         for key in keys:
             self.assertEqual(with_weight[key]['load_trend'], without[key]['load_trend'], key)
+
+    def pick(self, key, counts):
+        self.db.add(database.BodyweightExercise(exercise_id=key.upper(), counts=counts))
+        self.db.commit()
+
+    def everything(self, key):
+        return (self.metrics(key), self.get('/api/movements/session-trend', exercise_id=key),
+                self.get('/api/movements/volume-trend', exercise_id=key),
+                self.client.post('/api/exercises/trends', json={'exercise_ids': [key]}).json())
+
+    def test_a_picked_push_up_counts_body_weight_everywhere(self):
+        for number, day in enumerate(DAYS):
+            self.db.add(WorkoutLog(date=day, workout_id=f'w{number}', exercise_id='push', exercise_title='Push Up',
+                                   set_number=1, weight_lbs=None, reps=5, rpe=8))
+        self.db.commit()
+        before = self.metrics('push')
+        self.assertFalse(before['includes_bodyweight'])
+        self.pick('push', 'added')
+        detail, sessions, weeks, trends = self.everything('push')
+        self.assertTrue(detail['includes_bodyweight'])
+        self.assertEqual(detail['personal_records']['max_weight'], round(BODY, 1))
+        self.assertEqual(detail['charts']['session_volume'][0]['value'], round(BODY * 5, 1))
+        self.assertEqual(sessions[-1]['top_set'], round(BODY, 1))
+        self.assertEqual(sessions[-1]['e1rm'], round(calculate_e1rm(BODY, 5, 8), 1))
+        self.assertEqual(weeks[-1]['weekly_volume'], round(BODY * 5, 1))
+        self.assertEqual(trends['push']['e1rm_trend']['eligible_sessions'], 4)
+        self.assertEqual(detail['e1rm_trend'], trends['push']['e1rm_trend'])
+
+    def test_a_pull_up_turned_off_reads_as_with_the_switch_off(self):
+        self.db.add(AppSetting(key=bodyweight_load.ENABLED_SETTING, value='0'))
+        self.db.commit()
+        off = self.everything('plain')
+        self.db.query(AppSetting).filter(AppSetting.key == bodyweight_load.ENABLED_SETTING).delete()
+        self.db.commit()
+        self.assertNotEqual(self.everything('plain'), off)
+        self.pick('plain', 'off')
+        self.assertEqual(self.everything('plain'), off)
 
     def test_a_squat_is_identical_with_and_without_weigh_ins(self):
         def read():

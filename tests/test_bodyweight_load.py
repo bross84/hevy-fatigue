@@ -120,6 +120,41 @@ class LoadTests(unittest.TestCase):
             self.assertIsNone(book.load('Pull Up', None, START, 'w'))
 
 
+class PickTests(unittest.TestCase):
+    """The athlete's own choices (#396), by exercise ID."""
+    DAY = START + timedelta(days=1)
+
+    def book(self, **picks):
+        return bodyweight_load.Loads([weigh(self.DAY, 80.0)], {}, True, START,
+                                     {key.upper(): value for key, value in picks.items()})
+
+    def test_a_picked_push_up_counts_body_weight_plus_added(self):
+        book = self.book(push='added')
+        self.assertTrue(book.applies('Push Up', 'push'))
+        self.assertAlmostEqual(book.load('Push Up', None, self.DAY, 'w', 'push'), 80.0 * LB)
+        self.assertAlmostEqual(book.load('Push Up', 25, self.DAY, 'w', 'push'), 80.0 * LB + 25)
+
+    def test_a_picked_assisted_exercise_subtracts(self):
+        book = self.book(nordic='assisted')
+        self.assertAlmostEqual(book.load('Nordic Curl', 30, self.DAY, 'w', 'nordic'), 80.0 * LB - 30)
+
+    def test_a_default_turned_off_keeps_the_logged_weight(self):
+        book = self.book(pull='off')
+        self.assertIsNone(book.kind('Pull Up (Weighted)', 'pull'))
+        self.assertFalse(book.applies('Pull Up (Weighted)', 'pull'))
+        self.assertEqual(book.load('Pull Up (Weighted)', 40, self.DAY, 'w', 'pull'), 40)
+
+    def test_ids_match_in_any_case_and_a_missing_id_uses_the_title(self):
+        book = self.book(AbC='added', xyz='off')
+        self.assertEqual(book.kind('Push Up', 'aBc'), 'added')
+        self.assertIsNone(book.kind('Pull Up', 'XYZ'))
+        self.assertEqual(book.kind('Pull Up'), 'added')
+        self.assertIsNone(book.kind('Push Up', None))
+
+    def test_a_pick_holds_after_a_rename(self):
+        self.assertEqual(self.book(push='added').kind('Press Up, Renamed', 'push'), 'added')
+
+
 class WeighInReadTests(unittest.TestCase):
     def test_empty_before_the_host_starts_and_when_the_read_fails(self):
         with patch.object(training_integration, '_host_started', False), \
@@ -131,7 +166,9 @@ class WeighInReadTests(unittest.TestCase):
             self.assertEqual(training_integration.weigh_ins(), [])
 
 
-class RouteTests(unittest.TestCase):
+class RouteCase(unittest.TestCase):
+    """A host database with one pull-up and one squat workout, a weigh-in and the start day."""
+
     def setUp(self):
         self.engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
         Base.metadata.create_all(self.engine)
@@ -161,6 +198,8 @@ class RouteTests(unittest.TestCase):
     def put(self, key, use):
         return self.client.put(f'/api/workout-sessions/{key}/bodyweight', json={'use': use})
 
+
+class RouteTests(RouteCase):
     def test_answering_and_changing_the_answer(self):
         r = self.put('pull', True)
         self.assertEqual(r.status_code, 200, r.text)
@@ -199,11 +238,107 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/settings/bodyweight-lifts').json(), {'enabled': True})
 
 
+def entry(key, title, assisted=False):
+    return {'id': key, 'title': title, 'assisted': assisted}
+
+
+class ChoiceTests(RouteCase):
+    """The list of bodyweight exercises and the athlete's choices (#396)."""
+
+    def setUp(self):
+        super().setUp()
+        self.catalog = [entry('pull', 'Pull Up (Weighted)'), entry('push', 'push up'), entry('dip', 'Triceps Dip'),
+                        entry('nordic', 'Nordic Curl', True), entry('band', 'Band Assisted Row'),
+                        entry('sissy', 'Sissy Squat')]
+        patcher = patch.object(training_integration, 'bodyweight_exercises', lambda: self.catalog)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def listed(self):
+        r = self.client.get('/api/settings/bodyweight-lifts/exercises')
+        self.assertEqual(r.status_code, 200, r.text)
+        return {item['id']: item for item in r.json()['exercises']}
+
+    def choose(self, key, on):
+        return self.client.put(f'/api/settings/bodyweight-lifts/exercises/{key}', json={'on': on})
+
+    def stored(self):
+        self.db.expire_all()
+        return {row.exercise_id: row.counts for row in self.db.query(database.BodyweightExercise).all()}
+
+    def log(self, workout, key, title, day=START):
+        if not self.db.query(WorkoutSession).filter(WorkoutSession.hevy_workout_id == workout).first():
+            self.db.add(WorkoutSession(hevy_workout_id=workout, workout_date=day, workout_title=workout,
+                                       modality='strength', verification_status='verified'))
+        self.db.add(WorkoutLog(date=day, workout_id=workout, exercise_id=key, exercise_title=title, set_number=0,
+                               weight_lbs=None, reps=8, rpe=8))
+        self.db.commit()
+
+    def test_the_list_marks_what_is_on_and_logged(self):
+        self.log('p', 'PUSH', 'push up')
+        items = self.listed()
+        self.assertEqual(list(items), ['band', 'nordic', 'pull', 'push', 'sissy', 'dip'])
+        self.assertEqual(items['push'], {'id': 'push', 'title': 'push up', 'on': False, 'logged': True})
+        self.assertEqual((items['pull']['on'], items['pull']['logged']), (True, False))
+        self.assertEqual((items['dip']['on'], items['nordic']['on']), (True, False))
+
+    def test_a_logged_exercise_that_is_on_but_not_in_the_catalog_is_listed(self):
+        self.log('a', 'gone', 'Chin Up, Old Name', START - timedelta(days=7))
+        self.log('b', 'GONE', 'Chin Up')
+        self.log('b', 'other', 'Box Jump')
+        items = self.listed()
+        self.assertEqual(items['GONE'], {'id': 'GONE', 'title': 'Chin Up', 'on': True, 'logged': True})
+        self.assertNotIn('other', items)
+        self.assertEqual(self.choose('gone', False).json()['on'], False)
+        self.assertEqual(self.stored(), {'GONE': 'off'})
+
+    def test_adding_and_removing(self):
+        r = self.choose('push', True)
+        self.assertEqual(r.json(), {'id': 'push', 'title': 'push up', 'on': True, 'logged': False})
+        self.choose('nordic', True)
+        self.choose('band', True)
+        self.choose('dip', False)
+        self.assertEqual(self.stored(), {'PUSH': 'added', 'NORDIC': 'assisted', 'BAND': 'assisted', 'DIP': 'off'})
+        self.assertEqual(self.choose('Push', True).json()['on'], True)
+        self.assertEqual(len(self.stored()), 4)
+        for key, on in (('push', False), ('nordic', False), ('band', False), ('dip', True)):
+            self.assertEqual(self.choose(key, on).json()['on'], on)
+            self.assertEqual(self.choose(key, on).json()['on'], on)
+        self.assertEqual(self.stored(), {})
+
+    def test_an_unknown_exercise_is_404(self):
+        self.assertEqual(self.choose('nothing', True).status_code, 404)
+        self.assertEqual(self.stored(), {})
+
+    def test_the_question_follows_the_choices(self):
+        self.log('p', 'push', 'Push Up')
+        self.log('q', 'pull', 'Pull Up')
+        self.assertEqual(self.put('p', True).status_code, 404)
+        self.choose('push', True)
+        self.choose('pull', False)
+        self.assertEqual(self.put('p', True).status_code, 200)
+        self.assertEqual(self.put('q', True).status_code, 404)
+        self.db.add(AppSetting(key=bodyweight_load.ENABLED_SETTING, value='0'))
+        self.db.commit()
+        self.assertEqual(self.put('p', True).status_code, 409)
+
+
+class CatalogReadTests(unittest.TestCase):
+    def test_empty_before_the_host_starts_and_when_the_read_fails(self):
+        with patch.object(training_integration, '_host_started', False), \
+                patch('training.local_exercises.bodyweight_catalog', side_effect=AssertionError('not read')):
+            self.assertEqual(training_integration.bodyweight_exercises(), [])
+        with patch.object(training_integration, '_host_started', True), \
+                patch('training.storage.get_db', side_effect=RuntimeError('no table')), \
+                self.assertLogs('training_integration', 'ERROR'):
+            self.assertEqual(training_integration.bodyweight_exercises(), [])
+
+
 FULL_SYNC = '''
 from datetime import date
 from unittest.mock import Mock, patch
 import main
-from database import BodyweightChoice, SessionLocal
+from database import BodyweightChoice, BodyweightExercise, SessionLocal
 main.startup()
 raw = dict(id='w1', title='Pull', start_time='2026-11-16T15:00:00Z', end_time='2026-11-16T15:55:00Z',
            exercises=[dict(exercise_template_id='pu', title='Pull Up', sets=[dict(index=0, type='normal', reps=5, rpe=8)])])
@@ -213,11 +348,14 @@ client.get_workout_events.return_value = {'events': [], 'page_count': 1}
 with patch('importer.HevyClient', return_value=client), SessionLocal() as db:
     main.trigger_sync(db=db)
     db.add(BodyweightChoice(workout_id='w1', use=True, weight_lbs=171.5, weighed_on=date(2026, 11, 12)))
+    db.add(BodyweightExercise(exercise_id='PU', counts='off'))
     db.commit()
     assert main.trigger_sync_full(db=db)['status'] == 'complete'
 with SessionLocal() as db:
     row = db.query(BodyweightChoice).one()
     print('kept', row.workout_id, row.use, row.weight_lbs)
+    pick = db.query(BodyweightExercise).one()
+    print('pick', pick.exercise_id, pick.counts)
 '''
 
 
@@ -231,6 +369,7 @@ class FullSyncTests(unittest.TestCase):
                                     encoding='utf-8', timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('kept w1 True 171.5', result.stdout.splitlines())
+            self.assertIn('pick PU off', result.stdout.splitlines())
 
 
 if __name__ == '__main__':

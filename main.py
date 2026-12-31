@@ -257,6 +257,10 @@ class BodyweightLiftsInput(BaseModel):
     enabled: bool
 
 
+class BodyweightExerciseInput(BaseModel):
+    on: bool
+
+
 class ExerciseCanonicalInput(BaseModel):
     exercise_id: str
     canonical_title: str
@@ -2276,10 +2280,12 @@ class SetWeightUpdate(BaseModel):
 @app.put("/api/workout-sessions/{hevy_workout_id}/bodyweight")
 def put_workout_bodyweight(hevy_workout_id: str, data: BodyweightAnswerInput, db: Session = Depends(get_db)):
     """Answer (or change the answer to) "use the last weigh-in?" for one workout (#392)."""
-    titles = db.query(WorkoutLog.exercise_title).filter(WorkoutLog.workout_id == hevy_workout_id).distinct().all()
+    titles = (db.query(WorkoutLog.exercise_title, WorkoutLog.exercise_id)
+              .filter(WorkoutLog.workout_id == hevy_workout_id).distinct().all())
     known = db.query(WorkoutSession.id).filter(WorkoutSession.hevy_workout_id == hevy_workout_id).first()
-    if not known or not any(bodyweight_load.kind(row.exercise_title) for row in titles):
-        raise HTTPException(status_code=404, detail="No pull-up, chin-up or dip workout with that ID.")
+    loads = bodyweight_load.current(db)
+    if not known or not any(loads.kind(row.exercise_title, row.exercise_id) for row in titles):
+        raise HTTPException(status_code=404, detail="No workout with a counted bodyweight exercise has that ID.")
     try:
         return bodyweight_load.answer(db, hevy_workout_id, data.use)
     except ValueError as exc:
@@ -2296,6 +2302,19 @@ def put_bodyweight_lifts(data: BodyweightLiftsInput, db: Session = Depends(get_d
     _set_setting_value(db, bodyweight_load.ENABLED_SETTING, "1" if data.enabled else "0")
     db.commit()
     return {"enabled": data.enabled}
+
+
+@app.get("/api/settings/bodyweight-lifts/exercises")
+def get_bodyweight_exercises(db: Session = Depends(get_db)):
+    return {"exercises": bodyweight_load.exercises(db)}
+
+
+@app.put("/api/settings/bodyweight-lifts/exercises/{exercise_id}")
+def put_bodyweight_exercise(exercise_id: str, data: BodyweightExerciseInput, db: Session = Depends(get_db)):
+    try:
+        return bodyweight_load.choose(db, exercise_id, data.on)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @app.put("/api/workout-sessions/{hevy_workout_id}/sets/{log_id}/weight")
@@ -2870,7 +2889,7 @@ def movements_session_trend(
     for log_row, session_row, display_title in rows:
         sid = session_row.hevy_workout_id
         counted[log_row.id] = loads.load(display_title or log_row.exercise_title, log_row.weight_lbs,
-                                         session_row.workout_date, sid)
+                                         session_row.workout_date, sid, log_row.exercise_id)
         session_sets[sid].append(log_row)
         session_dates[sid] = session_row.workout_date
         if movement_title is None and display_title:
@@ -2952,9 +2971,10 @@ def movements_volume_trend(
     for log_row, session_row, display_title in rows:
         ws = session_row.workout_date - timedelta(days=session_row.workout_date.weekday())
         title = display_title or log_row.exercise_title
-        weight = loads.load(title, log_row.weight_lbs, session_row.workout_date, session_row.hevy_workout_id)
+        weight = loads.load(title, log_row.weight_lbs, session_row.workout_date, session_row.hevy_workout_id,
+                            log_row.exercise_id)
         # A pull-up or dip set with no usable body weight counts for nothing (#392).
-        if weight is not None or not loads.applies(title):
+        if weight is not None or not loads.applies(title, log_row.exercise_id):
             weekly_volume[ws] += float(weight or 0) * int(log_row.reps or 0)
         if movement_title is None and display_title:
             movement_title = display_title

@@ -1219,6 +1219,13 @@ Weigh-ins stay in the logging database (`body_measurements`). The host reads the
 `training_integration.weigh_ins()`, which returns `[]` before the host has started or when the read fails; the
 dashboard then shows logged weights. The host's answers per workout are in its own `bodyweight_choices` table.
 
+### Exercise library read by the host (#396)
+
+The Settings picker for bodyweight exercises needs the library, which stays in the logging database. The host
+reads it only through `training_integration.bodyweight_exercises()`, which returns `[]` before the host has
+started or when the read fails; Settings then offers only logged exercises that already count. The athlete's
+choices are in the host table `bodyweight_exercises`.
+
 The Hevy backup worker refreshes weigh-ins (read-only) at most every 6 hours while the Hevy switch is On: page 1,
 or every page when none are stored. It records `body_weight_synced_at`, waits an hour after a failure and does
 nothing in the read-only preview. Opening the Progress page still syncs everything.

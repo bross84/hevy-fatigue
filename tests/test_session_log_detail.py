@@ -154,6 +154,32 @@ class BodyweightDetailTests(DetailOrderTests):
         self.assertIsNone(off['bodyweight'])
 
 
+    def pick(self, key, counts):
+        self.db.add(database.BodyweightExercise(exercise_id=key.upper(), counts=counts))
+        self.db.commit()
+
+    def test_a_picked_push_up_counts_body_weight_and_stress_is_unchanged(self):
+        self.weigh()
+        before = self.detail()
+        self.pick('dp', 'added')
+        detail = self.detail()
+        push = detail['exercises'][1]
+        self.assertEqual((push['bodyweight_applies'], push['bodyweight_lbs'], push['total_volume']), (True, 171.5, 2573))
+        self.assertGreater(push['top_e1rm'], 171.5)
+        self.assertEqual(detail['summary']['volume'], 7560)
+        self.assertEqual(detail['stress'], before['stress'])
+        self.assertEqual([e['stress'] for e in detail['exercises']], [e['stress'] for e in before['exercises']])
+
+    def test_a_pull_up_turned_off_reads_as_with_the_switch_off(self):
+        self.weigh()
+        self.client.put('/api/settings/bodyweight-lifts', json={'enabled': False})
+        off = self.detail()
+        self.client.put('/api/settings/bodyweight-lifts', json={'enabled': True})
+        self.assertNotEqual(self.detail(), off)
+        self.pick('pu', 'off')
+        self.assertEqual(self.detail(), off)
+
+
 class MigrationTests(unittest.TestCase):
     def test_startup_adds_the_description_column_to_existing_sessions(self):
         folder = tempfile.TemporaryDirectory()

@@ -1,5 +1,8 @@
-"""Body weight in volume and estimated max for pull-ups, chin-ups and dips (#392).
+"""Body weight in volume and estimated max for bodyweight exercises (#392, #396).
 
+Pull-ups, chin-ups and dips count by default (the title rule in `kind`). The athlete can add any other bodyweight
+exercise or remove any of those in Settings; only the differences are stored, by exercise ID. A chosen exercise
+counts full body weight, plus added weight or minus assistance.
 Worked out when a page is read: nothing stored about a set changes, and stress never uses body weight.
 Which weigh-in counts for a workout, in order:
 1. one dated the workout day (the 7-day average), automatically;
@@ -36,18 +39,27 @@ def _state(status, weight_lbs=None, days_old=None, answered=False):
 
 
 class Loads:
-    def __init__(self, measurements, answers, enabled, start):
-        """measurements: raw weigh-ins; answers: {workout_id: saved choice}; start: the day asking begins."""
+    def __init__(self, measurements, answers, enabled, start, picks=None):
+        """measurements: raw weigh-ins; answers: {workout_id: saved choice}; start: the day asking begins;
+        picks: {upper-case exercise ID: 'added', 'assisted' or 'off'}."""
         self.raw = sorted((date.fromisoformat(m['date'][:10]), m['weight_kg']) for m in measurements)
         self.smoothed = [(date.fromisoformat(row['date']), row['weight_kg'])
                          for row in smooth_body_weight([{'date': str(d), 'weight_kg': kg} for d, kg in self.raw])]
         self.answers = answers
         self.start = start
         self.active = bool(enabled and self.raw)
+        self.picks = picks or {}
         self._states = {}
 
-    def applies(self, title):
-        return self.active and kind(title) is not None
+    def kind(self, title, exercise_id=None):
+        """The athlete's pick for this exercise when there is one, else the title rule."""
+        pick = self.picks.get(exercise_id.upper()) if exercise_id else None
+        if pick is None:
+            return kind(title)
+        return None if pick == 'off' else pick
+
+    def applies(self, title, exercise_id=None):
+        return self.active and self.kind(title, exercise_id) is not None
 
     def state(self, day, workout_id):
         key = (day, workout_id)
@@ -73,14 +85,14 @@ class Loads:
             return _state('ask', round(before[-1][1] * LB_PER_KG, 1), (day - before[-1][0]).days)
         return _state('unavailable')
 
-    def load(self, title, weight_lbs, day, workout_id):
+    def load(self, title, weight_lbs, day, workout_id, exercise_id=None):
         """The weight a set counts as: the logged weight, or body weight plus or minus it; None when unknown."""
-        if not self.applies(title):
+        if not self.applies(title, exercise_id):
             return weight_lbs
         state = self.state(day, workout_id)
         if state['status'] != 'included':
             return None
-        sign = -1 if kind(title) == 'assisted' else 1
+        sign = -1 if self.kind(title, exercise_id) == 'assisted' else 1
         total = state['weight_lbs'] + sign * (weight_lbs or 0)
         return total if total > 0 else None
 
@@ -94,7 +106,63 @@ def current(db):
     """Today's weigh-ins, answers and switch. Build once per request."""
     answers = {row.workout_id: row for row in db.query(host_database.BodyweightChoice).all()}
     start = session_scoring.start_date(db, host_database, session_scoring.BODYWEIGHT_START_SETTING)
-    return Loads(training_integration.weigh_ins(), answers, enabled(db), start)
+    return Loads(training_integration.weigh_ins(), answers, enabled(db), start, _picks(db))
+
+
+def _picks(db):
+    return {row.exercise_id: row.counts for row in db.query(host_database.BodyweightExercise).all()}
+
+
+def _logged(db):
+    """{upper-case exercise ID: (ID, latest logged title)} for every exercise with a set."""
+    log = host_database.WorkoutLog
+    rows = (db.query(log.exercise_id, log.exercise_title)
+            .filter(log.exercise_id.isnot(None))
+            .order_by(log.date, log.id).all())
+    return {row.exercise_id.upper(): (row.exercise_id, row.exercise_title) for row in rows if row.exercise_id}
+
+
+def _title_order(item):
+    return item['title'].casefold()
+
+
+def exercises(db):
+    """Every bodyweight exercise in the library, plus logged ones that count but have left it (so they can be removed)."""
+    picks, logged = _picks(db), _logged(db)
+    book = Loads([], {}, False, None, picks)
+    items = [{'id': e['id'], 'title': e['title'], 'on': book.kind(e['title'], e['id']) is not None,
+              'logged': e['id'].upper() in logged} for e in training_integration.bodyweight_exercises()]
+    listed = {item['id'].upper() for item in items}
+    for key, (exercise_id, title) in logged.items():
+        if key not in listed and title and book.kind(title, key) is not None:
+            items.append({'id': exercise_id, 'title': title, 'on': True, 'logged': True})
+    return sorted(items, key=_title_order)
+
+
+def choose(db, exercise_id, on):
+    """Turn one exercise on or off. Only a difference from the title rule is stored. LookupError if not listed."""
+    key = exercise_id.upper()
+    item = next((i for i in exercises(db) if i['id'].upper() == key), None)
+    if item is None:
+        raise LookupError('No bodyweight exercise with that ID.')
+    default = kind(item['title'])
+    counts = None
+    if on and default is None:
+        entry = next((e for e in training_integration.bodyweight_exercises() if e['id'].upper() == key), None)
+        assisted = bool(entry and entry['assisted']) or bool(_ASSISTED.search(item['title']))
+        counts = 'assisted' if assisted else 'added'
+    elif not on and default is not None:
+        counts = 'off'
+    row = db.get(host_database.BodyweightExercise, key)
+    if counts is None:
+        if row is not None:
+            db.delete(row)
+    elif row is None:
+        db.add(host_database.BodyweightExercise(exercise_id=key, counts=counts))
+    else:
+        row.counts = counts
+    db.commit()
+    return {**item, 'on': on}
 
 
 def answer(db, workout_id, use):
