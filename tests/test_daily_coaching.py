@@ -67,7 +67,7 @@ class HistoricalRangeTests(TestCase):
 class DailyCoachingTests(TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
-        self.env=patch.dict(os.environ,RACKBOOK_DB_PATH=str(Path(self.temp.name)/'logging.db'));self.env.start()
+        self.env=patch.dict(os.environ,RACKBOOK_DB_PATH=str(Path(self.temp.name)/'logging.db'),COACH_TOOLS_ENABLED='0');self.env.start()
         logger.init_db()
         self.engine=create_engine('sqlite://',connect_args={'check_same_thread':False},poolclass=StaticPool)
         Base.metadata.create_all(self.engine);self.sessions=sessionmaker(bind=self.engine);self.db=self.sessions()

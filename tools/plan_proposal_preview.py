@@ -15,7 +15,7 @@ PROPOSAL = dict(
 ordinary = main._stream_openrouter
 
 
-def stream(model, api_key, messages, on_finish=None, endpoint=None):
+def stream(model, api_key, messages, on_finish=None, endpoint=None, tools=None, answer_only=False):
     if 'propose a week' not in messages[-1]['content'].lower():
         return ordinary(model, api_key, messages, on_finish, endpoint)
     content = ('Here is a week to discuss.\n```plan-proposal-v1\n' + json.dumps(PROPOSAL) +

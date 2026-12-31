@@ -433,8 +433,8 @@ def _ai_endpoint(db: Session) -> dict:
 
 
 def _coach_tools_enabled() -> bool:
-    """The coach's lookups are off unless COACH_TOOLS_ENABLED=1 (docs/plans/coach-tools.md)."""
-    return os.environ.get("COACH_TOOLS_ENABLED", "0") == "1"
+    """The coach's lookups are on unless COACH_TOOLS_ENABLED=0 (docs/plans/coach-tools.md)."""
+    return os.environ.get("COACH_TOOLS_ENABLED", "1") != "0"
 
 
 def _stream_openrouter(model: str, api_key: str, messages: list[dict], on_finish=None, endpoint: dict | None = None, tools=None,

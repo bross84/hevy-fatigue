@@ -70,6 +70,21 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### Coach lookups on by default, and next week carries the finished week (2026-12-31, local; #288)
+
+- No migration, route or schema change. The default of `COACH_TOOLS_ENABLED` is now on, so an ordinary image update
+  switches it on; the production Compose file is unchanged. Rollback is `COACH_TOOLS_ENABLED=0` or the previous image.
+  Chats already created from the digest still open on either.
+- Windows with `PYTHONUTF8=1`: host 843 tests pass (4 more than before), logging 763 with the one `test_rest_alerts`
+  error (#300), deployment 10, all `.cjs` pass.
+- Docker: the image built; host 843 and logging 763 (2 skipped) pass inside it; the write-disabled startup check passes.
+- Mocked browser: the coaching and weekly compact checks inspect the full report, so they now start their preview with
+  the switch off; no assertion changed. The other checks ran with the default, and pass and fail as for #287 above, at
+  the same lines.
+- Not checked: the real model, deployed data.
+- **Before release:** ask "what should next week look like?" by hand in a new check-in chat on the dev copy. If the
+  reply invents a week, do not release the default.
+
 ### The proposed week stays through follow-up questions (2026-12-30, local; #389)
 
 - Page code only: no migration, setting, route or schema change. Rollback is the previous image; there is no data
