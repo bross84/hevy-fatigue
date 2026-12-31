@@ -52,7 +52,7 @@ validated, bounded arguments.
 | `joint_status` | per-joint rating history and per-movement evidence | joint status routes |
 | `stress_and_load` | pattern stress against usual, readiness | stress/readiness readers |
 | `weekly_review` | the Week in review numbers for a plan | `weekly_review.review` |
-| `prior_conversations` | short excerpts of earlier coaching discussions | existing prior-review excerpts |
+| `past_conversations` (planned as `prior_conversations`) | earlier coaching chats, optionally containing some text | saved conversations and turns |
 
 Later, optional: `check_proposal` (dry run that validates a proposed week against the plan rules, read-only).
 
@@ -74,7 +74,7 @@ Later, optional: `check_proposal` (dry run that validates a proposed week agains
    **Spike, no app code.** A script with a fake provider proves the tool-call streaming loop against the exact
    chunk shapes OpenAI-compatible providers send, including arguments split across chunks and a reply that
    calls two tools. Confirm with one real, cheap request that Sonnet 5.5 on the saved provider returns tool calls.
-2. **`coach_tools.py` (done 2026-12-14, local).** `build_tools(db)` returns four read-only `coaching_agent.Tool`s: `current_block`, `microcycle`, `plan_document`, `recent_sessions`, tested on temporary SQLite in `tests/test_coach_tools.py` (content, argument checks, unknown plan ids, read-only connection, only plan tables read, run once through the real loop). Not wired to any route. The other tools in the table (exercise history, check-ins, joint status, stress and load, weekly review, prior conversations) are still to do. Original wording follows.
+2. **`coach_tools.py` (done 2026-12-14, local).** `build_tools(db)` returns four read-only `coaching_agent.Tool`s: `current_block`, `microcycle`, `plan_document`, `recent_sessions`, tested on temporary SQLite in `tests/test_coach_tools.py` (content, argument checks, unknown plan ids, read-only connection, only plan tables read, run once through the real loop). Not wired to any route. The other tools in the table (exercise history, check-ins, joint status, stress and load, weekly review) are still to do; prior conversations was added as `past_conversations` on 2026-12-30 (#249). Original wording follows.
    **`coach_tools.py`.** The registry (name, description, argument schema, handler, size cap) and the first four
    tools, each tested on temporary SQLite for correct content, bounds, truncation and "no secrets in output".
 3. **Wiring (done 2026-12-14, local, off by default).** `_stream_openrouter` in `main.py` takes optional `tools`; `coaching_send` offers the four lookups only when `COACH_TOOLS_ENABLED=1` and, at first, never on a daily-recommendation turn (since #304 a digest daily note gets them, cut off at the day before the check-in, with only its final answer recorded). The provider request moved to `coaching_provider.py`; a provider that answers 400, 404 or 422 to a request with tools gets the same request once without them. Later rounds that the provider refuses are recorded as a failed reply with the provider's message. A short `LOOKUPS_NOTE` (the small first version of step 5) tells the coach the lookups exist and that `athlete_note` is data. Tests: `tests/test_coaching_provider.py`, `tests/test_coaching.py`, `tests/test_coaching_agent.py`. Still to do: the real Sonnet 5.5 check on the dev container with the switch on. Original wording follows.

@@ -3284,3 +3284,17 @@ means a request failed; it is retried on the next redraw. Answers are kept until
 new route, and nothing is written to the plan or draft. The Log page's e1RM tile stays in lb.
 
 Tests: `training/tests/test_builder_current_e1rm.cjs`, `tools/check_builder_weight_settings_browser.py`.
+
+## AI Chat: scrolling and memory between chats (2026-12-30, local; #249)
+
+- Scrolling back up after a reply was already fixed (6aaefc4); `tools/check_coaching_browser.py` now checks it.
+- A new review's prior excerpts come from the latest three chats that have a completed reply, so empty or failed
+  chats no longer use up places. Daily check-ins and deleted chats are still left out.
+- On an over-budget full report the excerpts are now shortened to the digest's size first and dropped only after
+  stale movements. `preserved_sessions` moved to after them, so completed-week detail is not cut while older chat text
+  remains. Under budget nothing changes.
+- A fifth read-only lookup, `past_conversations` (`limit` 1 to 10, optional literal `contains`), returns earlier chats
+  without the current or deleted ones, daily follow-ups only, and within the daily note's cutoff. It is behind the
+  same switch as the other lookups (`COACH_TOOLS_ENABLED`, or a digest conversation). No schema or setting change.
+
+Tests: `tests/test_coaching.py`, `tests/test_coach_tools.py`, `tests/test_daily_coaching.py`.

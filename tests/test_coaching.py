@@ -197,13 +197,13 @@ class CoachingTests(TestCase):
         self.assertNotIn('tools',remote.build_request.call_args.kwargs['json'])
         self.assertNotIn('LOOKUPS:',self.sent_system(remote))
 
-    def test_switched_on_the_coach_is_offered_the_four_lookups_and_told_about_them(self):
+    def test_switched_on_the_coach_is_offered_the_five_lookups_and_told_about_them(self):
         identity,_=self.create()
         provider,remote=self.provider(['data: {"choices":[{"delta":{"content":"Keep."}}]}\n\ndata: [DONE]\n\n'])
         with patch.dict(os.environ,COACH_TOOLS_ENABLED='1'),patch.object(main,'_get_ai_api_key',return_value='mock-only'),provider:
             self.assertEqual(self.send(identity).status_code,200)
         body=remote.build_request.call_args.kwargs['json']
-        self.assertEqual(['current_block','microcycle','plan_document','recent_sessions'],sorted(t['function']['name'] for t in body['tools']))
+        self.assertEqual(['current_block','microcycle','past_conversations','plan_document','recent_sessions'],sorted(t['function']['name'] for t in body['tools']))
         self.assertIn('LOOKUPS:',body['messages'][0]['content'])
         self.assertEqual('complete',self.client.get('/api/ai/conversations/'+identity).json()['turns'][0]['status'])
 
@@ -308,6 +308,45 @@ class CoachingTests(TestCase):
         self.db.commit()
         report=coaching.build_report(self.db,today=DAY)
         self.assertEqual(report['prior_review_excerpts'][0]['turns'][0]['message'],'Goal: strength')
+
+    def test_empty_and_failed_chats_do_not_take_a_prior_review_place(self):
+        answered=[self.create()[0] for _ in range(3)]
+        for identity in answered:
+            self.db.add(CoachingTurn(id=str(uuid4()),conversation_id=identity,sequence=1,message='Goal',response='Noted',status='complete',model='test/model',created_at=coaching.now_iso()))
+        self.create()
+        failed,_=self.create()
+        self.db.add(CoachingTurn(id=str(uuid4()),conversation_id=failed,sequence=1,message='Goal',response=None,status='failed',model='test/model',created_at=coaching.now_iso()))
+        self.db.commit()
+        prior=coaching.build_report(self.db,today=DAY)['prior_review_excerpts']
+        self.assertEqual(sorted(p['id'] for p in prior),sorted(answered))
+
+    def test_over_budget_shortens_earlier_chats_and_drops_them_only_after_stale_movements(self):
+        def report():
+            chat=lambda n:dict(id=str(n),evidence_date='2026-01-01',turns=[dict(message='m'*4000,response='r'*4000)]*4)
+            stale=dict(exercise_id='old',last_date='2025-01-01',exposure_count=1,recent_exposures=[],pad='s'*20000,
+                       microcycles=dict(rows=[]))
+            return dict(prior_review_excerpts=[chat(n) for n in range(3)],recommendation_feedback=[dict(pad='f'*5000)],
+                        proposal_outcomes=[],preserved_sessions=[dict(pad='p'*1000)],exercises=[stale],saved_plans=[],
+                        pretraining_checkins=[],motivation_checkins=[],confirmed_session_checkins=[],recent_sessions=[],
+                        limitations=[])
+        size=lambda value:len(coaching.encode(value))
+        def trim(limit):
+            value=report()
+            coaching._trim_to_budget(value,limit,lambda:size(value),set(),set())
+            return value
+        untouched=trim(size(report()))
+        self.assertEqual(untouched,report())
+        # Shortening, then the other history, then the stale movement: the short excerpts survive.
+        value=trim(9500)
+        self.assertEqual([p['id'] for p in value['prior_review_excerpts']],['0','1'])
+        self.assertEqual([len(t['message']) for t in value['prior_review_excerpts'][0]['turns']],[800,800])
+        self.assertEqual((value['recommendation_feedback'],value['exercises']),([],[]))
+        self.assertTrue(any(n.startswith('prior_review_excerpts: shortened') for n in value['limitations']))
+        self.assertNotIn('prior_review_excerpts: older detail omitted for context size.',value['limitations'])
+        self.assertEqual(len(value['preserved_sessions']),1)
+        value=trim(4000)
+        self.assertEqual((value['prior_review_excerpts'],len(value['preserved_sessions'])),([],1))
+        self.assertIn('prior_review_excerpts: older detail omitted for context size.',value['limitations'])
 
     def test_deleted_review_leaves_list_and_coach_memory_but_keeps_record(self):
         kept,_=self.create()

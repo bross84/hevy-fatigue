@@ -276,7 +276,7 @@ class DigestBuildTests(TestCase):
         with patch.object(main, '_get_ai_api_key', return_value='mock-only'), provider:
             self.assertEqual(200, self.send(identity).status_code)
         body = remote.build_request.call_args.kwargs['json']
-        self.assertEqual(4, len(body['tools']), 'a digest conversation has nothing else to go on')
+        self.assertEqual(5, len(body['tools']), 'a digest conversation has nothing else to go on')
         system = body['messages'][0]['content']
         self.assertIn('DIGEST:', system)
         self.assertIn('LOOKUPS:', system)

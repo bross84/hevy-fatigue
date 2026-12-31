@@ -21,7 +21,7 @@ from sqlalchemy.pool import StaticPool
 
 import coach_tools
 import coaching_agent
-from database import Base
+from database import Base, CoachingConversation, CoachingTurn
 from training import storage as logger
 
 DAY = date(2026, 11, 29)
@@ -263,7 +263,7 @@ class SafetyTests(CoachToolsTests):
                         for t in ('mesocycles', 'mesocycle_completions', 'logged_sets')]
         before = snapshot()
         for name, arguments in (('current_block', {}), ('microcycle', dict(plan_id='p5')),
-                                ('plan_document', dict(plan_id='p5')), ('recent_sessions', {})):
+                                ('plan_document', dict(plan_id='p5')), ('recent_sessions', {}), ('past_conversations', {})):
             self.call(name, **arguments)
         self.assertEqual(before, snapshot())
 
@@ -283,7 +283,104 @@ class SafetyTests(CoachToolsTests):
             self.assertFalse(schema['parameters']['additionalProperties'])
             self.assertTrue(schema['description'])
             self.assertTrue(tool.label({}))
-        self.assertEqual({'current_block', 'microcycle', 'plan_document', 'recent_sessions'}, set(self.tools))
+        self.assertEqual({'current_block', 'microcycle', 'plan_document', 'recent_sessions', 'past_conversations'},
+                         set(self.tools))
+
+
+class PastConversationsTests(CoachToolsTests):
+    def chat(self, identity, days_ago, turns, evidence=None, hidden=False):
+        """turns: [(message, response) or (message, response, status) or (message, response, status, days_ago)]."""
+        stamp = lambda ago: f'{DAY - timedelta(days=ago)}T17:00:00+00:00'
+        self.db.add(CoachingConversation(id=identity, created_at=stamp(days_ago), evidence=json.dumps(evidence or {}),
+                                         hidden_at=stamp(0) if hidden else None))
+        for sequence, turn in enumerate(turns, 1):
+            message, response, status, ago = (*turn, *('complete', days_ago)[len(turn) - 2:])
+            self.db.add(CoachingTurn(id=f'{identity}-{sequence}', conversation_id=identity, sequence=sequence,
+                                     message=message, response=response, status=status, model='mock',
+                                     created_at=stamp(ago)))
+        self.db.commit()
+
+    def ids(self, result):
+        return [c['conversation_id'] for c in result['conversations']]
+
+    def test_newest_first_with_limit_kind_and_only_completed_turns(self):
+        self.chat('a', 9, [('Goal?', 'Strength')], evidence=dict(week_context=dict(kind='call')))
+        self.chat('b', 7, [('Knee', 'Rest it'), ('lost', 'partial', 'interrupted')])
+        self.chat('c', 5, [('x', None, 'failed')])
+        self.chat('d', 3, [])
+        self.chat('e', 2, [('Bench', 'Hold')])
+        self.chat('f', 1, [('Deload?', 'Yes')])
+        self.chat('gone', 0, [('secret', 'secret')], hidden=True)
+        result = self.call('past_conversations')
+        self.assertEqual(['f', 'e', 'b'], self.ids(result))
+        self.assertEqual(['f', 'e', 'b', 'a'], self.ids(self.call('past_conversations', limit=10)))
+        self.assertEqual([dict(date=str(DAY - timedelta(days=7)), athlete_note='Knee', response='Rest it')],
+                         result['conversations'][2]['turns'])
+        self.assertEqual('weekly call', self.call('past_conversations', limit=10)['conversations'][3]['kind'])
+        self.assertEqual((str(DAY - timedelta(days=1)), 'review'),
+                         (result['conversations'][0]['date'], result['conversations'][0]['kind']))
+        self.assertIn('not verified outcomes', result['notes'])
+
+    def test_the_chat_being_answered_is_left_out(self):
+        self.chat('now', 0, [('hi', 'hello')])
+        self.chat('before', 1, [('hi', 'hello')])
+        tools = {t.name: t for t in coach_tools.build_tools(lambda: nullcontext(self.db), conversation_id='now')}
+        self.assertEqual(['before'], self.ids(tools['past_conversations'].handler()))
+
+    def test_contains_is_literal_text_ignoring_case(self):
+        self.chat('pct', 3, [('Use 80% today', 'ok')])
+        self.chat('plain', 2, [('Use 80 kg', 'The top_set felt HEAVY')])
+        self.chat('other', 1, [('topXset 805', 'light')])
+        find = lambda text: self.ids(self.call('past_conversations', contains=text))
+        self.assertEqual(['pct'], find('80%'))
+        self.assertEqual(['plain'], find('top_set'))
+        self.assertEqual(['plain'], find('heavy'))
+        self.assertEqual(['pct'], find('%'))
+        self.assertEqual([], find('squat'))
+
+    def test_a_daily_check_in_shows_only_its_follow_ups(self):
+        daily = dict(daily_context={})
+        self.chat('only-note', 1, [('daily request', '{"action":"proceed"}')], evidence=daily)
+        self.chat('asked', 2, [('daily request', '{"action":"proceed"}'), ('Why?', 'Because.')], evidence=daily)
+        result = self.call('past_conversations')
+        self.assertEqual(['asked'], self.ids(result))
+        self.assertEqual('daily check-in', result['conversations'][0]['kind'])
+        self.assertEqual(['Why?'], [t['athlete_note'] for t in result['conversations'][0]['turns']])
+        self.assertNotIn('action', json.dumps(result['conversations']))
+
+    def test_cutoff_leaves_out_later_turns(self):
+        self.chat('old', 6, [('early', 'ok'), ('later', 'ok', 'complete', 1)])
+        self.chat('new', 1, [('after', 'ok')])
+        tools = {t.name: t for t in coach_tools.build_tools(lambda: nullcontext(self.db), cutoff=DAY - timedelta(days=4))}
+        result = tools['past_conversations'].handler(limit=10)
+        self.assertEqual(['old'], self.ids(result))
+        self.assertEqual(['early'], [t['athlete_note'] for t in result['conversations'][0]['turns']])
+
+    def test_arguments_are_checked(self):
+        for arguments in (dict(limit=0), dict(limit=11), dict(limit='3'), dict(limit=True), dict(contains=''),
+                          dict(contains='   '), dict(contains=5), dict(contains='x' * 101)):
+            self.assertIn('error', self.call('past_conversations', **arguments), arguments)
+        self.assertEqual([], self.call('past_conversations')['conversations'])
+
+    def test_the_result_fits_by_leaving_out_whole_older_conversations_and_writes_nothing(self):
+        for number in range(10):
+            self.chat(f'c{number}', number, [('"long" ' * 500, 'reply\n' * 500)] * 8)
+        counts = lambda: (self.db.query(CoachingConversation).count(), self.db.query(CoachingTurn).count())
+        before = counts()
+        tool = self.tools['past_conversations']
+        text = coaching_agent._execute(tool, dict(limit=10), coaching_agent.MAX_TOOL_RESULT_CHARS)
+        result = json.loads(text)
+        self.assertLessEqual(len(text), tool.max_chars)
+        self.assertNotIn('truncated', result)
+        kept = len(result['conversations'])
+        self.assertTrue(0 < kept < 10)
+        self.assertEqual([f'c{n}' for n in range(kept)], self.ids(result))
+        self.assertIn(f'{10 - kept} older conversations were left out', result['notes'])
+        first = result['conversations'][0]
+        self.assertEqual((coach_tools.CHAT_TURNS, 2), (len(first['turns']), first['earlier_turns_not_shown']))
+        self.assertLessEqual(len(first['turns'][0]['athlete_note']), coach_tools.CHAT_CHARS)
+        self.assertEqual(before, counts())
+        self.assertFalse(self.db.new or self.db.dirty or self.db.deleted)
 
 
 class RunsInTheToolLoopTests(CoachToolsTests):
@@ -300,7 +397,7 @@ class RunsInTheToolLoopTests(CoachToolsTests):
             return iter(rounds.pop(0))
         events = list(coaching_agent.run(provider, [{'role': 'user', 'content': 'next week?'}], list(self.tools.values())))
         self.assertTrue(any('Repeat KBR1.5.' in e for e in events))
-        self.assertEqual(4, len(seen[0][1]), 'all four lookups are offered')
+        self.assertEqual(5, len(seen[0][1]), 'all five lookups are offered')
         result = json.loads(seen[1][0][-1]['content'])
         self.assertEqual('KBR1.5', result['name'])
         self.assertEqual(['trained', 'skipped', 'marked', 'pending'], [d['state'] for d in result['days']])

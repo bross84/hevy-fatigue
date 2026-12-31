@@ -205,7 +205,8 @@ def _microcycle_summary(summary):
     return dict(summary, microcycles=(summary.get('microcycles') or [])[-RECENT_MICROCYCLES:])
 
 
-def _prior(excerpts):
+def prior_excerpts(excerpts):
+    """Prior review excerpts cut to the digest's size; newest first, the input is not changed."""
     return [dict(id=r.get('id'), evidence_date=r.get('evidence_date'), turns=[
         dict(message=(t.get('message') or '')[:PRIOR_CHARS], response=(t.get('response') or '')[:PRIOR_CHARS])
         for t in (r.get('turns') or [])[-PRIOR_TURNS:]]) for r in (excerpts or [])[:PRIOR_CONVERSATIONS]]
@@ -237,7 +238,7 @@ def condense(report):
         confirmed_session_checkins=(report.get('confirmed_session_checkins') or [])[-RECENT_RECORDS:],
         proposal_outcomes=report.get('proposal_outcomes'),
         known_movements=(report.get('known_movements') or [])[:KNOWN_MOVEMENTS],
-        prior_review_excerpts=_prior(report.get('prior_review_excerpts')),
+        prior_review_excerpts=prior_excerpts(report.get('prior_review_excerpts')),
         references=report.get('references'), limitations=limits)
     if 'recoverable_volume' in report:
         result['recoverable_volume'] = report['recoverable_volume']
