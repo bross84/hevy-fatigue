@@ -155,3 +155,18 @@ New entries go here, newest first.
 - Mocked browser: 8 of 17 checks pass. The other 9 also fail on an untouched copy of the code from before the change.
   Eight stop at the same line; `check_coaching_browser` stops at varying lines on both, including line 72 on both.
 - Not run: a full sync against the real Hevy account or a real database. Not checked: physical device, deployed data.
+
+### Sync Now failure message and swap picker Escape (2026-12-30, local; #381, #382)
+
+- No migration, setting or route change. Rollback is the previous image; there is no data change to undo.
+- Windows with `PYTHONUTF8=1`: host 820 tests, logging 762, deployment 10, all 82 `.cjs`. The new `.cjs` test failed
+  before the fix. The one `test_rest_alerts` error (`pywebpush` not installed, #300) remains.
+- Docker: the image built; host 820 and logging 762 (2 skipped) pass inside it; a network-isolated start-up passed the
+  startup, mounted page and write guard checks. The dev container was not rebuilt.
+- The strengthened `check_builder_replacement_browser` failed before the fix (picker still open after Escape) and passed
+  three runs of three after it.
+- Mocked browser: 9 of 17 checks pass, 8 on an untouched copy. The other 8 also fail on that copy. Seven stop at the same
+  line; `check_coaching_browser` stopped at line 72 in three of four runs and once at line 55.
+- A separate drive of the mocked preview at phone and desktop widths passed: the Sync Now failure message with usable
+  buttons, the day-preview swap (close button, Escape, choose, undo), mid-workout Swap and Add exercise.
+- Not run: the real Hevy account or a real database. Not checked: physical device, deployed data.

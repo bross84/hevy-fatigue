@@ -3265,3 +3265,11 @@ wrong. Sync Now ignored `error` and showed "Sync complete". It now shows "Sync f
 does not redraw the dashboard. No route change; the check-in's silent sync and Force Full Sync are as they were.
 
 Tests: `tests/test_sync_now_message.cjs`.
+
+## Escape closes the day-preview swap picker while it loads (2026-12-30, local; #382)
+
+Escape is heard only while focus is inside the picker, but focus stayed on the Swap button until the exercise list had
+loaded, so an early Escape was lost and the picker stayed open. Opening the day-preview swap now puts focus on the
+picker itself at once, then on the search box after loading as before. Add exercise and mid-workout Swap are unchanged.
+
+Check: `tools/check_builder_replacement_browser.py` holds the exercise list back and presses Escape while it loads.

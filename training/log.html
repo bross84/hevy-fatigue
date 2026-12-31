@@ -284,6 +284,7 @@
     .rest.done .resttime { color: var(--accent); }
     .overlay { position: fixed; inset: 0; background: var(--bg); z-index: 5; overflow-y: auto; padding: 12px; }
     .overlay > div { max-width: 560px; margin: 0 auto; }
+    #picker:focus { outline: none; }
     /* Wide screens (a tablet on its side): each exercise is one band, the e1RM, TM and buttons on the left and the
        sets on the right, so a whole exercise fits on screen without scrolling. */
     @media (min-width: 900px) {
@@ -546,7 +547,7 @@
   </div>
 </div></div>
 
-<div id="picker" class="overlay" hidden>
+<div id="picker" class="overlay" tabindex="-1" hidden>
   <div>
     <div class="row" style="margin-bottom:8px">
       <input id="search" type="text" placeholder="Search exercises" autocomplete="off" style="flex:1" />
@@ -2877,6 +2878,8 @@
       : swapTarget ? "Swap " + swapTarget.title + " for…" : "";
     $("previewSwapDetails").hidden = !swapTarget?.choose;
     $("picker").hidden = false; $("search").value = ""; missRefreshed = false;
+    // Focus moves in at once, so Escape also works while the list loads (#382). Not the search box: that opens a phone's keyboard early.
+    if (swapTarget?.choose) $("picker").focus({ preventScroll: true });
     $("results").replaceChildren(el("p", "muted", "Loading exercises…"));
     try { catalog = catalog || (await api("/exercises")); } catch (err) { catalog = []; }
     if (!recentPage) { try { recentPage = await api("/hevy/workouts?page=1&page_size=10"); } catch (err) { /* no recents */ } }

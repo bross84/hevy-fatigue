@@ -144,11 +144,24 @@ def check_day_preview(browser, origin, width, out):
         assert offset < 2, f'Swap is {offset}px off the movement row center'
 
     assert_swap_centered()
-    swap.click()
     picker = page.locator('#picker')
+    # Escape must close the picker even while the exercise list is still loading (#382).
+    held = []
+    page.route('**/training/exercises', lambda route: held.append(route))
+    swap.click()
+    expect(picker).to_contain_text('Loading exercises')
+    page.keyboard.press('Escape')
+    expect(picker).to_be_hidden()
+    expect(swap).to_be_focused()
+    assert len(held) == 1, held
+    held[0].continue_()
+    page.unroute('**/training/exercises')
+    swap.click()
     expect(picker).to_contain_text('for this workout')
     expect(picker.get_by_role('button', name='Squat (Barbell)', exact=True)).to_have_count(0)
+    expect(picker.get_by_placeholder('Search exercises')).to_be_focused()
     page.keyboard.press('Escape')
+    expect(picker).to_be_hidden()
     expect(swap).to_be_focused()
     swap.click()
     picker.get_by_placeholder('Search exercises').fill('deadlift romanian')
