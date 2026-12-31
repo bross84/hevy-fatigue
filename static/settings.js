@@ -28,6 +28,41 @@ async function loadSettingsTab() {
   }
 }
 
+// Body weight in pull-ups, chin-ups and dips (#392): saves as soon as it changes.
+async function loadBodyweightLifts() {
+  const box = document.getElementById('bodyweight-lifts');
+  try {
+    const r = await fetch('/api/settings/bodyweight-lifts');
+    if (!r.ok) throw new Error();
+    box.checked = (await r.json()).enabled;
+    box.disabled = false;
+    _setSectionResult('bodyweight-lifts-result', '', null);
+  } catch (e) {
+    box.disabled = true;
+    _setSectionResult('bodyweight-lifts-result', 'Could not load this setting.', false);
+  }
+}
+
+async function saveBodyweightLifts(box) {
+  const enabled = box.checked;
+  box.disabled = true;
+  _setSectionResult('bodyweight-lifts-result', '', null);
+  try {
+    const r = await fetch('/api/settings/bodyweight-lifts', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled }),
+    });
+    if (!r.ok) throw new Error();
+    // Workout details already on screen are out of date; the Session Log reloads when next opened.
+    sessionDetailCache = {};
+    workoutsLoaded = false;
+  } catch (e) {
+    box.checked = !enabled;
+    _setSectionResult('bodyweight-lifts-result', 'Could not save this setting.', false);
+  }
+  box.disabled = false;
+}
+// end: body weight in lifts
+
 function toggleKeyVisibility() {
   const inp = document.getElementById('api-key-input');
   inp.type = inp.type === 'password' ? 'text' : 'password';

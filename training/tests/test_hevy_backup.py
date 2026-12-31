@@ -156,6 +156,54 @@ class TestCreate(BackupCase):
         self.hevy.create_workout.assert_not_called()
 
 
+class TestBodyWeightRefresh(BackupCase):
+    """Weigh-ins are refreshed in the background so today's is usually there before a workout is read (#392)."""
+
+    def setUp(self):
+        super().setUp()
+        hevy_backup._body_weight_retry_at = None
+        self.addCleanup(setattr, hevy_backup, "_body_weight_retry_at", None)
+        self.pages = [[{"date": "2026-10-11", "weight_kg": 76.9}], [{"date": "2026-10-10", "weight_kg": 77.5}]]
+        self.hevy.list_body_measurements.side_effect = lambda page=1, page_size=10: {
+            "page": page, "page_count": len(self.pages), "body_measurements": self.pages[page - 1]}
+        self.now = datetime(2026, 10, 11, 12, 0, tzinfo=timezone.utc)
+
+    def refresh(self, hours=0):
+        hevy_backup._sync_body_weight(lambda: self.hevy, self.now + timedelta(hours=hours))
+
+    def asked(self):
+        pages = [c.kwargs.get("page", c.args[0] if c.args else 1) for c in self.hevy.list_body_measurements.call_args_list]
+        self.hevy.list_body_measurements.reset_mock()
+        return pages
+
+    def test_everything_when_empty_then_page_one_at_most_every_six_hours(self):
+        self.refresh()
+        self.assertEqual(self.asked(), [1, 2])
+        self.refresh(hours=5)
+        self.assertEqual(self.asked(), [])
+        self.refresh(hours=7)
+        self.assertEqual(self.asked(), [1])
+
+    def test_the_read_only_preview_does_nothing(self):
+        with mock.patch.dict(os.environ, {"RACKBOOK_READ_ONLY_PREVIEW": "1"}):
+            self.refresh()
+        self.assertEqual(self.asked(), [])
+
+    def test_a_failure_waits_an_hour_without_raising(self):
+        working = self.hevy.list_body_measurements.side_effect
+        self.hevy.list_body_measurements.side_effect = RuntimeError("secret detail")
+        with self.assertLogs(hevy_backup.logger, "ERROR") as logs:
+            self.refresh()
+        self.assertEqual(len(logs.output), 1)
+        self.assertNotIn("secret detail", logs.output[0])
+        self.hevy.list_body_measurements.side_effect = working
+        self.hevy.list_body_measurements.reset_mock()
+        self.refresh(hours=0.5)
+        self.assertEqual(self.asked(), [])
+        self.refresh(hours=1.1)
+        self.assertEqual(self.asked(), [1, 2])
+
+
 class TestLookup(BackupCase):
 
     def needs_check(self):

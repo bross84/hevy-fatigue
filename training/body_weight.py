@@ -7,9 +7,10 @@ refreshes a day Hevy has revised instead of duplicating it.
 from .storage import get_db
 
 
-def sync_body_measurements(client) -> int:
-    """Page through every Hevy body measurement and upsert it by date. Returns the number of days stored.
-    Days with no weight are skipped (weight is what the progress chart needs)."""
+def sync_body_measurements(client, max_pages: int | None = None) -> int:
+    """Page through Hevy body measurements and upsert them by date. Returns the number of days stored.
+    Days with no weight are skipped (weight is what the progress chart needs). max_pages stops early;
+    Hevy lists the newest first, so page 1 holds the recent weigh-ins."""
     rows: list[tuple] = []
     page = 1
     while True:
@@ -17,7 +18,7 @@ def sync_body_measurements(client) -> int:
         for m in data.get("body_measurements", []):
             if m.get("date") and m.get("weight_kg") is not None:
                 rows.append((m["date"], m["weight_kg"], m.get("lean_mass_kg"), m.get("fat_percent")))
-        if page >= data.get("page_count", 1):
+        if page >= data.get("page_count", 1) or (max_pages and page >= max_pages):
             break
         page += 1
 

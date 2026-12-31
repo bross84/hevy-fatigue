@@ -8,17 +8,21 @@ From the day this version first starts (app setting `session_labels_retired_star
   once it has both; until then it is not counted. Its exercises' knee/hip/push/pull mappings
   spread the stress when they have any; otherwise it is whole-body only (cardio split).
 - Verification and the modality label no longer matter for these days.
+- From the day `bodyweight_sets_start` (#392), a rated set with no weight adds stress from its
+  RPE and reps alone. One the RPE chart cannot read (timed, or more than 30 reps) is not scored.
 Days before the start keep the label-based rules, so their stored numbers never change.
 """
 from datetime import date, datetime
 
+from rpe_table import lookup_percentage
 from srpe_modifier import set_rpe
 
 START_SETTING = 'session_labels_retired_start'
+BODYWEIGHT_START_SETTING = 'bodyweight_sets_start'
 
 
-def start_date(db, models):
-    row = db.query(models.AppSetting).filter(models.AppSetting.key == START_SETTING).first()
+def start_date(db, models, key=START_SETTING):
+    row = db.query(models.AppSetting).filter(models.AppSetting.key == key).first()
     if row is None or not row.value:
         return None
     try:
@@ -40,6 +44,15 @@ def is_rated(row):
     return set_rpe(row) is not None
 
 
+def is_scored(row, bodyweight):
+    """True when a lifting set adds stress. `bodyweight` says whether sets with no weight are scored on this day (#392)."""
+    if not is_rated(row):
+        return False
+    if row.weight_lbs or not bodyweight:
+        return True
+    return bool(lookup_percentage(set_rpe(row), row.reps))
+
+
 def conditioning_titles(db, models, titles):
     """Exercise titles mapped as conditioning, for rows saved before the per-set flag existed."""
     titles = {t for t in titles if t}
@@ -51,10 +64,11 @@ def conditioning_titles(db, models, titles):
     return {row.exercise_title for row in rows}
 
 
-def set_counts(rows, cond_titles=frozenset()):
+def set_counts(rows, cond_titles=frozenset(), bodyweight=False):
     lifting = [row for row in rows if is_lifting(row, cond_titles)]
-    scored = sum(1 for row in lifting if is_rated(row))
-    return {'lifting_sets': len(lifting), 'scored_sets': scored, 'unscored_sets': len(lifting) - scored}
+    scored = sum(1 for row in lifting if is_scored(row, bodyweight))
+    return {'lifting_sets': len(lifting), 'scored_sets': scored, 'unscored_sets': len(lifting) - scored,
+            'unscored_no_rpe': sum(1 for row in lifting if not is_rated(row))}
 
 
 def pattern_split(maps):
@@ -95,7 +109,8 @@ def session_summary(db, models, session, start):
     """How a session is counted, for the Session Log: 'sets', 'srpe_minutes', 'not_counted', or
     'before_change' (scored by the older label rules), with its set counts."""
     rows = db.query(models.WorkoutLog).filter(models.WorkoutLog.workout_id == session.hevy_workout_id).all()
-    counts = set_counts(rows, conditioning_titles(db, models, {r.exercise_title for r in rows}))
+    bodyweight = applies(session.workout_date, start_date(db, models, BODYWEIGHT_START_SETTING))
+    counts = set_counts(rows, conditioning_titles(db, models, {r.exercise_title for r in rows}), bodyweight)
     if not applies(session.workout_date, start):
         scored_by = 'before_change'
     elif counts['lifting_sets']:

@@ -5,12 +5,13 @@ session (404 when missing) and passes the conditioning scaling-factor reader in.
 """
 from sqlalchemy.orm import Session
 
+import bodyweight_load
 import database as host_database
 import session_scoring
 import srpe_modifier
 import training_integration
 from database import ExerciseMapping, WorkoutLog
-from rpe_table import get_set_central_stress, get_set_peripheral_stress
+from rpe_table import calculate_e1rm, get_set_central_stress, get_set_peripheral_stress
 
 
 def build(db: Session, session_row, *, conditioning_scale) -> dict:
@@ -24,6 +25,9 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
         .all()
     )
 
+    # Pull-ups, chin-ups and dips count body weight in volume and estimated max (#392); stress never does.
+    loads = bodyweight_load.current(db)
+    body_weight = None
     total_volume = 0.0
     rpe_values = []
     exercise_rollup = {}
@@ -31,6 +35,14 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
     for s in workout_sets:
         weight = float(s.weight_lbs or 0)
         reps = int(s.reps or 0)
+        e1rm = s.estimated_1rm
+        counted = None
+        if loads.applies(s.exercise_title):
+            body_weight = loads.state(session_row.workout_date, hevy_workout_id)
+            counted = loads.load(s.exercise_title, s.weight_lbs, session_row.workout_date, hevy_workout_id)
+        if counted is not None:
+            weight = counted
+            e1rm = calculate_e1rm(counted, reps, s.rpe, s.rir)
         set_volume = weight * reps
         total_volume += set_volume
         if s.rpe is not None:
@@ -47,13 +59,17 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
             "top_weight": 0.0,
             "top_e1rm": None,
             "rpe_values": [],
+            "bodyweight_applies": loads.applies(s.exercise_title),
+            "bodyweight_lbs": None,
         })
+        if counted is not None:
+            agg["bodyweight_lbs"] = round(body_weight["weight_lbs"], 1)
         agg["set_count"] += 1
         agg["total_reps"] += reps
         agg["total_volume"] += set_volume
         agg["top_weight"] = max(float(agg["top_weight"]), weight)
-        if s.estimated_1rm is not None:
-            agg["top_e1rm"] = max(float(s.estimated_1rm), agg["top_e1rm"] or 0.0)
+        if e1rm is not None:
+            agg["top_e1rm"] = max(float(e1rm), agg["top_e1rm"] or 0.0)
         if s.rpe is not None:
             agg["rpe_values"].append(float(s.rpe))
 
@@ -84,19 +100,24 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
             "top_weight": round(float(agg["top_weight"]), 1),
             "top_e1rm": None if agg["top_e1rm"] is None else round(agg["top_e1rm"], 1),
             "avg_rpe": avg_rpe,
+            "bodyweight_applies": agg["bodyweight_applies"],
+            "bodyweight_lbs": agg["bodyweight_lbs"],
         })
 
     detail_type = "pending" if session_row.verification_status == "pending" else session_row.modality
     stress_sets = workout_sets
     labels_start = session_scoring.start_date(db, host_database)
     by_content = session_scoring.applies(session_row.workout_date, labels_start)
+    bodyweight = by_content and session_scoring.applies(
+        session_row.workout_date,
+        session_scoring.start_date(db, host_database, session_scoring.BODYWEIGHT_START_SETTING))
     if by_content:
         # Labels retired (#200): the session's own sets decide how it is shown and scored.
         cond = session_scoring.conditioning_titles(db, host_database, {s.exercise_title for s in workout_sets})
         lifting = [s for s in workout_sets if session_scoring.is_lifting(s, cond)]
         if lifting:
             detail_type = "strength"
-            stress_sets = [s for s in lifting if session_scoring.is_rated(s)]
+            stress_sets = [s for s in lifting if session_scoring.is_scored(s, bodyweight)]
         else:
             titles = {s.exercise_title for s in workout_sets if s.exercise_title}
             maps = db.query(ExerciseMapping).filter(ExerciseMapping.exercise_title.in_(titles)).all() if titles else []
@@ -129,24 +150,25 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
             "avg_rpe": round(sum(rpe_values) / len(rpe_values), 1) if rpe_values else None,
         },
         "exercises": exercises,
+        "bodyweight": body_weight,
         **({"scoring": session_scoring.session_summary(db, host_database, session_row, labels_start)} if by_content else {}),
     }
 
     if detail_type in {"strength", "hypertrophy"}:
         central = sum(
-            get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
+            get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
             for s in stress_sets
         )
         peripheral = sum(
-            get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
+            get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
             for s in stress_sets
         )
         # Per exercise, from the same per-set scoring as the session totals: rated sets only, no session-RPE feel
         # adjustment, so the exercises' central stress can differ slightly from the session's.
         by_title = {}
         for s in stress_sets:
-            c = get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
-            p = get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db)
+            c = get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
+            p = get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
             row = by_title.setdefault(s.exercise_title or "Unknown exercise", [0.0, 0.0, 0])
             row[0] += c
             row[1] += p

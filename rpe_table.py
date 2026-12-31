@@ -152,17 +152,25 @@ def calculate_e1rm(weight, reps, rpe=None, rir=None, exercise_title=None, db=Non
 # ---------------------------------------------------------------------------
 # Intensity percentage helper — shared by both stress functions
 # ---------------------------------------------------------------------------
-def get_intensity_pct(weight, reps, rpe=None, rir=None, exercise_title=None, db=None):
+def get_intensity_pct(weight, reps, rpe=None, rir=None, exercise_title=None, db=None, bodyweight=False):
     """
     Return intensity as a fraction of e1RM (0.0 – 1.0) using fallback hierarchy:
       1. RPE/RIR table lookup — direct percentage, most accurate
       2. History inference    — weight / best known e1RM from last 12 weeks
       3. Wendler formula      — always available
     RPE takes priority over RIR if both are provided.
+    With bodyweight=True a set with no weight uses the RPE table alone (#392); without it,
+    such a set has no intensity.
     Returns None if intensity cannot be determined.
     """
-    if not weight or not reps or reps <= 0:
+    if not reps or reps <= 0:
         return None
+    if not weight:
+        if not bodyweight:
+            return None
+        # A bodyweight set (#392): RPE and reps alone. Never history or Wendler, which need a weight.
+        effective = resolve_rpe(rpe or None, rir)
+        return (lookup_percentage(effective, reps) or None) if effective else None
 
     # Priority 1: RPE table (resolve RIR → RPE if needed)
     effective_rpe = resolve_rpe(rpe, rir)
@@ -188,20 +196,20 @@ def get_intensity_pct(weight, reps, rpe=None, rir=None, exercise_title=None, db=
 # ---------------------------------------------------------------------------
 # Central and peripheral stress for a single set — used by main.py
 # ---------------------------------------------------------------------------
-def get_set_central_stress(weight, reps, rpe=None, rir=None, exercise_title=None, db=None):
+def get_set_central_stress(weight, reps, rpe=None, rir=None, exercise_title=None, db=None, bodyweight=False):
     """
     Central stress (CNS fatigue) for one set: pct² × reps
     Squaring the intensity heavily weights high-RPE, near-max efforts.
     Accepts RPE or RIR — RPE takes priority if both provided.
     """
-    pct = get_intensity_pct(weight, reps, rpe, rir, exercise_title, db)
+    pct = get_intensity_pct(weight, reps, rpe, rir, exercise_title, db, bodyweight)
     return (pct ** 2) * reps if pct else 0
 
-def get_set_peripheral_stress(weight, reps, rpe=None, rir=None, exercise_title=None, db=None):
+def get_set_peripheral_stress(weight, reps, rpe=None, rir=None, exercise_title=None, db=None, bodyweight=False):
     """
     Peripheral stress (muscular fatigue) for one set: pct × reps
     Linear — scales with volume at intensity.
     Accepts RPE or RIR — RPE takes priority if both provided.
     """
-    pct = get_intensity_pct(weight, reps, rpe, rir, exercise_title, db)
+    pct = get_intensity_pct(weight, reps, rpe, rir, exercise_title, db, bodyweight)
     return pct * reps if pct else 0

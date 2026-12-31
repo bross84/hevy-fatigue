@@ -20,7 +20,7 @@ import session_scoring
 import srpe_modifier
 from database import AppSetting, Base, ExerciseMapping, WorkoutLog, WorkoutSession
 from main import calculate_stress_scores
-from rpe_table import get_set_central_stress, get_set_peripheral_stress
+from rpe_table import get_intensity_pct, get_set_central_stress, get_set_peripheral_stress
 
 START = date(2026, 12, 5)
 
@@ -48,8 +48,8 @@ class ScoringBase(unittest.TestCase):
         self.addCleanup(self.engine.dispose)
         self.addCleanup(self.db.close)
 
-    def add_session(self, key, sets=(), day=None, **overrides):
-        """sets: (exercise_title, rpe, is_conditioning) tuples."""
+    def add_session(self, key, sets=(), day=None, weight=100.0, reps=10, rir=None, **overrides):
+        """sets: (exercise_title, rpe, is_conditioning) tuples; weight, reps and rir apply to every set."""
         day = day or self.day
         values = dict(hevy_workout_id=key, workout_date=day, workout_title=key,
                       modality='strength', verification_status='verified', srpe=None, duration_minutes=40)
@@ -57,7 +57,7 @@ class ScoringBase(unittest.TestCase):
         self.db.add(WorkoutSession(**values))
         for number, (title, rpe, conditioning) in enumerate(sets):
             self.db.add(WorkoutLog(date=day, workout_id=key, exercise_id=title.lower(), exercise_title=title,
-                                   set_number=number, weight_lbs=100.0, reps=10, rpe=rpe,
+                                   set_number=number, weight_lbs=weight, reps=reps, rpe=rpe, rir=rir,
                                    is_conditioning=conditioning))
         self.db.commit()
 
@@ -122,6 +122,67 @@ class StressByContentTests(ScoringBase):
         self.assert_close(self.stress(before), central=raw, peripheral=raw, knee=raw)
 
 
+class BodyweightSetTests(ScoringBase):
+    """Rated sets with no weight are scored from RPE and reps alone (#392)."""
+
+    def setUp(self):
+        super().setUp()
+        self.db.add(AppSetting(key=session_scoring.BODYWEIGHT_START_SETTING, value=START.isoformat()))
+        self.db.add(ExerciseMapping(exercise_title='Push Up', pct_quad_dom=0.0, pct_posterior=0.0,
+                                    pct_upper_push=1.0, pct_upper_pull=0.0))
+        self.db.commit()
+
+    def counts(self, key):
+        row = self.db.query(WorkoutSession).filter_by(hevy_workout_id=key).one()
+        return session_scoring.session_summary(self.db, database, row, session_scoring.start_date(self.db, database))
+
+    def test_a_rated_set_without_weight_matches_the_same_effort_with_one(self):
+        self.add_session('bw', [('Push Up', 8.0, False)], weight=None)
+        c, p = get_set_central_stress(100, 10, 8.0), get_set_peripheral_stress(100, 10, 8.0)
+        result = self.stress()
+        self.assertGreater(c, 0)
+        self.assertAlmostEqual(result['central'], round(c, 3), places=3)
+        self.assertAlmostEqual(result['peripheral'], round(p, 3), places=3)
+        self.assertAlmostEqual(result['push'], round(c + p, 3), places=3)
+        self.assertEqual((self.counts('bw')['scored_sets'], self.counts('bw')['unscored_sets']), (1, 0))
+
+    def test_a_zero_weight_counts_the_same_as_none(self):
+        self.add_session('bw', [('Push Up', 8.0, False)], weight=0.0)
+        self.assertAlmostEqual(self.stress()['central'], round(get_set_central_stress(100, 10, 8.0), 3), places=3)
+
+    def test_the_day_before_the_start_is_unchanged(self):
+        later = (START + timedelta(days=1)).isoformat()
+        self.db.query(AppSetting).filter_by(key=session_scoring.BODYWEIGHT_START_SETTING).update({'value': later})
+        self.db.commit()
+        self.add_session('bw', [('Push Up', 8.0, False), ('Push Up', None, False)], weight=None)
+        self.assertEqual((self.stress()['central'], self.stress()['peripheral']), (0, 0))
+        self.assertEqual(self.counts('bw'),
+                         dict(lifting_sets=2, scored_sets=1, unscored_sets=1, unscored_no_rpe=1, scored_by='sets'))
+
+    def test_unrated_sets_without_weight_add_nothing_and_rir_counts(self):
+        self.add_session('unrated', [('Push Up', None, False)], weight=None)
+        self.assertEqual(self.stress()['central'], 0)
+        self.add_session('rir', [('Push Up', None, False)], weight=None, rir=2.0)
+        self.assertAlmostEqual(self.stress()['central'], round(get_set_central_stress(100, 10, None, 2.0), 3), places=3)
+        self.assertEqual(self.counts('rir')['scored_sets'], 1)
+
+    def test_sets_the_rpe_chart_cannot_read_are_not_scored(self):
+        for key, reps in (('timed', 0), ('long', 31)):
+            self.add_session(key, [('Push Up', 8.0, False)], weight=None, reps=reps)
+            self.assertEqual(self.counts(key),
+                             dict(lifting_sets=1, scored_sets=0, unscored_sets=1, unscored_no_rpe=0, scored_by='sets'))
+        self.assertEqual((self.stress()['central'], self.stress()['peripheral']), (0, 0))
+
+    def test_no_weight_never_uses_history_or_wendler(self):
+        self.db.add(WorkoutLog(date=date.today(), workout_id='past', exercise_title='Push Up', set_number=0,
+                               weight_lbs=100.0, reps=5, estimated_1rm=500.0))
+        self.db.commit()
+        self.assertIsNone(get_intensity_pct(None, 31, 8.0, None, 'Push Up', self.db, True))
+        self.assertIsNone(get_intensity_pct(None, 10, None, None, 'Push Up', self.db, True))
+        self.assertIsNone(get_intensity_pct(None, 10, 8.0, None, 'Push Up', self.db))
+        self.assertEqual(get_set_central_stress(None, 31, 8.0, None, 'Push Up', self.db, bodyweight=True), 0)
+
+
 class SummaryAndMigrationTests(ScoringBase):
     def summary(self, key):
         row = self.db.query(WorkoutSession).filter_by(hevy_workout_id=key).one()
@@ -133,7 +194,7 @@ class SummaryAndMigrationTests(ScoringBase):
         self.add_session('rated-run', [('Running', None, True)], srpe=6.0)
         self.add_session('old', [('Squat', None, False)], day=START - timedelta(days=3))
         self.assertEqual(self.summary('lift'),
-                         dict(lifting_sets=2, scored_sets=1, unscored_sets=1, scored_by='sets'))
+                         dict(lifting_sets=2, scored_sets=1, unscored_sets=1, unscored_no_rpe=1, scored_by='sets'))
         self.assertEqual(self.summary('run')['scored_by'], 'not_counted')
         self.assertEqual(self.summary('rated-run')['scored_by'], 'srpe_minutes')
         self.assertEqual(self.summary('old')['scored_by'], 'before_change')
@@ -207,6 +268,15 @@ main.startup()
 with SessionLocal() as db:
     row = db.query(AppSetting).filter_by(key=session_scoring.START_SETTING).one()
     print('start-set', bool(row.value))
+    body = db.query(AppSetting).filter_by(key=session_scoring.BODYWEIGHT_START_SETTING).one()
+    print('bodyweight-start-set', bool(body.value))
+    body.value = '2026-11-01'
+    db.commit()
+main.startup()
+with SessionLocal() as db:
+    body = db.query(AppSetting).filter_by(key=session_scoring.BODYWEIGHT_START_SETTING).one()
+    print('bodyweight-start-kept', body.value == '2026-11-01')
+    row = db.query(AppSetting).filter_by(key=session_scoring.START_SETTING).one()
     row.value = '2026-11-01'
     db.commit()
 def run(key, day):
@@ -233,6 +303,8 @@ class ImporterTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             lines = result.stdout.strip().splitlines()
             self.assertIn('start-set True', lines)
+            self.assertIn('bodyweight-start-set True', lines)
+            self.assertIn('bodyweight-start-kept True', lines)
             self.assertIn('new verified None', lines)
             # Before the start the @8 tag is still read (and the old auto-verify rules apply).
             self.assertTrue(any(line.startswith('old ') and line.endswith(' 8.0') for line in lines), lines)

@@ -70,6 +70,22 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### Bodyweight sets scored, and body weight in pull-ups, chin-ups and dips (2026-12-31, local; #392)
+
+- Adds the host table `bodyweight_choices` at startup; no other migration. Rollback is the previous image. The
+  `bodyweight_sets_start`, `bodyweight_lifts_enabled` and `body_weight_synced_at` settings and that table are harmless
+  leftovers, and stress goes back to the old rule because it is worked out on read. Check-ins saved in between keep
+  their stored stress.
+- Windows with `PYTHONUTF8=1`: host 872 tests pass, logging 767 with the one `test_rest_alerts` error (#300),
+  deployment 10, all 84 `.cjs` pass.
+- Docker: the dev copy (port 8136, Hevy writes off) was rebuilt on its existing volumes, started and served the
+  dashboard. The test suites were not run inside the image.
+- Mocked browser: 10 of 17 checks pass. The other 7 stop at the same lines on an untouched copy of the code from before
+  the change.
+- A separate drive of the mocked preview at phone and desktop widths passed: the weigh-in question answered both ways
+  and changed, a rated push-up set scored, the Exercises page for pull-ups, and the Settings switch off and on.
+- Not run: the real Hevy account. Not checked: physical device, deployed data.
+
 ### Coach lookups on by default, and next week carries the finished week (2026-12-31, local; #288)
 
 - No migration, route or schema change. The default of `COACH_TOOLS_ENABLED` is now on, so an ordinary image update

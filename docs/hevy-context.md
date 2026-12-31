@@ -1990,6 +1990,9 @@ numbers never change.
   older rows). Only rated lifting sets (an RPE above 0, or an RIR) add stress. Unrated ones are
   left out: there is no estimate from a recent best or the Wendler formula, and no Hypertrophy
   fallback. A session with any lifting sets is never scored by sRPE × minutes.
+- A rated set also needs a weight until the `bodyweight_sets_start` day (#392): before it, a set
+  with no weight adds no stress although it counts as scored. From that day it is scored from RPE
+  and reps alone; see "Bodyweight sets, and body weight in pull-ups and dips" below.
 - A session with no lifting sets (run, ride, class, circuit) counts as sRPE × minutes ÷ the
   conditioning scale (29), once it has both. Until then it counts as nothing: no prompt and no
   assumed effort. Session RPE is entered through Session Log → Edit. Its exercises' Knee, Hip,
@@ -3342,3 +3345,40 @@ chats created after the update get the digest. No schema or route change.
 What the real model answers is checked by hand on the dev copy; automated tests use mocks only.
 
 Tests: `tests/test_coaching_digest.py`, `tests/test_coaching.py`, `tests/test_daily_coaching.py`.
+
+## Bodyweight sets, and body weight in pull-ups and dips (2026-12-31, local; #392)
+
+Stress:
+- Every rated bodyweight lifting set is scored from RPE (or RIR) and reps alone. Body weight never changes a
+  stress number, and unrated sets stay left out.
+- A rated set with no weight that the RPE chart cannot read (timed, or more than 30 reps) is not scored, and the
+  Session Log says so.
+- This applies from app setting `bodyweight_sets_start`, set to the local date at first startup and never moved.
+  Earlier days keep their numbers.
+
+Body weight in volume and estimated max (`bodyweight_load.py`), for pull-ups, chin-ups and dips only:
+- Plain is body weight, weighted is body weight plus added, assisted is body weight minus assistance. Band,
+  machine, scapular, muscle-up, bench and floor versions stay as logged, as do push-ups and everything else.
+- It shows in workout details and on the Exercises page, past workouts included. A weigh-in dated the workout day
+  is used automatically (7-day average). Workouts before the start use the 7-day average at most 60 days old and
+  ask nothing. Later workouts with no weigh-in that day ask in workout details, offering the last weigh-in from
+  the past 60 days; Yes uses exactly the weight shown, and one tap changes the answer. A same-day weigh-in that
+  arrives later replaces either answer. A weigh-in dated after the workout is never used.
+- Unanswered, No, or no usable weigh-in: workout details keep the logged numbers, and Exercises charts and
+  records leave those sets out.
+- Settings -> Body weight in lifts (app setting `bodyweight_lifts_enabled`, on unless `0`). With it off, or with
+  no weigh-ins at all, these lifts behave as before everywhere.
+- Answers are in the host table `bodyweight_choices`, kept by a full sync.
+- Routes: `PUT /api/workout-sessions/{id}/bodyweight` (`{"use": true|false}`; 404 for an unknown workout or one
+  with no such lift, 409 when there is nothing to answer) and `GET`/`PUT /api/settings/bodyweight-lifts`
+  (`{"enabled": ...}`). Session detail adds `bodyweight` and, per exercise, `bodyweight_applies` and
+  `bodyweight_lbs`; exercise metrics adds `includes_bodyweight`; session counts add `unscored_no_rpe`.
+
+Deliberately unchanged: saved and imported records (`weight_lbs`, `estimated_1rm`, Hevy payloads), recommendation
+history, the coach and its evidence, recoverable volume, the training side's stress index (#394), the fatigue
+trial, the pattern and replay feeds, the Load trend tag (logged weight, since body-weight wobble would read as
+progress) and the Progress page's 14-day limit.
+
+Tests: `tests/test_session_scoring.py`, `tests/test_bodyweight_load.py`, `tests/test_bodyweight_exercises.py`,
+`tests/test_session_log_detail.py`, `tests/test_session_log_text.cjs`, `tests/test_session_log_ui.cjs`,
+`training/tests/test_body_weight.py`, `training/tests/test_hevy_backup.py`.

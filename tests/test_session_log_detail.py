@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -16,7 +16,9 @@ from sqlalchemy.pool import StaticPool
 
 import database
 import main
-from database import Base, WorkoutLog, WorkoutSession
+import session_scoring
+import training_integration
+from database import AppSetting, Base, WorkoutLog, WorkoutSession
 
 DAY = date(2026, 12, 4)
 
@@ -76,6 +78,80 @@ class DetailOrderTests(unittest.TestCase):
         self.assertGreater(squat['stress']['peripheral'], 0)
         self.assertAlmostEqual(squat['stress']['central'] + squat['stress']['peripheral'], squat['stress']['total'], places=1)
         self.assertEqual({'rated_sets', 'central', 'peripheral', 'total'}, set(curl['stress']))
+
+
+class BodyweightDetailTests(DetailOrderTests):
+    """Pull-ups count body weight in volume and estimated max; push-ups do not (#392)."""
+    # The inherited order and stress checks already run once above.
+    test_exercises_and_sets_come_in_the_order_done_with_notes_and_description = None
+    test_each_exercise_carries_e1rm_volume_reps_and_its_own_stress = None
+
+    def setUp(self):
+        super().setUp()
+        self.weighed = []
+        patcher = patch.object(training_integration, 'weigh_ins', lambda: self.weighed)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for key in (session_scoring.START_SETTING, session_scoring.BODYWEIGHT_START_SETTING):
+            self.db.add(AppSetting(key=key, value=DAY.isoformat()))
+        self.db.add(WorkoutSession(hevy_workout_id='w3', workout_date=DAY, workout_title='Pull', modality='strength',
+                                   verification_status='verified', duration_minutes=40))
+        for number, (lbs, rpe) in enumerate(((40, 8), (40, 9), (35, 8.5), (30, 9))):
+            self.db.add(WorkoutLog(date=DAY, workout_id='w3', exercise_id='pu', exercise_title='Pull Up (Weighted)',
+                                   set_number=number, weight_lbs=lbs, reps=6, rpe=rpe, estimated_1rm=50.0))
+        self.db.add(WorkoutLog(date=DAY, workout_id='w3', exercise_id='dp', exercise_title='Diamond Push Up',
+                               set_number=4, weight_lbs=None, reps=15, rpe=8.5))
+        self.db.commit()
+
+    def weigh(self, days_before=0):
+        self.weighed = [{'date': str(DAY - timedelta(days=days_before)), 'weight_kg': 77.81}]
+
+    def detail(self):
+        response = self.client.get('/api/workout-sessions/w3')
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def assert_todays_numbers(self, detail):
+        pull = detail['exercises'][0]
+        self.assertEqual((pull['top_e1rm'], pull['total_volume'], pull['top_weight'], pull['bodyweight_lbs']),
+                         (50.0, 870, 40.0, None))
+        self.assertEqual(detail['summary']['volume'], 870)
+
+    def test_a_same_day_weigh_in_counts_and_stress_is_unchanged(self):
+        without = self.detail()
+        self.assert_todays_numbers(without)
+        self.assertIsNone(without['bodyweight'])
+        self.weigh()
+        detail = self.detail()
+        pull, push = detail['exercises']
+        self.assertEqual((pull['top_e1rm'], pull['total_volume'], pull['bodyweight_lbs']), (264.4, 4987, 171.5))
+        self.assertEqual((pull['bodyweight_applies'], push['bodyweight_applies']), (True, False))
+        self.assertEqual(detail['summary']['volume'], 4987)
+        self.assertEqual([40, 40, 35, 30, None], [s['weight_lbs'] for s in detail['sets']])
+        self.assertEqual(detail['stress'], without['stress'])
+        self.assertEqual([e['stress'] for e in detail['exercises']], [e['stress'] for e in without['exercises']])
+        self.assertEqual((detail['bodyweight']['status'], detail['bodyweight']['days_old']), ('included', 0))
+
+    def test_push_ups_score_from_rpe_and_reps_alone(self):
+        self.weigh()
+        push = self.detail()['exercises'][1]
+        self.assertEqual((push['stress']['central'], push['stress']['peripheral']), (4.87, 8.55))
+        self.assertEqual((push['total_volume'], push['bodyweight_lbs']), (0, None))
+
+    def test_unanswered_no_or_switch_off_keep_todays_numbers_and_yes_uses_the_offer(self):
+        self.weigh(days_before=4)
+        detail = self.detail()
+        self.assert_todays_numbers(detail)
+        self.assertEqual(detail['bodyweight'], {'status': 'ask', 'weight_lbs': 171.5, 'days_old': 4, 'answered': False})
+        self.client.put('/api/workout-sessions/w3/bodyweight', json={'use': False})
+        self.assert_todays_numbers(self.detail())
+        self.client.put('/api/workout-sessions/w3/bodyweight', json={'use': True})
+        pull = self.detail()['exercises'][0]
+        self.assertEqual((pull['total_volume'], pull['bodyweight_lbs']), (round((40 + 40 + 35 + 30 + 4 * 171.5) * 6), 171.5))
+        self.client.put('/api/settings/bodyweight-lifts', json={'enabled': False})
+        off = self.detail()
+        self.assert_todays_numbers(off)
+        self.assertIsNone(off['bodyweight'])
 
 
 class MigrationTests(unittest.TestCase):

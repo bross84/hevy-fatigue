@@ -765,7 +765,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       <p>Training stress is worked out from what a session contains: its lifting sets if it has any, otherwise its session RPE and duration. Either way the result is a session stress score in arbitrary units (AU) that feeds into the EWMA model.</p>
 
       <h3>Pathway A — Strength & hypertrophy</h3>
-      <p>Stress is computed per set from <strong>intensity and reps</strong>, not from the weight on the bar. Intensity is the set's percentage of your estimated 1RM, read from the RPE chart using the set's reps and RPE (or 10 − RIR). A set with neither RPE nor RIR adds no stress; <strong>Show Details</strong> on the Workouts tab says how many sets were not scored. Warm-up sets, and exercises with <em>Exclude movement from stress calculations</em> switched on, are left out.</p>
+      <p>Stress is computed per set from <strong>intensity and reps</strong>, not from the weight on the bar. Intensity is the set's percentage of your estimated 1RM, read from the RPE chart using the set's reps and RPE (or 10 − RIR). Bodyweight sets need only that, so a rated set with no weight counts too; one the chart cannot read (timed, or more than 30 reps) is not scored. A set with neither RPE nor RIR adds no stress; <strong>Show Details</strong> on the Workouts tab says how many sets were not scored. Warm-up sets, and exercises with <em>Exclude movement from stress calculations</em> switched on, are left out.</p>
 
       <div class="formula-block">
         <span class="comment">// pct = percentage of e1RM (0.0–1.0) from the RPE chart</span><br>
@@ -824,7 +824,7 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
       <table class="ref-table">
         <thead><tr><th>Session contains</th><th>How it is counted</th></tr></thead>
         <tbody>
-          <tr><td>Lifting sets</td><td>Set by set from reps and RPE (Pathway A). Sets without an RPE or RIR are not scored.</td></tr>
+          <tr><td>Lifting sets</td><td>Set by set from reps and RPE (Pathway A), bodyweight sets included. Sets without an RPE or RIR are not scored, nor are sets with no weight that are timed or longer than 30 reps.</td></tr>
           <tr><td>No lifting sets, mapped exercises</td><td>Session RPE × minutes, spread across movement patterns (Pathway B).</td></tr>
           <tr><td>No lifting sets, nothing mapped</td><td>Session RPE × minutes, overall load only (Pathway C).</td></tr>
           <tr><td>No lifting sets, no session RPE or duration</td><td>Not counted until you add what is missing under <strong>Edit</strong>.</td></tr>
@@ -1055,6 +1055,8 @@ main { max-width: 900px; margin: 0 auto; padding: 20px 24px; }
           <tr><td>Charts</td><td>Max Weight Over Time, Avg Volume per Set, Session Volume</td></tr>
         </tbody>
       </table>
+
+      <p>For pull-ups, chin-ups and dips, volume and estimated max count your body weight from your weigh-ins (plus added weight, or minus assistance). You can turn this off under <strong>Settings → Body weight in lifts</strong>; it never affects stress.</p>
 
       <div class="info-card callout-blue">
         <div class="callout-label">Data source</div>
