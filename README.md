@@ -262,9 +262,11 @@ classifies them automatically, and you can review and edit them on the **Pattern
 
 ## Exercise pictures
 
-You can give any exercise your own pictures. Open **Settings → Add pictures**, pick the exercise, drop in a
-**finish** picture (the hard position, such as the bottom of a squat) and, if you like, a **start** picture, then save.
-The finish picture shows on the exercise's tile in Log. Both fade back and forth under its **Info** button.
+You can give any exercise your own pictures. On the **Exercises** page every exercise has a thumbnail. Click it and add a
+**finish** picture (the hard position, such as the bottom of a squat) and, if you like, a **start** picture. It saves by
+itself as soon as there is a finish picture. To add many at once, or for an exercise you haven't logged yet, use
+**Settings → Add pictures**.
+The finish picture is the thumbnail, and shows on the exercise's tile in Log. Both fade back and forth under its **Info** button.
 
 Pictures that come with the app show without any upload, and your own upload replaces one. To make ones
 that match each other, use the prompts below in Gemini or any image

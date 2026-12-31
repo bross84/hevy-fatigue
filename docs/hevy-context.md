@@ -3403,3 +3403,23 @@ Tests: `tests/test_session_scoring.py`, `tests/test_bodyweight_load.py`, `tests/
 
 Tests: `tests/test_bodyweight_load.py`, `tests/test_bodyweight_exercises.py`, `tests/test_session_log_detail.py`,
 `tests/test_session_log_ui.cjs`, `training/tests/test_bodyweight_catalog.py`.
+
+## Exercise thumbnails on the Exercises page (2026-12-31, local; follow-up to #192)
+
+- Every row on the Exercises page has a thumbnail: the exercise's picture, or an empty frame to add one. Clicking it
+  opens the pictures under that row, one row at a time. The rest of the row still opens the exercise, whose page has the
+  same thumbnail at the top.
+- Pictures are not added from the workout log (decided 2026-12-31: the exercise database is where they belong). Log only
+  shows them, as before: picker tiles and the loop in Info.
+- No Save button or popup. A choice saves once there is a finish picture; a start picture chosen first waits, in this
+  page only, and says so. Two files at once fill both slots by the same rule as the upload page.
+- Replacing one picture sends the other's stored bytes back unchanged. Remove copies the pictures first, so Undo restores
+  them while the page stays open. Shipped pictures can be replaced, not removed.
+- If the picture index did not load, there are no thumbnails, so nobody overwrites pictures they cannot see.
+- The page lists only logged exercises. Settings -> Add pictures covers the rest of the library and doing many at once.
+- Code: `ExercisePictures.editor` in `training/static/exercise-pictures.js` and the thumbnails in `static/exercises.js`.
+  The host page calls the existing `/training/exercise-pictures` routes; no route, table or save-payload change.
+- Pictures are added in the app; `pictures-inbox/` is no longer used (decided 2026-12-31). `tools.export_pictures` is the
+  way to ship them.
+
+Tests: `training/tests/test_exercise_picture_slots_ui.cjs`.
