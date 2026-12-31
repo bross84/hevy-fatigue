@@ -3257,3 +3257,19 @@ SQLite's 5 seconds and be marked `failed`, and it could stay off the dashboard.
 - Saving does not wait for syncing and the SQLite timeout is unchanged. No migration, setting, route or page change.
 
 Tests: `tests/test_full_sync_concurrent_save.py`.
+
+## Sync Now reports a failed sync (2026-12-30, local; #381)
+
+`POST /api/sync` answers 200 with `status: "complete"` and an `error` field when Hevy is unreachable or the key is
+wrong. Sync Now ignored `error` and showed "Sync complete". It now shows "Sync failed:" followed by that message, and
+does not redraw the dashboard. No route change; the check-in's silent sync and Force Full Sync are as they were.
+
+Tests: `tests/test_sync_now_message.cjs`.
+
+## Escape closes the day-preview swap picker while it loads (2026-12-30, local; #382)
+
+Escape is heard only while focus is inside the picker, but focus stayed on the Swap button until the exercise list had
+loaded, so an early Escape was lost and the picker stayed open. Opening the day-preview swap now puts focus on the
+picker itself at once, then on the search box after loading as before. Add exercise and mid-workout Swap are unchanged.
+
+Check: `tools/check_builder_replacement_browser.py` holds the exercise list back and presses Escape while it loads.
