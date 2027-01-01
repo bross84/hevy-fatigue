@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from statistics import median
 
 from training import stress_index
+from training.bodyweight_stress import prepare
 
 RECENT_SESSIONS = 6
 PATTERNS = ('knee', 'hip', 'push', 'pull', 'arms')
@@ -27,7 +28,10 @@ LIMITATIONS = (
     'Stress index is descriptive context. Compare a session only with the same movement’s own typical '
     'range; values are not additive across movements and are not recovery or fatigue measurements.',
     'Stress index: imported Hevy sets carry no set type, so warm-ups cannot be separated and may be '
-    'counted; blank RPEs are estimated at 5 (counted in estimated_sets). Sessions without a start '
+    'counted; blank RPEs are estimated at 5 (counted in estimated_sets). Bodyweight exercises are different: a set '
+    'with no RPE is not scored (unrated_sets), pull-ups, dips and similar lifts use body weight plus or minus the '
+    'logged weight, and other bodyweight exercises use reps and RPE alone. The logged weights in this report never '
+    'include body weight. Sessions without a start '
     'time are not scored (unscored_sessions). History before the six-month window is not used.',
     'Pattern stress index: each movement session’s stress is split across knee/hip/push/pull/arms by the '
     'current exercise_mappings percentages (accessories are not discounted; editing a mapping re-attributes '
@@ -58,7 +62,8 @@ def utc_start(value):
 def _score(score):
     return dict(total=round(score['total'], 2), central=round(score['central'], 2),
                 peripheral=round(score['peripheral'], 2), sets=score['sets'],
-                estimated_sets=score['estimated_sets'], skipped_sets=score['skipped_sets'])
+                estimated_sets=score['estimated_sets'], skipped_sets=score['skipped_sets'],
+                unrated_sets=score['unrated_sets'])
 
 
 def _summary(entries, now, unscored, dates):
@@ -86,7 +91,7 @@ def _summary(entries, now, unscored, dates):
                          for r in rows[-RECENT_SESSIONS:]]), [(dates.get(r['workout_id']), r['score']) for r in rows]
 
 
-def attach(exercises, ordered, today):
+def attach(exercises, ordered, today, kinds=None, smoothed=()):
     """Add exercise['stress'] to each report exercise; returns {exercise_id: [(local date, score)]}.
 
     Never writes or contacts Hevy."""
@@ -113,7 +118,9 @@ def attach(exercises, ordered, today):
     scored = {}
     for exercise in exercises.values():
         key = exercise['exercise_id']
-        exercise['stress'], rows = _summary(entries.get(key, []), now, len(unscored.get(key, ())), dates)
+        kind = None if kinds is None else kinds.kind(exercise['title'], exercise['exercise_id'])
+        exercise['stress'], rows = _summary(prepare(entries.get(key, []), kind, smoothed), now,
+                                            len(unscored.get(key, ())), dates)
         if rows:
             scored[key] = rows
     return scored

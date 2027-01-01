@@ -5,7 +5,7 @@ Training monitoring and logging around Hevy workouts: how much work was done, ho
 ## Language
 
 **Stress index**:
-A descriptive estimate of a movement session's training dose, from its working sets relative to an estimated max. It describes work done; it is not a recovery limit.
+A descriptive estimate of a movement session's training dose, from its working sets relative to an estimated max. It describes work done; it is not a recovery limit. On bodyweight exercises, pull-ups, dips and similar lifts count body weight and the rest use reps and RPE alone, and a set needs an RPE to count.
 _Avoid_: SI score, fatigue, load
 
 **Central stress**:

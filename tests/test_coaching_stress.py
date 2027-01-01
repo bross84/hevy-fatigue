@@ -50,7 +50,7 @@ class PureStressEvidenceTests(TestCase):
         coaching_stress.attach(exercises, ordered, DAY)
         stress = exercises['sq']['stress']
         expected = stress_index.session_score([dict(weight_kg=100, reps=5, rpe=8)] * 3)
-        self.assertEqual('training-stress-v2', stress['model_version'])
+        self.assertEqual('training-stress-v3', stress['model_version'])
         self.assertEqual(1, stress['scored_sessions'])
         self.assertAlmostEqual(expected['total'], stress['latest_session']['total'], places=2)
         self.assertEqual(3, stress['latest_session']['sets'])
@@ -91,6 +91,37 @@ class PureStressEvidenceTests(TestCase):
         coaching_stress.attach(exercises, [session('a', DAY, '2026-11-05 12:00:00', sets(100, 5, 8))], DAY)
         self.assertEqual('no_scorable_sessions', exercises['row']['stress']['status'])
         self.assertEqual(0, exercises['row']['stress']['unscored_sessions'])
+
+
+class BodyweightEvidenceTests(TestCase):
+    """Bodyweight exercises in the coach's stress figures (#394)."""
+
+    def ordered(self):
+        entries = [dict(s, exercise_id='pu', title='Pull Up') for s in sets(10, 5, 8) + sets(10, 5, None)]
+        return [session('a', DAY - timedelta(days=3), '2026-11-02 17:00:00', entries)]
+
+    def test_attach_scores_body_weight_and_leaves_the_logged_loads(self):
+        class Kinds:
+            def kind(self, title, exercise_id=None):
+                return 'added' if exercise_id == 'pu' else None
+        ordered = self.ordered()
+        before = deepcopy(ordered)
+        exercises = {'pu': dict(exercise_id='pu', title='Pull Up')}
+        coaching_stress.attach(exercises, ordered, DAY, Kinds(), [dict(date='2026-10-30', weight_kg=80)])
+        latest = exercises['pu']['stress']['latest_session']
+        expected = stress_index.session_score([dict(weight_kg=90, reps=5, rpe=8)])
+        self.assertAlmostEqual(expected['total'], latest['total'], places=2)
+        self.assertEqual((1, 1, 0), (latest['sets'], latest['unrated_sets'], latest['estimated_sets']))
+        self.assertEqual(before, ordered)
+
+    def test_without_kinds_a_blank_rpe_is_still_estimated(self):
+        exercises = {'pu': dict(exercise_id='pu', title='Pull Up')}
+        coaching_stress.attach(exercises, self.ordered(), DAY)
+        latest = exercises['pu']['stress']['latest_session']
+        self.assertEqual((2, 0, 1), (latest['sets'], latest['unrated_sets'], latest['estimated_sets']))
+
+    def test_the_limitation_says_how_bodyweight_exercises_are_scored(self):
+        self.assertIn('The logged weights in this report never include body weight.', coaching_stress.LIMITATIONS[1])
 
 
 class ReportIntegrationTests(TestCase):
@@ -144,6 +175,22 @@ class ReportIntegrationTests(TestCase):
         for note in coaching_stress.LIMITATIONS:
             self.assertIn(note, report['limitations'])
         json.dumps(report, allow_nan=False)
+
+    def test_report_scores_a_bodyweight_exercise_and_keeps_logged_loads(self):
+        day = DAY - timedelta(days=3)
+        self.db.add(WorkoutSession(hevy_workout_id='p', workout_date=day, workout_title='Pull',
+                                   start_time=datetime(2026, 11, 2, 17)))
+        self.db.add(WorkoutLog(workout_id='p', date=day, exercise_id='pu', exercise_title='Pull Up', set_number=1,
+                               weight_lbs=20, reps=5, rpe=8))
+        self.db.commit()
+        weigh_ins = [dict(date='2026-10-30', weight_kg=80)]
+        with patch.object(coaching.training_integration, 'weigh_ins', lambda: weigh_ins):
+            report = coaching.build_report(self.db, today=DAY)
+        exercise = report['exercises'][0]
+        kg = 20 / 2.20462
+        expected = stress_index.session_score([dict(weight_kg=80 + kg, reps=5, rpe=8)])
+        self.assertAlmostEqual(expected['total'], exercise['stress']['latest_session']['total'], places=2)
+        self.assertAlmostEqual(kg, exercise['recent_exposures'][0]['sets'][0]['weight_kg'], places=2)
 
     def test_sessions_without_start_time_are_unscored_and_labelled(self):
         self.imported('a', DAY, None)

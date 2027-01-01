@@ -204,8 +204,8 @@ BACK = [S(80, 5, 8)] * 4
 
 class TestHistoryReference(unittest.TestCase):
     def test_model_version_marks_the_reference_change(self):
-        self.assertEqual('training-stress-v2', stress.MODEL_VERSION)
-        self.assertEqual('training-stress-v2', stress.build_summary([], [], now=NOW)['model_version'])
+        self.assertEqual('training-stress-v3', stress.MODEL_VERSION)
+        self.assertEqual('training-stress-v3', stress.build_summary([], [], now=NOW)['model_version'])
 
     def test_adding_a_top_set_no_longer_lowers_the_session(self):
         alone = stress.session_score(BACK)['total']

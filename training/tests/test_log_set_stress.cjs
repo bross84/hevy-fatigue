@@ -82,6 +82,33 @@ assert.equal(box.children.length,rendered.length,'Checking the final set must no
 assert.ok(box.children.some(child=>child.textContent?.endsWith('2/2 sets checked')));
 console.log('Stress summary remains in place during refresh and final-set completion.');
 
+const unratedLines = count => {
+  summaryState.result.session.unrated_sets = count;
+  summaryContext.fillStress(box,'bench');
+  return box.children.filter(child => /no RPE/.test(child.textContent || ''));
+};
+assert.equal(unratedLines(0).length,0);
+assert.equal(unratedLines(1)[0].textContent,'1 bodyweight set with no RPE is not counted.');
+assert.equal(unratedLines(3)[0].textContent,'3 bodyweight sets with no RPE are not counted.');
+assert.equal(unratedLines(3)[0].cls,'muted stress-extra');
+const about = box.children.find(child => child.tag === 'details').children[1].textContent;
+assert.match(about,/Blank RPEs are estimated @5, except bodyweight sets, which need an RPE to count\. Pull-ups, dips and similar lifts include your body weight\./);
+
+const blank = {done:false, type:'normal', kg:'', reps:'8', rpe:''};
+const empty = {done:false, type:'normal', kg:'', reps:'', rpe:''};
+const blankCells = new Map([blank, empty].map(s => [s, {}]));
+for (const [set,cell] of blankCells) context.testCells.set(set,cell);
+context.draft.exercises.push({id:3,template_id:'pull',sets:[blank,empty]});
+states.set('pull',{result:{session:{total:0},preview:{total:0,unrated_sets:1},window:{median:null},status:'no_sets',
+  preview_set_scores:[null,null]}});
+context.paintSetStress('pull');
+assert.equal(blankCells.get(blank).title,'Add an RPE to count this set');
+assert.equal(blankCells.get(empty).title,'Enter a weight and reps to preview stress');
+states.get('pull').result.preview.unrated_sets=0;
+context.paintSetStress('pull');
+assert.equal(blankCells.get(blank).title,'Enter a weight and reps to preview stress');
+console.log('Unrated bodyweight sets are named in the summary and on the set.');
+
 const finishElements = new Map();
 const finishElement = id => {
   if (!finishElements.has(id)) finishElements.set(id, element('div'));
@@ -115,4 +142,14 @@ finishStates.get('rdl').pending = false;
 finishStates.get('rdl').error = 'offline';
 finishContext.paintFinishSummary();
 assert.match(finishElement('saveMoreBox').children[1].children[1].textContent,/needs stress data for all checked/);
+
+finishStates.clear();
+finishStates.set('pull',{result:{session:{...metric,total:0,sets:0,unrated_sets:3},window:{median:null}}});
+finishContext.draft.exercises=[{title:'Pull Up',template_id:'pull',ref:{},sets:[checked]}];
+finishContext.paintFinishSummary();
+const text = node => [node.textContent || '', ...(node.children || []).map(text)].join(' ');
+assert.doesNotMatch(text(finishElement('saveMoreBox')),/partial stress data/);
+finishStates.get('pull').result.session.unrated_sets=0;
+finishContext.paintFinishSummary();
+assert.match(text(finishElement('saveMoreBox')),/partial stress data/);
 console.log('Finish uses checked stress and reports next-day load, contributors and incomplete data.');

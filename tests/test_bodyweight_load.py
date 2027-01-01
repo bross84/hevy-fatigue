@@ -155,6 +155,50 @@ class PickTests(unittest.TestCase):
         self.assertEqual(self.book(push='added').kind('Press Up, Renamed', 'push'), 'added')
 
 
+class StressKindTests(unittest.TestCase):
+    """Which training-stress rule each exercise follows (#394)."""
+    TITLES = {'PUSH': 'Push Up', 'BAND': 'Pull Up (Band)'}
+
+    def kinds(self, measurements=None, enabled=True, picks=None):
+        measurements = [weigh(START, 80.0)] if measurements is None else measurements
+        book = bodyweight_load.Loads(measurements, {}, enabled, START, picks or {})
+        return bodyweight_load.StressKinds(book, self.TITLES)
+
+    def test_each_rule(self):
+        kinds = self.kinds()
+        self.assertEqual(kinds.kind('Pull Up', 'pull'), 'added')
+        self.assertEqual(kinds.kind('Pull Up (Assisted)', 'assist'), 'assisted')
+        self.assertEqual(kinds.kind('Push Up', 'push'), 'partial')
+        self.assertEqual(kinds.kind('Pull Up (Band)', 'band'), 'partial')
+        self.assertIsNone(kinds.kind('Squat (Barbell)', 'squat'))
+        self.assertEqual(self.kinds(picks={'PUSH': 'added'}).kind('Push Up', 'push'), 'added')
+        self.assertEqual(self.kinds(picks={'PULL': 'off'}).kind('Pull Up', 'pull'), 'partial')
+
+    def test_without_body_weight_a_chosen_lift_is_partial(self):
+        self.assertEqual(self.kinds(enabled=False).kind('Pull Up', 'pull'), 'partial')
+        self.assertEqual(self.kinds(measurements=[]).kind('Pull Up', 'pull'), 'partial')
+
+
+class HostBodyweightKindTests(unittest.TestCase):
+    def test_finds_the_latest_logged_title_by_id(self):
+        import host_history
+        engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
+        Base.metadata.create_all(engine)
+        self.addCleanup(engine.dispose)
+        sessions = sessionmaker(bind=engine)
+        with sessions() as db:
+            for number, title in enumerate(('Old Name', 'Chin Up')):
+                db.add(WorkoutLog(date=START + timedelta(days=number), workout_id=f'w{number}', exercise_id='hid',
+                                  exercise_title=title, set_number=0, reps=5, rpe=8))
+            db.commit()
+        with patch.object(host_history, 'SessionLocal', sessions), \
+                patch.object(training_integration, 'weigh_ins', lambda: [weigh(START, 80.0)]), \
+                patch.object(training_integration, 'bodyweight_titles', lambda: {}):
+            self.assertEqual(host_history.bodyweight_kind(['nothing', 'hid'], None), 'added')
+            self.assertIsNone(host_history.bodyweight_kind(['nothing'], None))
+            self.assertEqual(host_history.bodyweight_kind(['nothing'], 'Pull Up (Assisted)'), 'assisted')
+
+
 class WeighInReadTests(unittest.TestCase):
     def test_empty_before_the_host_starts_and_when_the_read_fails(self):
         with patch.object(training_integration, '_host_started', False), \
@@ -321,6 +365,17 @@ class ChoiceTests(RouteCase):
         self.db.add(AppSetting(key=bodyweight_load.ENABLED_SETTING, value='0'))
         self.db.commit()
         self.assertEqual(self.put('p', True).status_code, 409)
+
+
+class TitleReadTests(unittest.TestCase):
+    def test_empty_before_the_host_starts_and_when_the_read_fails(self):
+        with patch.object(training_integration, '_host_started', False), \
+                patch('training.local_exercises.bodyweight_titles', side_effect=AssertionError('not read')):
+            self.assertEqual(training_integration.bodyweight_titles(), {})
+        with patch.object(training_integration, '_host_started', True), \
+                patch('training.storage.get_db', side_effect=RuntimeError('no table')), \
+                self.assertLogs('training_integration', 'ERROR'):
+            self.assertEqual(training_integration.bodyweight_titles(), {})
 
 
 class CatalogReadTests(unittest.TestCase):

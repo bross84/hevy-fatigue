@@ -1238,6 +1238,15 @@ reads it only through `training_integration.bodyweight_exercises()`, which retur
 started or when the read fails; Settings then offers only logged exercises that already count. The athlete's
 choices are in the host table `bodyweight_exercises`.
 
+### Bodyweight rules for training stress (#394)
+
+The training stress index needs the host's Settings choices. `training/host_reader.bodyweight_kind(template_id,
+title)` asks the registered provider (`host_history.bodyweight_kind`, which builds `bodyweight_load.stress_kinds`)
+for `'added'`, `'assisted'`, `'partial'` or `None`. Without a provider, or when it fails, a library bodyweight
+exercise is `'partial'`. The host reads the library's titles only through `training_integration.bodyweight_titles()`,
+which returns `{}` before the host has started or when the read fails. Weigh-ins are read as above; training code
+still imports no host modules.
+
 The Hevy backup worker refreshes weigh-ins (read-only) at most every 6 hours while the Hevy switch is On: page 1,
 or every page when none are stored. It records `body_weight_synced_at`, waits an hour after a failure and does
 nothing in the read-only preview. Opening the Progress page still syncs everything.

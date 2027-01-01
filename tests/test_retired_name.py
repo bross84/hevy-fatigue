@@ -181,6 +181,6 @@ class CoachTests(TestCase):
                                       set_number=1, weight_lbs=220, reps=5, rpe=8))
                 db.commit()
                 text = json.dumps(coaching.build_report(db, today=DAY))
-        for tag in ('training-stress-v2', 'training-progress-v1', 'training-microcycles-v1'):
+        for tag in ('training-stress-v3', 'training-progress-v1', 'training-microcycles-v1'):
             self.assertIn(tag, text)
         self.assertNotIn(RETIRED, text.lower())

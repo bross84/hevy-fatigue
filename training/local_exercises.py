@@ -143,6 +143,17 @@ def bodyweight_catalog(conn):
                    for r in rows if r['id']), key=lambda e: e['title'].casefold())
 
 
+def bodyweight_titles(conn):
+    """{upper-case ID: title} for every exercise done with body weight, for training stress (#394). Unlike
+    bodyweight_catalog, band work logged as reps only is included, and both the local and the Hevy ID are listed."""
+    rows = conn.execute(
+        """SELECT id, hevy_id, title FROM local_exercises
+           WHERE exercise_type IN ('reps_only','bodyweight_reps','bodyweight_weighted','bodyweight_assisted',
+                                   'bodyweight_assisted_reps')
+             AND COALESCE(primary_muscle,'') != 'cardio'""").fetchall()
+    return {key.upper(): r['title'] for r in rows for key in (r['id'], r['hevy_id']) if key}
+
+
 def get(conn, identity):
     row = conn.execute('SELECT * FROM local_exercises WHERE id=?', (identity,)).fetchone()
     if not row:

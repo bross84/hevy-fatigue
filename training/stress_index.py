@@ -1,4 +1,4 @@
-"""Training stress v2: a descriptive training-dose estimate, independent of load planning.
+"""Training stress v3: a descriptive training-dose estimate, independent of load planning.
 
 One reference e1RM per movement/session, from the fixed default rep-max curve: the larger
 of the session's heaviest usable set and the best recorded-RPE session e1RM in the
@@ -6,7 +6,11 @@ preceding 84 days (earlier sessions only, no look-ahead). The history term stops
 session's back-off sets from being re-scored by whichever top set happens to be logged;
 a session that beats its history still raises its own reference. Blank RPEs are
 estimated at 5 for scoring but never set the history reference; recorded values are
-untouched. The fitted coefficients and 80/120/150% bands are working conventions, not
+untouched.
+
+Bodyweight sets (`bodyweight` true, prepared by bodyweight_stress) differ: a blank RPE is not
+scored (counted in unrated_sets), and a set with no weight is scored from reps and RPE alone and
+never sets a reference. The fitted coefficients and 80/120/150% bands are working conventions, not
 recovery limits. Pure: no database or network access.
 """
 from __future__ import annotations
@@ -18,7 +22,7 @@ from statistics import median
 
 from .local_day import local_day, local_today
 
-MODEL_VERSION = "training-stress-v2"
+MODEL_VERSION = "training-stress-v3"
 BASELINE_DAYS = 56
 REFERENCE_DAYS = 84
 ESTIMATED_RPE = 5.0
@@ -47,32 +51,40 @@ def default_fraction(reps: int, rpe: float) -> float | None:
 
 def empty_score() -> dict:
     return {"total": 0.0, "peripheral": 0.0, "central": 0.0,
-            "sets": 0, "estimated_sets": 0, "skipped_sets": 0}
+            "sets": 0, "estimated_sets": 0, "skipped_sets": 0, "unrated_sets": 0}
 
 
 def session_score(sets: list[dict], reference_e1rm: float | None = None) -> dict:
     return score_session_sets(sets, reference_e1rm)[0]
 
 
-def _usable_sets(sets: list[dict]) -> tuple[list[tuple], int]:
-    """(weight, reps, rpe, estimated, index) for each scorable working set, plus the skipped count."""
-    usable, skipped = [], 0
+def _usable_sets(sets: list[dict]) -> tuple[list[tuple], int, int]:
+    """(weight, reps, rpe, estimated, index) for each scorable working set, plus the skipped and unrated counts.
+
+    weight is None for a bodyweight set scored from reps and RPE alone."""
+    usable, skipped, unrated = [], 0, 0
     for index, s in enumerate(sets):
         if s.get("type", s.get("set_type")) == "warmup":
             continue
         weight, reps, rpe = s.get("weight_kg"), s.get("reps"), s.get("rpe")
+        bodyweight = bool(s.get("bodyweight"))
+        if bodyweight and rpe is None and isinstance(reps, int) and not isinstance(reps, bool) and reps > 0:
+            unrated += 1
+            continue
         rpe = ESTIMATED_RPE if rpe is None else rpe
-        if (not isinstance(weight, (int, float)) or not math.isfinite(weight) or weight <= 0
+        no_load = bodyweight and weight is None
+        if ((not no_load and (not isinstance(weight, (int, float)) or not math.isfinite(weight) or weight <= 0))
                 or not isinstance(reps, int) or isinstance(reps, bool) or reps <= 0
                 or not isinstance(rpe, (int, float)) or not math.isfinite(rpe) or not 0 <= rpe <= 10
                 or default_fraction(reps, rpe) is None):
             skipped += 1
             continue
         usable.append((weight, reps, rpe, s.get("rpe") is None, index))
-    return usable, skipped
+    return usable, skipped, unrated
 
 
 def _anchor(usable: list[tuple]) -> tuple | None:
+    usable = [s for s in usable if s[0] is not None]
     # Ties: higher RPE, then fewer reps. Deterministic under set reordering.
     return max(usable, key=lambda s: (s[0], s[2], -s[1])) if usable else None
 
@@ -107,20 +119,21 @@ def score_session_sets(sets: list[dict], reference_e1rm: float | None = None) ->
     """
     out = empty_score()
     contributions = [None] * len(sets)
-    usable, out["skipped_sets"] = _usable_sets(sets)
+    usable, out["skipped_sets"], out["unrated_sets"] = _usable_sets(sets)
     if not usable:
         return out, contributions
     e1rm = _anchor_e1rm(usable)
-    if (isinstance(reference_e1rm, (int, float)) and not isinstance(reference_e1rm, bool)
+    if (e1rm is not None and isinstance(reference_e1rm, (int, float)) and not isinstance(reference_e1rm, bool)
             and math.isfinite(reference_e1rm) and reference_e1rm > e1rm):
         e1rm = reference_e1rm
     for weight, reps, rpe, estimated, index in usable:
-        intensity = weight / e1rm
+        intensity = default_fraction(reps, rpe) if weight is None else weight / e1rm
         central = reps * 1e-6 * math.exp(CENTRAL_BETA * intensity)
         peripheral = PERIPHERAL_SCALE * intensity * sum(
             EFFORT_MULTIPLIER ** (rpe - 10 - j) for j in range(reps))
         contributions[index] = dict(total=(central + peripheral) / 2, central=central,
-                                   peripheral=peripheral, sets=1, estimated_sets=int(estimated), skipped_sets=0)
+                                   peripheral=peripheral, sets=1, estimated_sets=int(estimated), skipped_sets=0,
+                                   unrated_sets=0)
         out["central"] += central
         out["peripheral"] += peripheral
         out["sets"] += 1
@@ -284,7 +297,8 @@ def build_dashboard(entries: list[dict], *, now: datetime, days: int = 56) -> di
             groups[(entry.get("workout_id") or "", start)].append(entry)
     scored = _score_chronologically(groups)[0]
     # Warm-up-only workouts are not movement exposures; invalid working sets remain visible.
-    scored = [(key, sets, score) for key, sets, score in scored if score["sets"] or score["skipped_sets"]]
+    scored = [(key, sets, score) for key, sets, score in scored
+              if score["sets"] or score["skipped_sets"] or score["unrated_sets"]]
     sessions = [(key[1], score) for key, _, score in scored]
     current = _summary_from_sessions(sessions, empty_score(), now, now)
     current["next_day_load"] = _next_day_load(sessions, current["session"], now, now)

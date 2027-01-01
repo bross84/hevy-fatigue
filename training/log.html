@@ -809,14 +809,16 @@
   const setStressCells = new Map();
   function paintSetStress(templateId) {
     const state = stressStates.get(templateId), data = state && !state.pending && !state.error ? state.result : null;
+    const entries = data && data.preview.unrated_sets > 0 ? stressBody(templateId).preview_sets : [];
     let index = 0;
     for (const ex of draft.exercises.filter(e => e.template_id === templateId)) {
       for (const s of ex.sets) {
+        const entry = entries[index], unrated = !!entry && entry.reps > 0 && entry.rpe == null;
         const cell = setStressCells.get(s), score = data && data.preview_set_scores[index++];
         if (!cell) continue;
         cell.textContent = s.type === "warmup" ? "—" : data ? (score ? score.total.toFixed(2) : "—") : state && state.pending ? "…" : "—";
         cell.title = s.type === "warmup" ? "Warm-ups do not count toward stress" : score ?
-          (s.done ? "Checked set" : "Preview; check ✓ to confirm") + (score.estimated_sets ? " · Blank RPE estimated @5" : "") : "Enter a weight and reps to preview stress";
+          (s.done ? "Checked set" : "Preview; check ✓ to confirm") + (score.estimated_sets ? " · Blank RPE estimated @5" : "") : unrated ? "Add an RPE to count this set" : "Enter a weight and reps to preview stress";
       }
       const card = cardEls.get(ex.id), total = card && card.querySelector(".stress-total");
       if (total) {
@@ -900,8 +902,10 @@
     if (estimated || d.session.estimated_sets || w.estimated_sessions) box.append(el("p", "muted stress-extra",
       d.session.estimated_sets + " session sets estimated @5 · " + estimated + " in 28 days · " + w.estimated_sessions + " baseline sessions include estimates"));
     if (d.session.skipped_sets || d.rolling_28.skipped_sets) box.append(el("p", "muted stress-extra", "Incomplete: " + d.session.skipped_sets + " session sets and " + d.rolling_28.skipped_sets + " sets in 28 days could not be scored."));
+    const unrated = d.session.unrated_sets;
+    if (unrated > 0) box.append(el("p", "muted stress-extra", unrated + (unrated === 1 ? " bodyweight set with no RPE is not counted." : " bodyweight sets with no RPE are not counted.")));
     const details = el("details", "stress-extra"), summary = el("summary", null, "About these numbers");
-    details.append(summary, el("p", null, "Session stress previews all entered working sets. Only checked sets enter rolling totals and saved history. Rolling totals include checked sets once, dated when the session started. Blank RPEs are estimated @5. Session windows use 80–120% of the median prior session; elevated is above 120%, much higher above 150%. These describe workload, not recovery limits. Stress uses a separate default curve and does not change planned weights."));
+    details.append(summary, el("p", null, "Session stress previews all entered working sets. Only checked sets enter rolling totals and saved history. Rolling totals include checked sets once, dated when the session started. Blank RPEs are estimated @5, except bodyweight sets, which need an RPE to count. Pull-ups, dips and similar lifts include your body weight. Session windows use 80–120% of the median prior session; elevated is above 120%, much higher above 150%. These describe workload, not recovery limits. Stress uses a separate default curve and does not change planned weights."));
     box.append(details);
   }
 
@@ -3093,7 +3097,7 @@
           if (stUsual != null) stressUsual += stUsual;
           else baselineIncomplete = true;
         }
-        stressIncomplete ||= !d?.session.sets || d.session.skipped_sets > 0;
+        stressIncomplete ||= !d || (!d.session.sets && !d.session.unrated_sets) || d.session.skipped_sets > 0;
       }
       const today = bestSetToday(ex), last = ex.ref.state && ex.ref.state.found ? ex.ref.state.e1rm_lb : null;
       const toUnit = (lb) => u === "lb" ? Math.round(lb) : Math.round(lb / LB_PER_KG * 2) / 2;

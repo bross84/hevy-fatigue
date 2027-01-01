@@ -210,6 +210,8 @@
     top.append(metrics,el("p","note","Current session window "+windowText(c.window)+" · "+c.window.sessions+" prior sessions / 56 days"),
       el("p","note",c.days_since_last==null?"No scored history yet.":"Last trained "+c.days_since_last+" days ago · Updated "+date(data.as_of)),
       el("p","note",c.rolling_28.estimated_sets+" sets estimated @5 in 28 days · "+c.window.estimated_sessions+" baseline sessions contain estimates"));
+    const unrated=c.rolling_28.unrated_sets;
+    if(unrated>0)top.append(el("p","note",unrated+(unrated===1?" bodyweight set with no RPE was":" bodyweight sets with no RPE were")+" not counted in 28 days."));
     if(c.rolling_28.skipped_sets)top.append(el("p","error",c.rolling_28.skipped_sets+" sets could not be scored in 28 days; totals are incomplete."));
     if(latest)top.append(el("p","note","Latest session · "+date(latest.start_time)));
     box.append(top);
@@ -229,7 +231,7 @@
       for(const key of ["total","peripheral","central"])r.append(el("td",null,row.score.sets?fmt(row.score[key]):"—"));
       const band=el("td",null,windowText(row.window)); band.append(el("small",null,statuses[row.status]||row.status)); r.append(band);
       r.append(el("td",null,fmt(row.rolling_7.total)),el("td",null,fmt(row.rolling_28.total)));
-      const coverage=el("td",null,row.score.sets+" scored"); coverage.append(el("small",null,row.score.estimated_sets+" estimated @5"+(row.score.skipped_sets?" · "+row.score.skipped_sets+" unscored":""))); r.append(coverage); body.append(r);
+      const coverage=el("td",null,row.score.sets+" scored"); coverage.append(el("small",null,row.score.estimated_sets+" estimated @5"+(row.score.skipped_sets?" · "+row.score.skipped_sets+" unscored":"")+(row.score.unrated_sets?" · "+row.score.unrated_sets+" no RPE":""))); r.append(coverage); body.append(r);
     }
     table.append(caption,head,body); wrap.append(table); history.append(wrap); box.append(history);
   }

@@ -778,7 +778,7 @@ and a separate disclosure accepts the ID of an existing Hevy workout.
 `build_report` evidence, plus a top-level `stress_model` description and two
 limitation notes. It scores the sessions the report has already merged (exact
 local sets replace the matching import) with `training/stress_index.py`
-(`training-stress-v2`), so the coach, `/log` and `/stress` share one calculation.
+(`training-stress-v3`, see #394 below), so the coach, `/log` and `/stress` share one calculation.
 No Hevy request, database write or new table is involved; the module is pure.
 
 Older saved reports may carry earlier version tags for the same calculations; the old and new tags are paired in
@@ -797,7 +797,7 @@ the offset) and are treated as UTC; sessions with no start time are not scored.
 The window is the report's six months, so older history does not feed the 84-day
 reference. Imported Hevy sets carry no set type, so warm-ups cannot be separated
 there and local exact sets are more reliable; blank RPEs are estimated at 5 and
-counted. Report-day sessions are included even when their UTC start falls on the
+counted, except on bodyweight exercises, where an unrated set is not scored (#394). Report-day sessions are included even when their UTC start falls on the
 next day. Under context pressure per-session stress detail is dropped before the
 summary and the omission is recorded.
 
@@ -3348,7 +3348,7 @@ Tests: `tests/test_coaching_digest.py`, `tests/test_coaching.py`, `tests/test_da
 
 ## Bodyweight sets, and body weight in pull-ups and dips (2026-12-31, local; #392)
 
-Stress:
+Stress (the dashboard's own; the training stress index follows its own rules, see #394 below):
 - Every rated bodyweight lifting set is scored from RPE (or RIR) and reps alone. Body weight never changes a
   stress number, and unrated sets stay left out.
 - A rated set with no weight that the RPE chart cannot read (timed, or more than 30 reps) is not scored, and the
@@ -3376,7 +3376,7 @@ Body weight in volume and estimated max (`bodyweight_load.py`), for pull-ups, ch
   `bodyweight_lbs`; exercise metrics adds `includes_bodyweight`; session counts add `unscored_no_rpe`.
 
 Deliberately unchanged: saved and imported records (`weight_lbs`, `estimated_1rm`, Hevy payloads), recommendation
-history, the coach and its evidence, recoverable volume, the training side's stress index (#394), the fatigue
+history, the coach's loads, recoverable volume, the fatigue
 trial, the pattern and replay feeds, the Load trend tag (logged weight, since body-weight wobble would read as
 progress) and the Progress page's 14-day limit.
 
@@ -3392,7 +3392,8 @@ Tests: `tests/test_session_scoring.py`, `tests/test_bodyweight_load.py`, `tests/
 - Defaults are unchanged (the title rule in `bodyweight_load.kind`). Any can be removed and any other bodyweight
   exercise added. There are no percentages: full body weight, plus added weight or minus assistance.
 - Choices apply to past workouts too, and the weigh-in rules, the question and the switch work the same for every
-  chosen exercise. Stress is never affected.
+  chosen exercise. The dashboard's stress is never affected; since #394 the training stress index follows these
+  choices.
 - Only differences from the title rule are stored, in the host table `bodyweight_exercises` by upper-case exercise
   ID (`added`, `assisted`, `off`), so a rename keeps the choice. A full sync keeps them.
 - The list: `reps_only` and the bodyweight types, without cardio and band `reps_only` work
@@ -3444,3 +3445,24 @@ Rules:
   Sets with no RPE are still not scored, and workouts logged only in Hevy are unaffected.
 
 Tests: `tests/test_exact_rpe_stress.py`, `tests/test_local_first_import.py`.
+
+## Body weight in the training stress index (2027-01-01, local; #394)
+
+This is the training side's stress (Stress page, live stress and load on Log, the coach's stress figures), version
+`training-stress-v3`. The dashboard's stress is unchanged.
+
+- Lifts switched on in Settings -> Body weight in lifts are scored on body weight plus the added weight; assisted
+  ones on body weight minus the weight entered. With no weight entered, or a weight at or above body weight, an
+  assisted set is scored from reps and RPE alone.
+- Every other bodyweight exercise (push-ups, band versions and so on) is scored from reps and RPE alone, and any
+  weight entered is ignored. Reps-and-RPE sets never set the 84-day reference.
+- A bodyweight set with no RPE adds nothing (`unrated_sets`). Other lifts keep the RPE 5 estimate (#400).
+- Body weight is the 7-day average on the latest weigh-in on or before the workout's local day, at most 15 days old.
+  Nothing is asked and the workout-details answers are not used. With no usable weigh-in, or the switch off, the
+  switched-on lifts are scored from reps and RPE alone.
+- Past workouts are rescored, including the coach's figures. Nothing is stored and nothing typed changes: saved sets,
+  drafts, Hevy payloads, estimated maxes, TMs, suggested weights and the loads the coach sees are as logged. Saved
+  coach reports are not regenerated.
+- Code: `training/bodyweight_stress.py`, `bodyweight_load.StressKinds`, `host_history.bodyweight_kind` through
+  `training/host_reader.py`. Tests: `training/tests/test_bodyweight_stress.py`, `training/tests/test_stress_route.py`,
+  `tests/test_bodyweight_load.py`, `tests/test_coaching_stress.py`, `training/tests/test_log_set_stress.cjs`.

@@ -51,6 +51,8 @@ from . import hevy_links
 from . import session_review
 from . import session_advice
 from . import stress_index
+from .bodyweight_stress import prepare as prepare_bodyweight
+from .strength_score import smooth_body_weight
 from . import stress_service
 from . import mesocycles
 from . import program_setup
@@ -669,6 +671,7 @@ class StressScore(BaseModel):
     sets: int
     estimated_sets: int
     skipped_sets: int
+    unrated_sets: int = 0
 
 
 class StressWindow(BaseModel):
@@ -888,6 +891,15 @@ def _stress_history(template_id):
     return stress_service.history(template_id, lambda: _local_exercise_history(template_id)), None
 
 
+def _stress_bodyweight(template_id, merged):
+    """The exercise's bodyweight rule for stress and the weigh-ins it needs (#394). Read on every request, after
+    the history cache, so a Settings change shows at once."""
+    title = next((s["exercise_title"] for s in reversed(merged) if s.get("exercise_title")), None)
+    kind = host_reader.bodyweight_kind(template_id, title)
+    weigh_ins = body_weight.list_body_measurements() if kind in ("added", "assisted") else []
+    return kind, smooth_body_weight(weigh_ins)
+
+
 def _hevy_history_with_local(template_id):
     """Local history: Hevy-only workouts from the dashboard plus this app's own saved sets, with exact RPEs restored."""
     entries = set_log.with_local_saves(_local_exercise_history(template_id), template_id)
@@ -914,6 +926,8 @@ def _e1rm_by_session(template_id, entries):
 def movement_stress_history(exercise_template_id: str, days: int = Query(56, ge=0, le=3650)):
     entries, note = _stress_history(exercise_template_id)
     merged = stress_index.merge_history(entries, set_log.for_exercise(exercise_template_id))
+    kind, smoothed = _stress_bodyweight(exercise_template_id, merged)
+    merged = prepare_bodyweight(merged, kind, smoothed)
     return {"exercise_template_id": exercise_template_id, "history_note": note,
             **stress_index.build_dashboard(merged, now=datetime.now(timezone.utc), days=days)}
 
@@ -925,9 +939,13 @@ def preview_movement_stress(exercise_template_id: str, data: StressInput):
         raise HTTPException(status_code=422, detail="Session start must include a timezone.")
     entries, _note = _stress_history(exercise_template_id)
     merged = stress_index.merge_history(entries, set_log.for_exercise(exercise_template_id))
-    return stress_index.build_summary(merged, [s.model_dump() for s in data.sets],
-        now=datetime.now(timezone.utc), session_start=data.session_start,
-        preview_sets=[s.model_dump() for s in data.preview_sets] if data.preview_sets is not None else None)
+    kind, smoothed = _stress_bodyweight(exercise_template_id, merged)
+    now = datetime.now(timezone.utc)
+    def draft(sets):
+        return prepare_bodyweight([s.model_dump() for s in sets], kind, smoothed, start=data.session_start or now)
+    return stress_index.build_summary(prepare_bodyweight(merged, kind, smoothed), draft(data.sets),
+        now=now, session_start=data.session_start,
+        preview_sets=draft(data.preview_sets) if data.preview_sets is not None else None)
 
 
 @app.get("/log")

@@ -70,6 +70,19 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### Body weight in the training stress index (2027-01-01, local; #394)
+
+- No migration, setting or new table. Rollback is the previous image, which goes back to the old scores because
+  nothing is stored.
+- Windows with `PYTHONUTF8=1`: host 915 tests pass, logging 791 with the one `test_rest_alerts` error (#300), which
+  an untouched copy also has; all `.cjs` pass.
+- Docker: a temporary image built and started (dashboard, Log and Stress answered 200), then was removed. The test
+  suites were not run inside the image.
+- Mocked browser: 10 of 17 checks pass. The other 7 stop at the same lines on an untouched copy of the code.
+- A separate drive of the mocked preview at desktop width passed: the not-counted lines on the Stress page and Log, the
+  set tooltip and the Settings sentence.
+- Not run: the real Hevy account. Not checked: physical phone, deployed data.
+
 ### Stress counts RPEs that Hevy cannot store (2026-12-31, local; #231)
 
 - One additive nullable column, `workout_logs.exact_rpe`, and one setting, `exact_rpe_start`. No backfill. Rollback is
