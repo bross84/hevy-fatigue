@@ -64,7 +64,7 @@ Hevy Fatigue is a personal training load and fatigue monitoring dashboard. It sy
 
 | Table | Verified columns (PRAGMA) |
 |---|---|
-| `workout_logs` | `id`, `date`, `workout_title`, `exercise_title`, `set_number`, `workout_id`, `exercise_id`, `notes`, `weight_lbs`, `reps`, `rpe`, `rir`, `estimated_1rm`, `is_conditioning` |
+| `workout_logs` | `id`, `date`, `workout_title`, `exercise_title`, `set_number`, `workout_id`, `exercise_id`, `notes`, `weight_lbs`, `reps`, `rpe`, `rir`, `exact_rpe` (#231), `estimated_1rm`, `is_conditioning` |
 | `workout_sessions` | `id`, `hevy_workout_id`, `workout_date`, `workout_title`, `start_time`, `end_time`, `duration_minutes`, `modality`, `modality_confidence`, `verification_status`, `verified_at`, `srpe`, `created_at`, `updated_at`, `modality_note` |
 | `exercise_mappings` | `id`, `exercise_title`, `pct_quad_dom`, `pct_posterior`, `pct_upper_push`, `pct_upper_pull`, `pct_arms` (#253), `source`, `is_reviewed`, `is_conditioning` (`pattern` string is not stored; label is derived at runtime from `pct_*` columns) |
 | `exercise_canonical` | `exercise_id`, `canonical_title`, `created_at`, `updated_at` |
@@ -2037,8 +2037,8 @@ owner approved the mockup before building.
 - Import: `workout_sessions.description` (added by `init_db`) stores Hevy's workout description, and
   `workout_logs.notes` now stores each exercise's notes. Both apply to workouts imported from now on.
   A full sync fills older ones.
-- Known gap, unchanged by this change: stress reads Hevy's RPEs, so a set rated below 6 (or 6.5) in the
-  app shows "did 5.5" here but still counts as unrated for stress.
+- Known gap, closed by #231 (2026-12-31) for new workouts: stress read Hevy's RPEs, so a set rated below 6 (or 6.5)
+  in the app showed "did 5.5" here but counted as unrated for stress. Earlier workouts still do.
 
 ## Local-first workouts: this app saves first, Hevy keeps a backup (2026-12-05, local; #145 Phase 1)
 
@@ -3423,3 +3423,24 @@ Tests: `tests/test_bodyweight_load.py`, `tests/test_bodyweight_exercises.py`, `t
   way to ship them.
 
 Tests: `training/tests/test_exercise_picture_slots_ui.cjs`.
+
+## Stress counts RPEs that Hevy cannot store (2026-12-31, local; #231)
+
+Decisions:
+
+- Every rated set counts toward stress at its exact RPE. This covers what Hevy drops: below 6, and 6.5.
+- Going forward only. Earlier workouts are not recounted, including by a Force Full Sync, so stress is expected to run
+  higher than older history for a few weeks.
+- Estimated maxes, the session RPE feel check and what is sent to Hevy are unchanged.
+- Average RPE (Show Details and the coach's workout summary) includes the exact values for new workouts.
+
+Rules:
+
+- `workout_logs.rpe` is unchanged. The separate, nullable `workout_logs.exact_rpe` is filled only when `rpe` is empty,
+  the workout is dated on or after the app setting `exact_rpe_start`, and the logger has an RPE above 0 for the set.
+- `exact_rpe_start` is written once, at the first start of this version: today, or tomorrow when a workout saved in the
+  app is already dated today.
+- Only stress and average RPE read `exact_rpe` (`session_scoring.effective_rpe`), including sets with no weight (#392).
+  Sets with no RPE are still not scored, and workouts logged only in Hevy are unaffected.
+
+Tests: `tests/test_exact_rpe_stress.py`, `tests/test_local_first_import.py`.

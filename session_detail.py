@@ -46,8 +46,9 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
             e1rm = calculate_e1rm(counted, reps, s.rpe, s.rir)
         set_volume = weight * reps
         total_volume += set_volume
-        if s.rpe is not None:
-            rpe_values.append(float(s.rpe))
+        rpe = session_scoring.effective_rpe(s)
+        if rpe is not None:
+            rpe_values.append(float(rpe))
 
         title = s.exercise_title or "Unknown exercise"
         agg = exercise_rollup.setdefault(title, {
@@ -71,8 +72,8 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
         agg["top_weight"] = max(float(agg["top_weight"]), weight)
         if e1rm is not None:
             agg["top_e1rm"] = max(float(e1rm), agg["top_e1rm"] or 0.0)
-        if s.rpe is not None:
-            agg["rpe_values"].append(float(s.rpe))
+        if rpe is not None:
+            agg["rpe_values"].append(float(rpe))
 
         set_rows.append({
             "id": s.id,
@@ -80,7 +81,7 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
             "set_number": s.set_number,
             "weight_lbs": s.weight_lbs,
             "reps": s.reps,
-            "rpe": s.rpe,
+            "rpe": rpe,
             "rir": s.rir,
             "notes": s.notes,
         })
@@ -157,19 +158,19 @@ def build(db: Session, session_row, *, conditioning_scale) -> dict:
 
     if detail_type in {"strength", "hypertrophy"}:
         central = sum(
-            get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
+            get_set_central_stress(s.weight_lbs, s.reps, session_scoring.effective_rpe(s), s.rir, s.exercise_title, db, bodyweight=bodyweight)
             for s in stress_sets
         )
         peripheral = sum(
-            get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
+            get_set_peripheral_stress(s.weight_lbs, s.reps, session_scoring.effective_rpe(s), s.rir, s.exercise_title, db, bodyweight=bodyweight)
             for s in stress_sets
         )
         # Per exercise, from the same per-set scoring as the session totals: rated sets only, no session-RPE feel
         # adjustment, so the exercises' central stress can differ slightly from the session's.
         by_title = {}
         for s in stress_sets:
-            c = get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
-            p = get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
+            c = get_set_central_stress(s.weight_lbs, s.reps, session_scoring.effective_rpe(s), s.rir, s.exercise_title, db, bodyweight=bodyweight)
+            p = get_set_peripheral_stress(s.weight_lbs, s.reps, session_scoring.effective_rpe(s), s.rir, s.exercise_title, db, bodyweight=bodyweight)
             row = by_title.setdefault(s.exercise_title or "Unknown exercise", [0.0, 0.0, 0])
             row[0] += c
             row[1] += p

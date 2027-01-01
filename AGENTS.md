@@ -11,8 +11,10 @@ rollback instructions are in docs/release-and-rollback.md.
   sqlite3 and RACKBOOK_DB_PATH, mounted at /training. Never merge their tables or
   assign the logging path to DB_PATH. Startup must explicitly initialize both.
 - Preserve host daily/pattern models and Hevy-imported inputs. Exact local RPEs
-  belong only to logging. Same-day cutoff, missing-data rules and trial model
-  timing remain unchanged. Never regenerate frozen trial records.
+  belong to logging, with one exception (#231): `workout_logs.exact_rpe` holds the ones
+  Hevy cannot store, from the `exact_rpe_start` day on, for stress and average RPE only.
+  Never use it for estimated maxes, the feel check or Hevy. Same-day cutoff,
+  missing-data rules and trial model timing remain unchanged. Never regenerate frozen trial records.
 - credentials.py owns active Hevy credentials, encryption and fallback behavior.
   Keep the host key with host encrypted settings. Do not copy credentials into
   logging storage or print keys/encrypted values/key-file contents.

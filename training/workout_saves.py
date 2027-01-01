@@ -301,7 +301,8 @@ def _local_effects(conn, payload, ts_rows, key, client_id):
 
 def host_workout(key, payload, body):
     """The saved workout shaped like a Hevy workout, for the dashboard. It carries the RPE from the frozen Hevy body
-    (never the exact local RPE, which belongs only to logging)."""
+    (never the exact local RPE; one Hevy cannot store reaches the dashboard separately, through
+    importer.logged_exact_rpes)."""
     workout = body['workout']
     titles = {}
     for exercise in payload.get('exercises') or []:

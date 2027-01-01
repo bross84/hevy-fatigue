@@ -184,6 +184,18 @@ Deterministic plan/TS/payload validation failures for UUID callers are journaled
 the local commit. Field-level request validation occurs before route execution. Missing credentials
 no longer block a save; the backup waits as `queued` ("Add the Hevy key in Settings").
 
+## Exact RPEs on the dashboard (#231)
+
+`importer.logged_exact_rpes` reads `logged_sets` (`set_type`, `reps`, `rpe`, in row order) for one record key through a
+read-only connection; any error or no rows means none. `apply_workout` uses it for workouts dated on or after
+`exact_rpe_start`, so every path that writes the dashboard copy (save, catch-up, relink, full-sync replay, accepted Hevy
+edit) gets the same result. The logger commits `logged_sets` before each of them.
+
+Sets are matched by position across the whole workout, warm-ups included, not by set number or exercise ID, which can
+differ between the two copies. Nothing is taken unless both copies have the same number of sets, and each value also
+needs the same set type and reps. Weight is not compared, because pound uploads are rounded. The value goes to
+`workout_logs.exact_rpe` only when the incoming RPE is empty; the body sent to Hevy is unchanged.
+
 ## Verification commands
 
 ```powershell
