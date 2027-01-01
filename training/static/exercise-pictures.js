@@ -1,9 +1,10 @@
 /* The app's own exercise pictures (#192): which exercises have them, the start-to-finish loop, and the
- * browser-side resizing for the upload page. All requests go through trainingUrl. */
+ * browser-side resizing, and the slots for adding pictures on the Exercises page. All requests go through trainingUrl. */
 const ExercisePictures = (() => {
   const FULL = 720, CARD = 320, PROBE = 180, SOURCE_MAX = 2160, QUALITY = 0.85;
   const DIFFERENCE = 24, MARGIN = 0.04;
-  let pictures = {}, used = {};
+  let pictures = {}, used = {}, loaded = false;
+  const listeners = [];   // told the exercise id after its pictures were saved or removed
 
   // Never throws: without an answer the pages keep what they had, or look as they did before pictures.
   async function load() {
@@ -11,7 +12,7 @@ const ExercisePictures = (() => {
       const response = await fetch(trainingUrl("/exercise-pictures"), { cache: "no-store" });
       if (!response.ok) return;
       const body = await response.json();
-      pictures = body.pictures || {}; used = body.usage || {};
+      pictures = body.pictures || {}; used = body.usage || {}; loaded = true;
     } catch (e) { /* keep the last index */ }
   }
 
@@ -112,7 +113,7 @@ const ExercisePictures = (() => {
   async function download(id) {
     const fetchOne = async (which) => {
       const response = await fetch(url(id, which), { cache: "no-store" });
-      if (!response.ok) throw new Error("The pictures could not be copied first, so nothing was removed.");
+      if (!response.ok) throw new Error("The current pictures could not be read, so nothing was changed.");
       const bytes = new Uint8Array(await response.arrayBuffer());
       let text = "";
       for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -131,12 +132,169 @@ const ExercisePictures = (() => {
   }
   async function save(id, images) {
     pictures[id] = await send(id, "PUT", { start: images.start, finish: images.finish, card: images.card });
+    for (const tell of listeners) tell(id);
   }
   async function remove(id) {
     await send(id, "DELETE");
     delete pictures[id];
     await load();   // a shipped picture comes back once the upload over it is gone
+    for (const tell of listeners) tell(id);
   }
 
-  return Object.freeze({ load, has, bundled, usage, url, loop, loopOf, figureBox, prepare, download, save, remove });
+  // ── The slots on the Exercises page ───────────────────────────────────────
+  // What someone is in the middle of, by exercise id. It is kept here because searching rebuilds the list around them.
+  const edits = new Map();
+  const editOf = (id) => {
+    if (!edits.has(id)) edits.set(id, { start: null, changing: false, busy: false, error: "", note: "", removed: null });
+    return edits.get(id);
+  };
+  const node = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const press = (cls, text, action) => {
+    const b = node("button", cls, text); b.type = "button"; b.addEventListener("click", action); return b;
+  };
+  function dropStart(edit) {
+    if (edit.start) URL.revokeObjectURL(edit.start.src);
+    edit.start = null;
+  }
+
+  // The JPEGs to store after a choice. Whatever was not chosen again keeps its stored picture, byte for byte.
+  async function combine(id, start, finish) {
+    const stored = has(id) ? await download(id) : null;
+    if (finish) {
+      const images = await prepare(start, finish);
+      if (!start && stored) images.start = stored.start;
+      return images;
+    }
+    return { ...stored, start: jpeg(scaled((await square(start)).canvas, FULL)), mismatch: false };
+  }
+
+  // Two files fill both slots: names with "start" and "finish" decide, otherwise the order given.
+  function sortFiles(slot, files) {
+    if (files.length < 2) return { [slot]: files[0] };
+    const [a, b] = files, reversed = /finish/i.test(a.name) || /start/i.test(b.name);
+    return reversed ? { start: b, finish: a } : { start: a, finish: b };
+  }
+
+  // Saves as soon as there is a finish picture. A start picture chosen first waits for it.
+  async function choose(id, slot, files) {
+    const edit = editOf(id);
+    if (!files.length || edit.busy) return;
+    const chosen = sortFiles(slot, files);
+    edit.busy = true; edit.error = edit.note = ""; draw(id);
+    try {
+      if (chosen.start && !chosen.finish && !has(id)) {
+        await square(chosen.start);   // refuse a file that is not a picture now, not at the finish picture
+        dropStart(edit);
+        edit.start = { file: chosen.start, src: URL.createObjectURL(chosen.start) };
+      } else {
+        const images = await combine(id, chosen.start || edit.start?.file || null, chosen.finish || null);
+        await save(id, images);
+        dropStart(edit);
+        edit.changing = false; edit.removed = null;
+        if (images.mismatch) edit.note = "These two pictures have different shapes, so the loop may jump.";
+      }
+    } catch (e) { edit.error = e.message; }
+    edit.busy = false; draw(id);
+  }
+
+  async function takeAway(id) {
+    const edit = editOf(id);
+    if (edit.busy) return;
+    edit.busy = true; edit.error = edit.note = ""; draw(id);
+    try {
+      const images = await download(id);
+      await remove(id);
+      edit.removed = images; edit.changing = false;
+    } catch (e) { edit.error = e.message; }
+    edit.busy = false; draw(id);
+  }
+
+  async function putBack(id) {
+    const edit = editOf(id);
+    if (edit.busy) return;
+    edit.busy = true; edit.error = ""; draw(id);
+    try { await save(id, edit.removed); edit.removed = null; dropStart(edit); }
+    catch (e) { edit.error = e.message; }
+    edit.busy = false; draw(id);
+  }
+
+  function pickButton(id, slot, cls, label) {
+    const edit = editOf(id), wrap = node("div", "ex-pick");
+    const input = node("input"); input.type = "file"; input.accept = "image/*"; input.multiple = true; input.hidden = true;
+    input.addEventListener("change", () => choose(id, slot, [...input.files].slice(0, 2)));
+    const b = press(cls, label, () => input.click());
+    b.disabled = edit.busy;
+    b.addEventListener("dragover", (e) => { e.preventDefault(); b.classList.add("over"); });
+    b.addEventListener("dragleave", () => b.classList.remove("over"));
+    b.addEventListener("drop", (e) => {
+      e.preventDefault(); b.classList.remove("over");
+      choose(id, slot, [...e.dataTransfer.files].slice(0, 2));
+    });
+    wrap.append(b, input);
+    return [wrap, b];
+  }
+
+  function slotOf(id, slot, hint) {
+    const edit = editOf(id);
+    const src = slot === "start" && edit.start ? edit.start.src
+      : has(id) && (slot === "finish" || pictures[id].loop) ? url(id, slot) : null;
+    const [wrap, b] = pickButton(id, slot, "ex-slot", null);
+    if (src) { const img = node("img"); img.alt = ""; img.src = src; b.append(img); }
+    b.append(node("span", "ex-slot-name", (src ? "Replace " : "+ Add ") + slot), node("span", "ex-slot-hint", hint));
+    return wrap;
+  }
+
+  function fill(box, id) {
+    const edit = editOf(id), parts = [], actions = node("div", "ex-pic-actions");
+    if (has(id) && !edit.changing) {
+      parts.push(loop(id, box.dataset.title));
+      if (!pictures[id].loop) actions.append(pickButton(id, "start", "ex-pic-btn", "Add start")[0]);
+      const change = press("ex-pic-btn", "Change pictures", () => { edit.changing = true; edit.note = edit.error = ""; draw(id); });
+      change.disabled = edit.busy;
+      actions.append(change);
+    } else {
+      const slots = node("div", "ex-slots");
+      slots.append(slotOf(id, "finish", "hard position"), slotOf(id, "start", "optional"));
+      parts.push(slots);
+      if (has(id)) {
+        if (!bundled(id)) actions.append(press("ex-pic-btn", "Remove", () => takeAway(id)));
+        actions.append(press("ex-pic-btn", "Cancel", () => { edit.changing = false; edit.error = ""; draw(id); }));
+        for (const b of actions.children) b.disabled = edit.busy;
+      }
+    }
+    const status = node("p", "ex-pic-note"); status.setAttribute("role", "status");
+    if (edit.busy) status.textContent = "Saving…";
+    else if (edit.removed) status.append("Pictures removed. ", press("ex-pic-undo", "Undo", () => putBack(id)));
+    else if (edit.start) status.textContent = "Add the finish picture to save both.";
+    else status.textContent = edit.note;
+    const failed = node("p", "ex-pic-note ex-pic-error", edit.error); failed.setAttribute("role", "alert");
+    box.replaceChildren(...parts, actions, status, failed);
+  }
+
+  function draw(id) {
+    for (const box of document.querySelectorAll(".ex-pics")) {
+      if (box.dataset.id !== id) continue;
+      const focused = box.contains(document.activeElement);
+      fill(box, id);
+      if (focused) box.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
+    }
+  }
+
+  // An exercise's pictures, or empty slots to add them. Nothing until the index has loaded: empty slots would then
+  // invite someone to replace pictures they already have.
+  function editor(id, title) {
+    if (!id || !loaded) return null;
+    const box = node("div", "ex-pics");
+    box.dataset.id = id; box.dataset.title = title;
+    fill(box, id);
+    return box;
+  }
+
+  return Object.freeze({ load, has, bundled, usage, url, loop, loopOf, figureBox, prepare, download, save, remove, editor,
+    ready: () => loaded, onChange: (tell) => { listeners.push(tell); } });
 })();

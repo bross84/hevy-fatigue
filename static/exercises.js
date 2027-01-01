@@ -445,7 +445,9 @@ function filterAndRenderExerciseList() {
   }
 
   container.innerHTML = list.map(ex => `
+    <div class="exm-row">
     <div class="exm-card" onclick="loadExerciseDetail('${ex.exercise_id}')">
+      ${_exmThumb(ex.exercise_id, ex.title)}
       <div class="exm-card-left">
         <div class="exm-card-title">${ex.title || ex.exercise_id}</div>
         <div class="exm-card-meta">
@@ -455,8 +457,69 @@ function filterAndRenderExerciseList() {
       </div>
       <span class="exm-card-chevron">►</span>
     </div>
+    </div>
   `).join('');
+  for (const button of container.querySelectorAll('.exm-thumb')) {
+    if (button.dataset.id === _exmPicturesOpen) _exmShowPictures(button);
+  }
 }
+
+// ── Exercise pictures (#192) ──
+// Every exercise has a thumbnail: its picture, or an empty frame to add one. Clicking it opens the pictures right there.
+let _exmPicturesOpen = null;   // the one exercise in the list whose pictures are open
+
+function _exmThumbFace(id) {
+  if (ExercisePictures.has(id)) return `<img src="${escHtml(ExercisePictures.url(id, 'card'))}" alt="" loading="lazy">`;
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11M4 5v14h15v-9M4 16l4-4 4 4 3-3 4 4M19 3v6M16 6h6"/></svg>';
+}
+
+function _exmThumb(id, title) {
+  if (!ExercisePictures.ready()) return '';   // without the list of pictures, an empty frame could be wrong
+  const label = `${ExercisePictures.has(id) ? 'Pictures of' : 'Add pictures of'} ${title || id}`;
+  return `<button type="button" class="exm-thumb${ExercisePictures.has(id) ? '' : ' empty'}" data-id="${escHtml(id)}" data-title="${escHtml(title || id)}"
+    aria-expanded="false" aria-label="${escHtml(label)}" title="${escHtml(label)}" onclick="toggleExercisePictures(event, this)">${_exmThumbFace(id)}</button>`;
+}
+
+function _exmHost(button) { return button.closest('.exm-row, .exm-detail-pictures'); }
+
+function _exmShowPictures(button) {
+  const box = ExercisePictures.editor(button.dataset.id, button.dataset.title);
+  if (!box) return;
+  _exmHost(button).append(box);
+  button.setAttribute('aria-expanded', 'true');
+}
+
+function _exmHidePictures(button) {
+  _exmHost(button).querySelector('.ex-pics')?.remove();
+  button.setAttribute('aria-expanded', 'false');
+}
+
+function toggleExercisePictures(event, button) {
+  event.stopPropagation();   // the row around it opens the exercise
+  const wasOpen = button.getAttribute('aria-expanded') === 'true';
+  const inList = Boolean(button.closest('#exm-list'));
+  if (inList) document.querySelectorAll('#exm-list .exm-thumb[aria-expanded="true"]').forEach(_exmHidePictures);
+  else if (wasOpen) _exmHidePictures(button);
+  if (inList) _exmPicturesOpen = wasOpen ? null : button.dataset.id;
+  if (!wasOpen) _exmShowPictures(button);
+}
+
+ExercisePictures.onChange(id => {
+  document.querySelectorAll('.exm-thumb').forEach(button => {
+    if (button.dataset.id !== id) return;
+    const has = ExercisePictures.has(id);
+    const label = `${has ? 'Pictures of' : 'Add pictures of'} ${button.dataset.title}`;
+    button.classList.toggle('empty', !has);
+    button.innerHTML = _exmThumbFace(id);
+    button.title = label;
+    button.setAttribute('aria-label', label);
+  });
+});
+
+// A picture dropped beside its slot must not replace the page.
+for (const type of ['dragover', 'drop']) window.addEventListener(type, event => {
+  if (event.dataTransfer?.types?.includes('Files')) event.preventDefault();
+});
 
 async function loadExerciseMetrics(filter) {
   const list = document.getElementById('exm-list');
@@ -471,6 +534,7 @@ async function loadExerciseMetrics(filter) {
 
   try {
     const q = `filter=${encodeURIComponent(filter)}`;
+    const pictures = ExercisePictures.load();   // never fails; without an answer the list just has no thumbnails
     let res = await fetch(`/api/exercises/metrics?${q}`);
     if (res.status === 404) {
       // Fallback for deployments still exposing the legacy singular route.
@@ -478,6 +542,7 @@ async function loadExerciseMetrics(filter) {
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    await pictures;
     _exmAllExercises = data.exercises || [];
 
     const total = _exmAllExercises.length;
@@ -711,6 +776,7 @@ async function loadExerciseDetail(exerciseId, windowDays = 0) {
   `).join('');
 
   content.innerHTML = `
+    <div class="exm-detail-pictures">${_exmThumb(exerciseId, data.title)}</div>
     <div class="exm-detail-header">
       <div class="exm-detail-title">${data.title || exerciseId}</div>
       <div class="exm-detail-last">${_exmDaysLabel(data.last_trained_days_ago)}</div>

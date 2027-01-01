@@ -70,6 +70,20 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### Exercise thumbnails on the Exercises page (2026-12-31, local; follow-up to #192)
+
+- Page code only: no migration, setting, route or schema change. Raised versions: `exercise-pictures.js?v=3` and
+  `.css?v=2` (dashboard, Log, Exercise Pictures), `exercises.js?v=3`, `dashboard.css?v=6`. Rollback is the previous
+  image; pictures already added stay and still show in Log.
+- Windows with `PYTHONUTF8=1`: host 887 tests pass, logging 771 with the one `test_rest_alerts` error (#300), all `.cjs`
+  pass, including the new `test_exercise_picture_slots_ui.cjs`. One page-asset test follows the raised `?v=` numbers.
+- Docker: the dev copy (port 8136, Hevy writes off) was rebuilt on its existing volumes, started and served the new
+  files. No picture was added to it. The test suites were not run inside the image.
+- A drive of the mocked preview at 375px dark and 1280px light passed: a thumbnail on every row, add both pictures, the
+  thumbnail updating, one row open at a time, search keeping it open, the exercise's own page, change, remove, no
+  sideways overflow.
+- The other mocked browser checks were not run on this version. Not checked: physical phone, deployed data.
+
 ### Choose which bodyweight exercises count body weight (2026-12-31, local; #396)
 
 - Adds the host table `bodyweight_exercises` at startup; no other migration. Rollback is the previous image, which

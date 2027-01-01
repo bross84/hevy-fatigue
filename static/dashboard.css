@@ -3216,3 +3216,19 @@ body.ai-open main {
 @media(prefers-reduced-motion:reduce) {
   .host-workspace .pattern-gauge-fill,.host-workspace .nav-tab { transition:none; }
 }
+
+/* A picture thumbnail on every exercise; the empty frame adds one. The pictures open under the row. */
+.exm-thumb {
+  flex: none; width: 56px; height: 56px; padding: 0; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 8px; background: #dbdbdb; cursor: pointer;
+}
+.exm-thumb.empty { border-style: dashed; background: var(--bg); color: var(--muted); }
+.exm-thumb:hover, .exm-thumb[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.exm-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.exm-thumb svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.exm-detail-pictures .exm-thumb { width: 96px; height: 96px; margin-bottom: 12px; }
+#tab-exercise-metrics .ex-pics { --line: var(--border); --soft: var(--bg); --accent-soft: var(--accent-sub); max-width: 300px; margin: 8px 0 12px; }
+#tab-exercise-metrics .ex-pics button { font: inherit; font-size: 13px; cursor: pointer; }
+#tab-exercise-metrics .ex-pic-btn { padding: 5px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--text); }
+#tab-exercise-metrics .ex-pic-btn:hover { border-color: var(--accent); color: var(--accent); }
