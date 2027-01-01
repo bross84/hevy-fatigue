@@ -165,7 +165,7 @@ class PatternReportTests(TestCase):
         self.assertAlmostEqual(session_total * .4, current['knee']['total'], places=1)
         self.assertAlmostEqual(session_total * .6, current['hip']['total'], places=1)
         self.assertEqual(1., block['reviewed_share'])
-        self.assertEqual('training-stress-v2', block['model_version'])
+        self.assertEqual('training-stress-v3', block['model_version'])
         self.assertEqual(coaching_stress.PATTERN_DESCRIPTION, block['description'])
         self.assertIn(coaching_stress.LIMITATIONS[-1], report['limitations'])
         self.assertEqual(before, self.path.read_bytes())

@@ -14,6 +14,7 @@ from datetime import datetime
 from sqlalchemy import func
 
 from database import ExerciseMapping, SessionLocal, WorkoutLog, WorkoutSession
+import bodyweight_load
 import muscle_groups
 
 LB_PER_KG = 2.20462
@@ -81,6 +82,19 @@ def exercise_history(hevy_ids):
                  'workout_start_time': _iso(s.start_time, _day_start(s)), 'workout_end_time': _iso(s.end_time),
                  'exercise_template_id': r.exercise_id, 'set_type': 'normal',
                  'weight_kg': _kg(r.weight_lbs), 'reps': r.reps, 'rpe': _rpe(r)} for r, s in found]
+
+
+def bodyweight_kind(exercise_ids, title):
+    """The training-stress rule for an exercise filed under any of these IDs (#394), or None. With no title, the
+    latest one logged under them."""
+    ids = [i for i in exercise_ids if i]
+    with SessionLocal() as db:
+        if not title and ids:
+            row = (db.query(WorkoutLog.exercise_title).filter(WorkoutLog.exercise_id.in_(ids))
+                   .order_by(WorkoutLog.date.desc(), WorkoutLog.id.desc()).first())
+            title = row.exercise_title if row else None
+        kinds = bodyweight_load.stress_kinds(db)
+        return next((found for found in (kinds.kind(title, i) for i in ids) if found), None)
 
 
 def mapping_status(titles):

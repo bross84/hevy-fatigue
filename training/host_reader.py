@@ -105,6 +105,25 @@ def hevy_only_history(template_id: str) -> list[dict[str, Any]]:
     return [dict(r, exercise_template_id=template_id) for r in rows if r.get('workout_id') not in linked]
 
 
+def bodyweight_kind(template_id: str, title: str | None = None) -> str | None:
+    """The training-stress rule for an exercise record key (#394): 'added', 'assisted', 'partial' or None. Without
+    the host's answer, a library bodyweight exercise is 'partial' (reps and RPE alone)."""
+    with closing(get_db()) as conn:
+        titles = local_exercises.bodyweight_titles(conn)
+        hevy_id = local_exercises.hevy_id_for_key(conn, template_id)
+    library = titles.get(template_id.upper())
+    fallback = 'partial' if library is not None else None
+    if _provider is None:
+        return fallback
+    ids = [template_id] + ([hevy_id] if hevy_id and hevy_id != template_id else [])
+    try:
+        return _provider.bodyweight_kind(ids, library or title)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).error('Could not read the bodyweight rule from the dashboard data')
+        return fallback
+
+
 def muscle_split_status(titles: list[str]) -> dict[str, str]:
     """{'title lowercased': 'set'|'fallback'|'unmapped'} from the host's exercise mapping
     cards (#342), for the microcycle-setup missing-split note. Empty with no host registered

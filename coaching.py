@@ -7,6 +7,7 @@ import json
 import sqlite3
 from statistics import median
 
+import bodyweight_load
 import coaching_digest
 import coaching_equipment
 import coaching_microcycles
@@ -14,7 +15,9 @@ import coaching_outcomes
 import coaching_progress
 import coaching_stress
 from exercise_metrics import load_trend, trend_window_start
+import training_integration
 from training import plan_changes, plan_proposals, weekly_summary
+from training.strength_score import smooth_body_weight
 from sqlalchemy import text
 from database import (WorkoutLog, WorkoutSession, DailyReadiness, ExerciseMapping,
                       CoachingConversation, CoachingTurn)
@@ -764,7 +767,8 @@ def build_report(db, *, today=None, monitoring_context=None, context_limit=None,
                     entry.setdefault('title',movement['title'])
                     entry['in_saved_plan']=True
     known_movements=[dict(exercise_template_id=k,**v) for k,v in sorted(known.items(),key=lambda x:(x[1]['last_date'] or '',x[0]),reverse=True)][:KNOWN_MOVEMENTS]
-    scored_stress=coaching_stress.attach(exercises,ordered,today)
+    scored_stress=coaching_stress.attach(exercises,ordered,today,bodyweight_load.stress_kinds(db),
+                                         smooth_body_weight(training_integration.weigh_ins()))
     pattern_stress_index=coaching_stress.pattern_rollup(
         scored_stress,exercises,coaching_stress.mapping_table(db.query(ExerciseMapping).all()),today)
     progress_summary=coaching_progress.attach(exercises,ordered,today)

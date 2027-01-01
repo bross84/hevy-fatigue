@@ -58,6 +58,17 @@ class BodyweightCatalogTests(unittest.TestCase):
         self.assertEqual({e['title']: e['id'] for e in self.catalog()},
                          {'Made Here': 'mine', 'Made Here, not in Hevy': 'waiting', 'Push Up': 'H2'})
 
+    def test_stress_titles_include_bands_and_both_ids(self):
+        self.add('a', 'Pull Up (Band)', 'reps_only', 'h-band', equipment='resistance_band')
+        self.add('b', 'Jumping Jack', 'reps_only', 'h-jack', muscle='cardio')
+        self.add('c', 'Squat', 'weight_reps', 'h-squat')
+        self.add('mine', 'Made Here', 'bodyweight_reps', 'h-mine')
+        self.made_here('mine')
+        self.add('waiting', 'Not In Hevy', 'bodyweight_assisted')
+        self.assertEqual(local_exercises.bodyweight_titles(self.conn),
+                         {'A': 'Pull Up (Band)', 'H-BAND': 'Pull Up (Band)', 'MINE': 'Made Here',
+                          'H-MINE': 'Made Here', 'WAITING': 'Not In Hevy'})
+
     def test_order_ignores_case(self):
         for identity, title in (('1', 'sit up'), ('2', 'Air Squat'), ('3', 'push up')):
             self.add(identity, title, 'reps_only', identity)

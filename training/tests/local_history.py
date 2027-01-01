@@ -8,6 +8,7 @@ class FakeHost:
         self.items = list(workouts)
         self.history = []
         self.asked = []
+        self.kind = None
 
     def workouts(self, limit):
         return sorted(copy.deepcopy(self.items), key=lambda w: w['start_time'], reverse=True)[:limit]
@@ -15,6 +16,9 @@ class FakeHost:
     def exercise_history(self, ids):
         self.asked.append(list(ids))
         return copy.deepcopy(self.history)
+
+    def bodyweight_kind(self, ids, title):
+        return self.kind
 
 
 def register(test, host=None):

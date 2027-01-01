@@ -3,7 +3,8 @@
 Pull-ups, chin-ups and dips count by default (the title rule in `kind`). The athlete can add any other bodyweight
 exercise or remove any of those in Settings; only the differences are stored, by exercise ID. A chosen exercise
 counts full body weight, plus added weight or minus assistance.
-Worked out when a page is read: nothing stored about a set changes, and stress never uses body weight.
+Worked out when a page is read: nothing stored about a set changes. The dashboard's stress never uses body weight;
+the training stress index does, by the rules in StressKinds (#394).
 Which weigh-in counts for a workout, in order:
 1. one dated the workout day (the 7-day average), automatically;
 2. for workouts before the `bodyweight_sets_start` day, the 7-day average at most 60 days old;
@@ -95,6 +96,23 @@ class Loads:
         sign = -1 if self.kind(title, exercise_id) == 'assisted' else 1
         total = state['weight_lbs'] + sign * (weight_lbs or 0)
         return total if total > 0 else None
+
+
+class StressKinds:
+    """Which training-stress rule an exercise follows (#394)."""
+    def __init__(self, loads, titles):
+        self.loads, self.titles = loads, titles
+
+    def kind(self, title, exercise_id=None):
+        chosen = self.loads.kind(title, exercise_id)
+        if chosen and self.loads.active:
+            return chosen
+        known = exercise_id and exercise_id.upper() in self.titles
+        return 'partial' if chosen or known or kind(title) else None
+
+
+def stress_kinds(db):
+    return StressKinds(current(db), training_integration.bodyweight_titles())
 
 
 def enabled(db):

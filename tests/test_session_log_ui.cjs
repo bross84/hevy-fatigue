@@ -127,7 +127,7 @@ async function answering(ok){
   const page=fs.readFileSync('static/index.html','utf8');
   assert.match(page,/Body weight in lifts<\/div>/);
   assert.match(page,/<input type="checkbox" id="bodyweight-lifts" onchange="saveBodyweightLifts\(this\)"[^>]*>\s*Count body weight in these exercises/);
-  assert.match(page,/Uses your weigh-ins for volume and estimated max\. Fatigue is not affected\./);
+  assert.match(page,/Uses your weigh-ins for volume, estimated max and training stress\. Dashboard fatigue is not affected\./);
   const settings=fs.readFileSync('static/settings.js','utf8');
   const a=settings.indexOf('async function loadBodyweightLifts'),b=settings.indexOf('// end: body weight in lifts');
   assert.ok(a>=0&&b>a,'missing settings functions');

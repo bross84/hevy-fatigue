@@ -62,6 +62,21 @@ def bodyweight_exercises():
         return []
 
 
+def bodyweight_titles():
+    """{upper-case exercise ID: title} of the library's bodyweight exercises, for training stress (#394).
+    {} when unavailable."""
+    if not _host_started:
+        return {}
+    try:
+        from training import local_exercises
+        from training.storage import get_db
+        with closing(get_db()) as conn:
+            return local_exercises.bodyweight_titles(conn)
+    except Exception:
+        logger.error('Could not read the bodyweight exercise titles')
+        return {}
+
+
 def monitoring_visible(workout_id):
     """A later normal/manual sync may have imported a previously delayed save."""
     if not _host_started or not workout_id:
