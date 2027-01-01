@@ -64,6 +64,30 @@ def logged_session_rpe(workout_id):
     return float(row[0]) if row else None
 
 
+def logged_exact_rpes(workout_id):
+    """(set_type, reps, rpe) for each set saved from the Log page, in order, read-only (#231).
+
+    Read from the training app's own database; a missing table or file means none.
+    """
+    if not workout_id:
+        return []
+    import sqlite3
+    from contextlib import closing
+    from training.config import database_path
+    try:
+        with closing(sqlite3.connect(database_path().as_uri() + '?mode=ro', uri=True, timeout=2)) as conn:
+            rows = conn.execute('SELECT set_type, reps, rpe FROM logged_sets WHERE hevy_workout_id=? ORDER BY id',
+                                (workout_id,)).fetchall()
+    except (sqlite3.Error, OSError):
+        return []
+    return [tuple(row) for row in rows]
+
+
+def _same_set(logged, set_data):
+    set_type, reps, _ = logged
+    return (set_type or 'normal') == (set_data.get('type') or 'normal') and (reps or 0) == (set_data.get('reps') or 0)
+
+
 def _fill_srpe_from_log(db, workout_id):
     """Give a session the Log's session RPE only when it has no sRPE; a dashboard value wins."""
     row = db.query(WorkoutSession).filter(WorkoutSession.hevy_workout_id == workout_id).first()
@@ -553,6 +577,14 @@ def apply_workout(db, workout, canonical_map, *, workout_key, source):
         (o.exercise_id, o.set_number): o
         for o in db.query(SetWeightOverride).filter(SetWeightOverride.workout_id == workout_id).all()
     }
+    # RPEs Hevy cannot store, matched to sets by position across the whole workout, warm-ups included (#231).
+    logged = []
+    if session_scoring.applies(workout_date, session_scoring.start_date(
+            db, database, session_scoring.EXACT_RPE_START_SETTING)):
+        logged = logged_exact_rpes(workout_id)
+        if len(logged) != sum(len(exercise.get('sets', [])) for exercise in exercises):
+            logged = []
+    position = -1
     for exercise in exercises:
         exercise_id = exercise.get('exercise_template_id')
         title = _resolve_canonical_title(
@@ -566,6 +598,7 @@ def apply_workout(db, workout, canonical_map, *, workout_key, source):
         exercise_notes = (exercise.get('notes') or '').strip() or None  # shown in the Session Log (#198)
 
         for set_data in exercise.get('sets', []):
+            position += 1
             if set_data.get('type') == 'warmup':
                 continue  # Skip warmup sets — working sets only
 
@@ -574,6 +607,11 @@ def apply_workout(db, workout, canonical_map, *, workout_key, source):
             reps = set_data.get('reps') or 0
             rpe = set_data.get('rpe')
             rir = set_data.get('rir')  # Reps in Reserve — Hevy may expose this field
+            exact_rpe = None
+            if rpe is None and logged and _same_set(logged[position], set_data):
+                value = logged[position][2]
+                if value is not None and value > 0:
+                    exact_rpe = value
 
             weight_lbs = round(weight_kg * 2.20462, 2) if weight_kg else None
             override = overrides.get((exercise_id, set_number))
@@ -606,6 +644,7 @@ def apply_workout(db, workout, canonical_map, *, workout_key, source):
                 reps=reps,
                 rpe=rpe,
                 rir=rir,
+                exact_rpe=exact_rpe,
                 estimated_1rm=e1rm,
                 is_conditioning=is_conditioning,
                 notes=exercise_notes,

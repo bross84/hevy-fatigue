@@ -70,6 +70,18 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### Stress counts RPEs that Hevy cannot store (2026-12-31, local; #231)
+
+- One additive nullable column, `workout_logs.exact_rpe`, and one setting, `exact_rpe_start`. No backfill. Rollback is
+  the previous image, which ignores both. Stress will run higher than older history for a few weeks.
+- Windows with `PYTHONUTF8=1`: host 907 tests pass, logging 771 with the one `test_rest_alerts` error (#300), all 85
+  `.cjs` pass. The deployment tests were not run separately. No existing assertion changed.
+- Docker: the dev copy (port 8136, Hevy writes off) was rebuilt on its existing volumes, started and served the
+  dashboard. Stress for its 321 past days was the same before and after. The test suites were not run inside the image.
+- A drive of the mocked preview passed: a workout with sets at 5, 6.5, 8 and one unrated showed 1 of 4 sets not scored
+  and an average RPE of 6.5. The other mocked browser checks were not run on this version.
+- Not run: the real Hevy account. Not checked: physical phone, deployed data.
+
 ### Exercise thumbnails on the Exercises page (2026-12-31, local; follow-up to #192)
 
 - Page code only: no migration, setting, route or schema change. Raised versions: `exercise-pictures.js?v=3` and

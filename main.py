@@ -300,6 +300,14 @@ def startup():
         # Rated sets with no weight add stress from the day this version first starts (#392).
         if _get_setting_value(db, session_scoring.BODYWEIGHT_START_SETTING) is None:
             _set_setting_value(db, session_scoring.BODYWEIGHT_START_SETTING, local_today().isoformat())
+        # Sets rated below what Hevy stores count at their exact RPE from this day (#231). A workout already saved
+        # in the app today starts it tomorrow, so a later full sync does not recount that workout.
+        if _get_setting_value(db, session_scoring.EXACT_RPE_START_SETTING) is None:
+            start = local_today()
+            if db.query(WorkoutSession.id).filter(WorkoutSession.source == 'app',
+                                                  WorkoutSession.workout_date == start).first():
+                start += timedelta(days=1)
+            _set_setting_value(db, session_scoring.EXACT_RPE_START_SETTING, start.isoformat())
         session_scoring.verify_retired_days(db, host_database)
         # Arms stress group (#253): once, move unreviewed auto-classified curls and triceps
         # isolation into Arms. Mappings reviewed by hand are never changed.

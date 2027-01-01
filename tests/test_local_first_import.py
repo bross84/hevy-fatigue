@@ -230,5 +230,98 @@ class LocalFirstImportTests(unittest.TestCase):
         ''')
 
 
+    # Sets rated below what Hevy stores keep their exact RPE for stress and average RPE (#231).
+
+    def test_a_low_rated_save_keeps_its_exact_rpe_beside_a_blank_hevy_rpe(self):
+        self.check(EXACT + textwrap.dedent('''
+            for rpe, stored, exact in ((5, None, 5), (6.5, None, 6.5), (8, 8, None)):
+                e = lift([(100, rpe)]); key = str(e.client_workout_id)
+                workout_saves.save(e)
+                assert rated(key) == [(stored, exact)], (rpe, rated(key))
+                assert hevy_copy(e)['exercises'][0]['sets'][0]['rpe'] == stored, hevy_copy(e)
+        '''))
+
+    def test_a_low_rated_set_has_the_same_estimated_max_as_one_with_no_rpe(self):
+        self.check(EXACT + textwrap.dedent('''
+            maxes = []
+            for rpe in (5, None):
+                e = lift([(100, rpe)]); key = str(e.client_workout_id)
+                workout_saves.save(e)
+                with SessionLocal() as db:
+                    maxes.append(db.query(WorkoutLog).filter(WorkoutLog.workout_id == key).one().estimated_1rm)
+            assert maxes[0] == maxes[1], maxes
+        '''))
+
+    def test_a_workout_dated_before_the_start_is_never_recounted(self):
+        self.check(EXACT + textwrap.dedent('''
+            set_start('2026-10-30')
+            e = lift([(100, 5)]); key = str(e.client_workout_id)
+            workout_saves.save(e)
+            assert rated(key) == [(None, None)], rated(key)
+            full_sync(HEVY)
+            assert rated(key) == [(None, None)], rated(key)
+        '''))
+
+    def test_each_exact_rpe_lands_on_its_own_set_and_survives_a_full_sync(self):
+        self.check(EXACT + textwrap.dedent('''
+            e = lift([(60, 4, 'warmup'), (100, 5), (100, 8), (100, 6.5), (100, None)]); key = str(e.client_workout_id)
+            workout_saves.save(e)
+            want = [(None, 5), (8, None), (None, 6.5), (None, None)]
+            assert rated(key) == want, rated(key)
+            full_sync(HEVY)
+            assert rated(key) == want, rated(key)
+        '''))
+
+    def test_an_accepted_hevy_edit_keeps_drops_or_replaces_the_exact_rpe(self):
+        self.check(EXACT + textwrap.dedent('''
+            e = lift([(100, 5)]); key = str(e.client_workout_id)
+            workout_saves.save(e); run_backup()
+            def edit(**changes):
+                copy = hevy_copy(e)
+                copy['exercises'][0]['sets'][0].update(changes)
+                sync_events([{'type': 'updated', 'workout': copy}])
+            edit(weight_kg=105, rpe=None)
+            assert logs(key)[0][0] == 105 and rated(key) == [(None, 5)], (logs(key), rated(key))
+            edit(weight_kg=105, reps=6, rpe=None)
+            assert rated(key) == [(None, None)], rated(key)
+            edit(weight_kg=105, reps=6, rpe=9)
+            assert rated(key) == [(9, None)], rated(key)
+        '''))
+
+    def test_archive_then_restore_keeps_the_exact_rpe(self):
+        self.check(EXACT + textwrap.dedent('''
+            e = lift([(100, 5)]); key = str(e.client_workout_id)
+            workout_saves.save(e)
+            with SessionLocal() as db:
+                training_integration.delete_workout(db, key)
+            with SessionLocal() as db:
+                assert training_integration.restore_workout(db, key)
+            assert rated(key) == [(None, 5)], rated(key)
+        '''))
+
+
+EXACT = '''
+import session_scoring
+from database import AppSetting
+
+def set_start(day):
+    with SessionLocal() as db:
+        db.query(AppSetting).filter_by(key=session_scoring.EXACT_RPE_START_SETTING).update({'value': day})
+        db.commit()
+
+def lift(sets):
+    built = [dict(weight_kg=s[0], reps=5, rpe=s[1], type=s[2] if len(s) > 2 else 'normal') for s in sets]
+    return training.WorkoutEntry(client_workout_id=uuid4(), title='ST Test', start_time='2026-10-29T10:00:00Z',
+        end_time='2026-10-29T11:00:00Z', exercises=[dict(exercise_template_id='sq', title='Squat', sets=built)])
+
+def rated(key):
+    with SessionLocal() as db:
+        rows = db.query(WorkoutLog).filter(WorkoutLog.workout_id == key).order_by(WorkoutLog.id)
+        return [(l.rpe, l.exact_rpe) for l in rows]
+
+set_start('2026-10-29')
+'''
+
+
 if __name__ == '__main__':
     unittest.main()

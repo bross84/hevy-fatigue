@@ -158,8 +158,8 @@ def calculate_stress_scores(
             continue
         if by_content and not session_scoring.is_scored(s, bodyweight):
             continue  # Unrated lifting sets are left out, never estimated (#201).
-        c = get_set_central_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
-        p = get_set_peripheral_stress(s.weight_lbs, s.reps, s.rpe, s.rir, s.exercise_title, db, bodyweight=bodyweight)
+        c = get_set_central_stress(s.weight_lbs, s.reps, session_scoring.effective_rpe(s), s.rir, s.exercise_title, db, bodyweight=bodyweight)
+        p = get_set_peripheral_stress(s.weight_lbs, s.reps, session_scoring.effective_rpe(s), s.rir, s.exercise_title, db, bodyweight=bodyweight)
         central    += c
         peripheral += p
         central_by_session[s.workout_id] = central_by_session.get(s.workout_id, 0.0) + c

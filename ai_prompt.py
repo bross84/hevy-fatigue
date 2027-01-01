@@ -173,7 +173,7 @@ def build(snapshot: dict, db: Session, today_date: date_type) -> str:
                         0.0,
                     ).label("total_volume"),
                     func.max(WorkoutLog.weight_lbs).label("top_weight"),
-                    func.avg(WorkoutLog.rpe).label("avg_rpe"),
+                    func.avg(func.coalesce(WorkoutLog.rpe, WorkoutLog.exact_rpe)).label("avg_rpe"),
                     func.min(WorkoutLog.id).label("first_log_id"),
                 )
                 .filter(WorkoutLog.workout_id == session.hevy_workout_id)

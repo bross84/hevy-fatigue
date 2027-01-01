@@ -60,6 +60,8 @@ class WorkoutLog(Base):
     reps: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     rpe: Mapped[Optional[float]] = mapped_column(Float, nullable=True)           # Rate of Perceived Exertion (0–10), logged in Hevy
     rir: Mapped[Optional[float]] = mapped_column(Float, nullable=True)           # Reps in Reserve — alternative to RPE; converted via RPE = 10 - RIR
+    # The logger's exact RPE when Hevy cannot store it (#231); stress and average RPE only.
+    exact_rpe: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     estimated_1rm: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     is_conditioning: Mapped[bool] = mapped_column(Boolean, default=False)
 
@@ -297,6 +299,12 @@ def init_db():
         turn_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(coaching_turns)")).fetchall()}
         if "failure" not in turn_columns:
             conn.execute(text("ALTER TABLE coaching_turns ADD COLUMN failure VARCHAR"))
+            conn.commit()
+
+        # The logger's exact RPE where Hevy cannot store it (#231): additive column, never backfilled.
+        log_columns = {row[1] for row in conn.execute(text("PRAGMA table_info(workout_logs)")).fetchall()}
+        if "exact_rpe" not in log_columns:
+            conn.execute(text("ALTER TABLE workout_logs ADD COLUMN exact_rpe FLOAT"))
             conn.commit()
 
         # Arms stress group (#253): additive columns; existing rows keep 0 / blank.

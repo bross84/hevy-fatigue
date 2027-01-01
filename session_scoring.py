@@ -10,6 +10,9 @@ From the day this version first starts (app setting `session_labels_retired_star
 - Verification and the modality label no longer matter for these days.
 - From the day `bodyweight_sets_start` (#392), a rated set with no weight adds stress from its
   RPE and reps alone. One the RPE chart cannot read (timed, or more than 30 reps) is not scored.
+- From the day `exact_rpe_start` (#231), a set saved in the app with an RPE that Hevy cannot store
+  (below 6, or 6.5) is rated at that exact value, held in `exact_rpe`. It counts toward stress and
+  average RPE only, never estimated maxes, the session RPE feel check or Hevy.
 Days before the start keep the label-based rules, so their stored numbers never change.
 """
 from datetime import date, datetime
@@ -19,6 +22,7 @@ from srpe_modifier import set_rpe
 
 START_SETTING = 'session_labels_retired_start'
 BODYWEIGHT_START_SETTING = 'bodyweight_sets_start'
+EXACT_RPE_START_SETTING = 'exact_rpe_start'
 
 
 def start_date(db, models, key=START_SETTING):
@@ -40,8 +44,15 @@ def is_lifting(row, conditioning_titles=frozenset()):
     return not (row.is_conditioning or row.exercise_title in conditioning_titles)
 
 
+def effective_rpe(row):
+    """The RPE that stress and average RPE use: the imported one, else the logger's exact one (#231)."""
+    return row.rpe if row.rpe is not None else getattr(row, 'exact_rpe', None)
+
+
 def is_rated(row):
-    return set_rpe(row) is not None
+    if set_rpe(row) is not None:
+        return True
+    return row.rpe is None and (getattr(row, 'exact_rpe', None) or 0) > 0
 
 
 def is_scored(row, bodyweight):
@@ -50,7 +61,10 @@ def is_scored(row, bodyweight):
         return False
     if row.weight_lbs or not bodyweight:
         return True
-    return bool(lookup_percentage(set_rpe(row), row.reps))
+    rpe = set_rpe(row)
+    if rpe is None:
+        rpe = effective_rpe(row)
+    return bool(lookup_percentage(rpe, row.reps))
 
 
 def conditioning_titles(db, models, titles):
