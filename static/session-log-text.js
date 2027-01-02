@@ -76,27 +76,11 @@ function statCell(label, value) {
   return `<div><div class="stat-label">${label}</div><div class="stat-value">${value}</div></div>`;
 }
 
-// Whether this workout's pull-ups, chin-ups and dips count body weight (#392), with the question when there
-// was no weigh-in that day. Buttons go on the first such exercise only: the answer covers the whole workout.
-function bodyweightLine(state, withButtons) {
-  if (!state || state.status === 'unavailable') return '';
+// Says that this workout's pull-ups, chin-ups and dips count body weight (#392); nothing when they do not.
+function bodyweightLine(state) {
+  if (!state || state.status !== 'included') return '';
   const lb = `${escHtml(fmt1(state.weight_lbs))} lb`;
-  const days = `${Number(state.days_old)} ${Number(state.days_old) === 1 ? 'day' : 'days'}`;
-  const button = (label, use) => `<button type="button" class="btn btn-secondary btn-sm" onclick="answerBodyweight(this, ${use})">${label}</button>`;
-  let text, buttons = '';
-  if (state.status === 'ask') {
-    text = `Last weigh-in: ${lb}, ${days} before this workout. Use it?`;
-    buttons = button('Yes', true) + button('No', false);
-  } else if (state.status === 'declined') {
-    text = 'Body weight not included';
-    buttons = button(`Use ${lb}`, true);
-  } else if (state.answered && Number(state.days_old) > 0) {
-    text = `E1RM and volume include body weight (${lb}, ${days} earlier)`;
-    buttons = button("Don't use", false);
-  } else {
-    text = `E1RM and volume include body weight (${lb})`;
-  }
-  return `<div class="session-exercise-notes session-bodyweight-note"><span>${text}</span>${withButtons ? buttons : ''}<span class="session-bodyweight-error" role="status"></span></div>`;
+  return `<div class="session-exercise-notes session-bodyweight-note"><span>E1RM and volume include body weight (${lb})</span></div>`;
 }
 
 // One block per exercise, one row per set (set number or W, weight and reps, RPE), then E1RM, volume,
@@ -131,14 +115,13 @@ function setList(detail) {
   if (!groups.length) return '<div class="session-detail-note">No set rows were imported for this session.</div>';
   const dash = '—';
   const num = (v, fmt) => v == null ? dash : fmt(v);
-  const firstLift = groups.findIndex(g => g.stats && g.stats.bodyweight_applies);
   return `<div class="session-set-list">${groups.map((g, i) => {
     const x = g.stats || {};
     const stress = x.stress || {};
     return `
     <div class="session-detail-exercise">
       <div class="session-detail-exercise-title">${i + 1}. ${escHtml(g.title || 'Unknown exercise')}</div>
-      ${x.bodyweight_applies ? bodyweightLine(detail.bodyweight, i === firstLift) : ''}
+      ${x.bodyweight_applies ? bodyweightLine(detail.bodyweight) : ''}
       ${x.notes ? `<div class="session-exercise-notes">${escHtml(x.notes)}</div>` : ''}
       <div class="session-set-rows">
         <div class="session-set-head"><span class="set-no">SET</span><span>WEIGHT (LB) × REPS</span><span class="set-rpe">RPE</span></div>

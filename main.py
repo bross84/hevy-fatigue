@@ -249,10 +249,6 @@ class SessionStatusUpdate(BaseModel):
     srpe: Optional[float] = Field(None, ge=0.0, le=10.0)
 
 
-class BodyweightAnswerInput(BaseModel):
-    use: bool
-
-
 class BodyweightLiftsInput(BaseModel):
     enabled: bool
 
@@ -2285,21 +2281,6 @@ class SetWeightUpdate(BaseModel):
     weight_lbs: float = Field(gt=0, le=2000)
 
 
-@app.put("/api/workout-sessions/{hevy_workout_id}/bodyweight")
-def put_workout_bodyweight(hevy_workout_id: str, data: BodyweightAnswerInput, db: Session = Depends(get_db)):
-    """Answer (or change the answer to) "use the last weigh-in?" for one workout (#392)."""
-    titles = (db.query(WorkoutLog.exercise_title, WorkoutLog.exercise_id)
-              .filter(WorkoutLog.workout_id == hevy_workout_id).distinct().all())
-    known = db.query(WorkoutSession.id).filter(WorkoutSession.hevy_workout_id == hevy_workout_id).first()
-    loads = bodyweight_load.current(db)
-    if not known or not any(loads.kind(row.exercise_title, row.exercise_id) for row in titles):
-        raise HTTPException(status_code=404, detail="No workout with a counted bodyweight exercise has that ID.")
-    try:
-        return bodyweight_load.answer(db, hevy_workout_id, data.use)
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-
-
 @app.get("/api/settings/bodyweight-lifts")
 def get_bodyweight_lifts(db: Session = Depends(get_db)):
     return {"enabled": bodyweight_load.enabled(db)}
@@ -2897,7 +2878,7 @@ def movements_session_trend(
     for log_row, session_row, display_title in rows:
         sid = session_row.hevy_workout_id
         counted[log_row.id] = loads.load(display_title or log_row.exercise_title, log_row.weight_lbs,
-                                         session_row.workout_date, sid, log_row.exercise_id)
+                                         session_row.workout_date, log_row.exercise_id)
         session_sets[sid].append(log_row)
         session_dates[sid] = session_row.workout_date
         if movement_title is None and display_title:
@@ -2979,8 +2960,7 @@ def movements_volume_trend(
     for log_row, session_row, display_title in rows:
         ws = session_row.workout_date - timedelta(days=session_row.workout_date.weekday())
         title = display_title or log_row.exercise_title
-        weight = loads.load(title, log_row.weight_lbs, session_row.workout_date, session_row.hevy_workout_id,
-                            log_row.exercise_id)
+        weight = loads.load(title, log_row.weight_lbs, session_row.workout_date, log_row.exercise_id)
         # A pull-up or dip set with no usable body weight counts for nothing (#392).
         if weight is not None or not loads.applies(title, log_row.exercise_id):
             weekly_volume[ws] += float(weight or 0) * int(log_row.reps or 0)

@@ -288,30 +288,6 @@ async function pullWorkoutFromHevy(btn) {
   }
 }
 
-// "Use the last weigh-in?" for this workout's pull-ups and dips (#392). Changes in place; no popup.
-async function answerBodyweight(btn, use) {
-  const card = btn.closest('.session-log-item');
-  const sessionId = card?.getAttribute('data-session-id');
-  const line = btn.closest('.session-bodyweight-note');
-  if (!sessionId || !line) return;
-  const buttons = line.querySelectorAll('button');
-  const note = line.querySelector('.session-bodyweight-error');
-  buttons.forEach(b => { b.disabled = true; });
-  note.textContent = '';
-  try {
-    const r = await fetch(`/api/workout-sessions/${encodeURIComponent(sessionId)}/bodyweight`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ use }),
-    });
-    const result = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(typeof result.detail === 'string' ? result.detail : 'Could not save that.');
-    delete sessionDetailCache[sessionId];
-    await _reloadSessionDetail(card, sessionId);
-  } catch (e) {
-    buttons.forEach(b => { b.disabled = false; });
-    note.textContent = e.message || 'Could not save that.';
-  }
-}
-
 async function _reloadSessionDetail(card, sessionId, message) {
   const wrap = card.querySelector('.session-detail-wrap');
   const [r, record] = await Promise.all([

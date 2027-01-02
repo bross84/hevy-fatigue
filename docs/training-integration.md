@@ -1229,7 +1229,8 @@ Mocked Edge checks at 375, 393, 430 and 1024 px confirmed centered targets and b
 
 Weigh-ins stay in the logging database (`body_measurements`). The host reads them only through
 `training_integration.weigh_ins()`, which returns `[]` before the host has started or when the read fails; the
-dashboard then shows logged weights. The host's answers per workout are in its own `bodyweight_choices` table.
+dashboard then shows logged weights. The host's `bodyweight_choices` table (answers saved before #401) is kept
+but no longer read.
 
 ### Exercise library read by the host (#396)
 

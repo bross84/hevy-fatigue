@@ -256,7 +256,7 @@ class ExerciseConflict(Base):
 
 
 # This part actually creates the file and tables when you run the script
-# --- "Use the last weigh-in?" answers for one workout (#392). Its own table so a full sync keeps them. ---
+# --- Saved "Use the last weigh-in?" answers (#392). No longer read (#401); the table is kept for rollback. ---
 class BodyweightChoice(Base):
     __tablename__ = "bodyweight_choices"
 
