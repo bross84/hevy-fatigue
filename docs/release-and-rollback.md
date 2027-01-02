@@ -70,6 +70,22 @@ network (`http://SERVER:8125`) and in a signed-in browser through Cloudflare.
 
 New entries go here, newest first.
 
+### One 15-day weigh-in rule for body weight, and no question (2027-01-01, local; #401)
+
+- No migration, setting or new table. Rollback is the previous image, which brings back the question, the saved answers
+  and the 60-day limit. The `bodyweight_choices` table and its rows are kept, unread.
+- Windows with `PYTHONUTF8=1`: host 912 tests pass, logging 791 with the one `test_rest_alerts` error (#300), all 85
+  `.cjs` pass. The deployment tests were not run separately.
+- Docker: a temporary image built and started (dashboard, Log and Docs answered 200, the removed route 404), then was
+  removed. The test suites were not run inside the image.
+- Mocked browser: 10 of 17 checks pass. The other 7 stop at the same lines on an untouched copy of the code.
+- A drive of the mocked preview at phone and desktop widths passed: a workout with pull-ups and dips showed the body
+  weight line with no buttons, and one 16 days after the weigh-in showed no line.
+- Docker: the dev copy (port 8136, Hevy writes off) was refreshed from the live databases, rebuilt on its existing
+  volumes and started. Read through its API, all 59 workouts with a chosen body weight lift follow the 15-day rule:
+  29 include body weight and 30 do not, 11 of those with a weigh-in 16 to 60 days earlier. Its screens were not opened.
+- Not checked: physical phone, the deployed app.
+
 ### Body weight in the training stress index (2027-01-01, local; #394)
 
 - No migration, setting or new table. Rollback is the previous image, which goes back to the old scores because

@@ -130,7 +130,7 @@ class BodyweightDetailTests(DetailOrderTests):
         self.assertEqual([40, 40, 35, 30, None], [s['weight_lbs'] for s in detail['sets']])
         self.assertEqual(detail['stress'], without['stress'])
         self.assertEqual([e['stress'] for e in detail['exercises']], [e['stress'] for e in without['exercises']])
-        self.assertEqual((detail['bodyweight']['status'], detail['bodyweight']['days_old']), ('included', 0))
+        self.assertEqual(detail['bodyweight']['status'], 'included')
 
     def test_push_ups_score_from_rpe_and_reps_alone(self):
         self.weigh()
@@ -138,21 +138,21 @@ class BodyweightDetailTests(DetailOrderTests):
         self.assertEqual((push['stress']['central'], push['stress']['peripheral']), (4.87, 8.55))
         self.assertEqual((push['total_volume'], push['bodyweight_lbs']), (0, None))
 
-    def test_unanswered_no_or_switch_off_keep_todays_numbers_and_yes_uses_the_offer(self):
-        self.weigh(days_before=4)
+    def test_a_weigh_in_counts_for_15_days_and_the_switch_off_keeps_todays_numbers(self):
+        for days_before in (4, 15):
+            self.weigh(days_before=days_before)
+            detail = self.detail()
+            pull = detail['exercises'][0]
+            self.assertEqual((pull['top_e1rm'], pull['total_volume'], pull['bodyweight_lbs']), (264.4, 4987, 171.5))
+        self.weigh(days_before=16)
         detail = self.detail()
         self.assert_todays_numbers(detail)
-        self.assertEqual(detail['bodyweight'], {'status': 'ask', 'weight_lbs': 171.5, 'days_old': 4, 'answered': False})
-        self.client.put('/api/workout-sessions/w3/bodyweight', json={'use': False})
-        self.assert_todays_numbers(self.detail())
-        self.client.put('/api/workout-sessions/w3/bodyweight', json={'use': True})
-        pull = self.detail()['exercises'][0]
-        self.assertEqual((pull['total_volume'], pull['bodyweight_lbs']), (round((40 + 40 + 35 + 30 + 4 * 171.5) * 6), 171.5))
+        self.assertEqual(detail['bodyweight']['status'], 'unavailable')
         self.client.put('/api/settings/bodyweight-lifts', json={'enabled': False})
+        self.weigh(days_before=4)
         off = self.detail()
         self.assert_todays_numbers(off)
         self.assertIsNone(off['bodyweight'])
-
 
     def pick(self, key, counts):
         self.db.add(database.BodyweightExercise(exercise_id=key.upper(), counts=counts))

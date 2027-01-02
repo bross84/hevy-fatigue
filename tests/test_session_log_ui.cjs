@@ -100,30 +100,9 @@ assert.ok(why({unscored_sets:2,unscored_no_rpe:0,lifting_sets:9})
   .includes("2 of 9 sets are not scored: 2 can't be read from the RPE chart (timed, or more than 30 reps)."));
 console.log('session log scoring sentence: ok');
 
-// #392: answering the body weight question, a failed answer, and the Settings switch.
-const answerSource=between('async function answerBodyweight','async function _reloadSessionDetail');
-async function answering(ok){
-  const note={textContent:''},buttons=[{disabled:false},{disabled:false}],seen=[],reloaded=[];
-  const line={querySelectorAll:()=>buttons,querySelector:()=>note};
-  const card={getAttribute:()=>'w3'};
-  const btn={closest:q=>q==='.session-log-item'?card:line};
-  const ctx=vm.createContext({JSON,encodeURIComponent,
-    fetch:async(url,o)=>{seen.push({url,method:o.method,body:JSON.parse(o.body),disabled:buttons.map(b=>b.disabled)});
-      return {ok,json:async()=>ok?{}:{detail:'No weigh-in to answer about.'}};},
-    _reloadSessionDetail:async(c,id)=>{reloaded.push(id);}});
-  vm.runInContext('var sessionDetailCache={w3:{}};'+answerSource,ctx);
-  await ctx.answerBodyweight(btn,true);
-  return {note,buttons,seen,reloaded,cache:ctx.sessionDetailCache};
-}
+// #392: the Settings switch. The body weight question is gone (#401).
+assert.ok(!fs.readFileSync('static/workouts.js','utf8').includes('answerBodyweight'));
 (async()=>{
-  const good=await answering(true);
-  assert.deepEqual(good.seen,[{url:'/api/workout-sessions/w3/bodyweight',method:'PUT',body:{use:true},disabled:[true,true]}]);
-  assert.deepEqual(good.reloaded,['w3']);assert.ok(!('w3' in good.cache));
-  const bad=await answering(false);
-  assert.deepEqual(bad.buttons.map(b=>b.disabled),[false,false]);
-  assert.equal(bad.note.textContent,'No weigh-in to answer about.');assert.deepEqual(bad.reloaded,[]);
-  console.log('session log body weight answer: ok');
-
   const page=fs.readFileSync('static/index.html','utf8');
   assert.match(page,/Body weight in lifts<\/div>/);
   assert.match(page,/<input type="checkbox" id="bodyweight-lifts" onchange="saveBodyweightLifts\(this\)"[^>]*>\s*Count body weight in these exercises/);

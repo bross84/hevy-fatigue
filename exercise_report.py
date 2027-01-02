@@ -42,7 +42,7 @@ def _bodyweight_numbers(db: Session, eid: str, title: str, loads, *, since: str 
     sets = []
     for r in rows:
         day = date_type.fromisoformat(str(r.date))
-        load = loads.load(title, r.weight_lbs, day, r.workout_id, eid)
+        load = loads.load(title, r.weight_lbs, day, eid)
         if load is not None:
             sets.append((str(day), float(load), r.reps))
 

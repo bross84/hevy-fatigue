@@ -67,7 +67,7 @@ def best_session_e1rm(sets, load=None):
 
 def _latest_e1rm_estimates(db, exercise_id, today, loads=None):
     loads = loads or bodyweight_load.current(db)
-    load = lambda r: loads.load(r.exercise_title, r.weight_lbs, r.workout_date, r.workout_id, exercise_id)
+    load = lambda r: loads.load(r.exercise_title, r.weight_lbs, r.workout_date, exercise_id)
     rows = (db.query(WorkoutLog.workout_id, WorkoutLog.weight_lbs, WorkoutLog.reps, WorkoutLog.rpe, WorkoutLog.rir,
                      WorkoutLog.exercise_title, WorkoutSession.workout_date)
             .join(WorkoutSession, WorkoutLog.workout_id == WorkoutSession.hevy_workout_id)

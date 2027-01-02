@@ -1,4 +1,4 @@
-"""Body weight for pull-ups, chin-ups and dips (#392): which lifts, which weigh-in, and the saved answer.
+"""Body weight for pull-ups, chin-ups and dips (#392): which lifts and which weigh-in (#401).
 
 Temporary SQLite only; weigh-ins are handed in or patched and the Hevy client is mocked."""
 import os
@@ -19,6 +19,7 @@ import bodyweight_load
 import database
 import main
 import session_scoring
+import training.bodyweight_stress
 import training_integration
 from database import AppSetting, Base, BodyweightChoice, WorkoutLog, WorkoutSession
 
@@ -39,8 +40,8 @@ def weigh(day, kg):
     return {'date': str(day), 'weight_kg': kg, 'lean_mass_kg': None, 'fat_percent': None}
 
 
-def loads(measurements, answers=None, enabled=True, start=START):
-    return bodyweight_load.Loads(measurements, answers or {}, enabled, start)
+def loads(measurements, enabled=True):
+    return bodyweight_load.Loads(measurements, enabled)
 
 
 class TitleTests(unittest.TestCase):
@@ -58,66 +59,46 @@ class LoadTests(unittest.TestCase):
         day = START + timedelta(days=1)
         book = loads([weigh(day, 80.0)])
         body = 80.0 * LB
-        self.assertAlmostEqual(book.load('Pull Up (Weighted)', 40, day, 'w'), body + 40)
-        self.assertAlmostEqual(book.load('Pull Up', None, day, 'w'), body)
-        self.assertAlmostEqual(book.load('Pull Up (Assisted)', 50, day, 'w'), body - 50)
-        self.assertIsNone(book.load('Pull Up (Assisted)', 400, day, 'w'))
-        self.assertEqual(book.load('Push Up', None, day, 'w'), None)
-        self.assertEqual(book.load('Squat (Barbell)', 225, day, 'w'), 225)
+        self.assertAlmostEqual(book.load('Pull Up (Weighted)', 40, day), body + 40)
+        self.assertAlmostEqual(book.load('Pull Up', None, day), body)
+        self.assertAlmostEqual(book.load('Pull Up (Assisted)', 50, day), body - 50)
+        self.assertIsNone(book.load('Pull Up (Assisted)', 400, day))
+        self.assertEqual(book.load('Push Up', None, day), None)
+        self.assertEqual(book.load('Squat (Barbell)', 225, day), 225)
 
     def test_a_later_weigh_in_is_never_used(self):
         day = START - timedelta(days=10)
         book = loads([weigh(day + timedelta(days=1), 80.0)])
-        self.assertEqual(book.state(day, 'w')['status'], 'unavailable')
-        self.assertEqual(loads([weigh(START + timedelta(days=2), 80.0)]).state(START, 'w')['status'], 'unavailable')
+        self.assertEqual(book.state(day)['status'], 'unavailable')
+        self.assertEqual(loads([weigh(START + timedelta(days=2), 80.0)]).state(START)['status'], 'unavailable')
 
-    def test_before_the_start_nothing_is_asked(self):
-        day = START - timedelta(days=1)
-        self.assertEqual(loads([weigh(day - timedelta(days=60), 80.0)]).state(day, 'w'),
-                         {'status': 'included', 'weight_lbs': 80.0 * LB, 'days_old': 60, 'answered': False})
-        self.assertEqual(loads([weigh(day - timedelta(days=61), 80.0)]).state(day, 'w')['status'], 'unavailable')
-        # A saved answer never matters before the start.
-        self.assertEqual(loads([weigh(day, 80.0)], start=None).state(day, 'w')['status'], 'included')
+    def test_a_weigh_in_counts_for_15_days(self):
+        for day in (START - timedelta(days=1), START + timedelta(days=1)):
+            self.assertEqual(loads([weigh(day - timedelta(days=15), 80.0)]).state(day),
+                             {'status': 'included', 'weight_lbs': 80.0 * LB})
+            self.assertEqual(loads([weigh(day - timedelta(days=16), 80.0)]).state(day),
+                             {'status': 'unavailable', 'weight_lbs': None})
 
-    def test_from_the_start_a_same_day_weigh_in_is_automatic(self):
+    def test_a_same_day_weigh_in_is_averaged_with_the_week(self):
         book = loads([weigh(START - timedelta(days=2), 79.0), weigh(START, 80.0)])
-        self.assertEqual(book.state(START, 'w'),
-                         {'status': 'included', 'weight_lbs': 79.5 * LB, 'days_old': 0, 'answered': False})
+        self.assertEqual(book.state(START), {'status': 'included', 'weight_lbs': 79.5 * LB})
 
-    def test_from_the_start_without_one_it_asks_with_the_raw_weight(self):
+    def test_without_a_weigh_in_that_day_the_average_is_used(self):
         book = loads([weigh(START - timedelta(days=6), 70.0), weigh(START - timedelta(days=4), 77.81)])
-        self.assertEqual(book.state(START, 'w'),
-                         {'status': 'ask', 'weight_lbs': 171.5, 'days_old': 4, 'answered': False})
-        self.assertIsNone(book.load('Pull Up', None, START, 'w'))
-        self.assertEqual(loads([weigh(START - timedelta(days=60), 80.0)]).state(START, 'w')['status'], 'ask')
-        self.assertEqual(loads([weigh(START - timedelta(days=61), 80.0)]).state(START, 'w'),
-                         {'status': 'unavailable', 'weight_lbs': None, 'days_old': None, 'answered': False})
+        self.assertEqual(book.state(START)['status'], 'included')
+        self.assertAlmostEqual(book.state(START)['weight_lbs'], 73.905 * LB)
+        self.assertAlmostEqual(book.load('Pull Up', None, START), 73.905 * LB)
 
-    def choice(self, use, lbs=171.5):
-        return BodyweightChoice(workout_id='w', use=use, weight_lbs=lbs, weighed_on=START - timedelta(days=4))
-
-    def test_yes_keeps_its_weight_and_no_is_remembered(self):
-        revised = [weigh(START - timedelta(days=4), 90.0)]
-        yes = loads(revised, {'w': self.choice(True)})
-        self.assertEqual(yes.state(START, 'w'),
-                         {'status': 'included', 'weight_lbs': 171.5, 'days_old': 4, 'answered': True})
-        self.assertAlmostEqual(yes.load('Pull Up (Weighted)', 40, START, 'w'), 211.5)
-        no = loads(revised, {'w': self.choice(False)})
-        self.assertEqual(no.state(START, 'w'),
-                         {'status': 'declined', 'weight_lbs': 171.5, 'days_old': 4, 'answered': True})
-        self.assertIsNone(no.load('Pull Up (Weighted)', 40, START, 'w'))
-
-    def test_a_same_day_weigh_in_wins_over_either_answer(self):
-        for use in (True, False):
-            state = loads([weigh(START, 80.0)], {'w': self.choice(use)}).state(START, 'w')
-            self.assertEqual((state['status'], state['days_old'], state['answered']), ('included', 0, False))
+    def test_the_limit_is_the_one_training_stress_uses(self):
+        self.assertEqual(bodyweight_load.MAX_AGE_DAYS, 15)
+        self.assertIs(bodyweight_load.MAX_AGE_DAYS, training.bodyweight_stress.MAX_AGE_DAYS)
 
     def test_switch_off_or_no_weigh_ins_leaves_the_logged_weight(self):
         for book in (loads([weigh(START, 80.0)], enabled=False), loads([])):
             self.assertFalse(book.active)
             self.assertFalse(book.applies('Pull Up'))
-            self.assertEqual(book.load('Pull Up (Weighted)', 40, START, 'w'), 40)
-            self.assertIsNone(book.load('Pull Up', None, START, 'w'))
+            self.assertEqual(book.load('Pull Up (Weighted)', 40, START), 40)
+            self.assertIsNone(book.load('Pull Up', None, START))
 
 
 class PickTests(unittest.TestCase):
@@ -125,24 +106,24 @@ class PickTests(unittest.TestCase):
     DAY = START + timedelta(days=1)
 
     def book(self, **picks):
-        return bodyweight_load.Loads([weigh(self.DAY, 80.0)], {}, True, START,
+        return bodyweight_load.Loads([weigh(self.DAY, 80.0)], True,
                                      {key.upper(): value for key, value in picks.items()})
 
     def test_a_picked_push_up_counts_body_weight_plus_added(self):
         book = self.book(push='added')
         self.assertTrue(book.applies('Push Up', 'push'))
-        self.assertAlmostEqual(book.load('Push Up', None, self.DAY, 'w', 'push'), 80.0 * LB)
-        self.assertAlmostEqual(book.load('Push Up', 25, self.DAY, 'w', 'push'), 80.0 * LB + 25)
+        self.assertAlmostEqual(book.load('Push Up', None, self.DAY, 'push'), 80.0 * LB)
+        self.assertAlmostEqual(book.load('Push Up', 25, self.DAY, 'push'), 80.0 * LB + 25)
 
     def test_a_picked_assisted_exercise_subtracts(self):
         book = self.book(nordic='assisted')
-        self.assertAlmostEqual(book.load('Nordic Curl', 30, self.DAY, 'w', 'nordic'), 80.0 * LB - 30)
+        self.assertAlmostEqual(book.load('Nordic Curl', 30, self.DAY, 'nordic'), 80.0 * LB - 30)
 
     def test_a_default_turned_off_keeps_the_logged_weight(self):
         book = self.book(pull='off')
         self.assertIsNone(book.kind('Pull Up (Weighted)', 'pull'))
         self.assertFalse(book.applies('Pull Up (Weighted)', 'pull'))
-        self.assertEqual(book.load('Pull Up (Weighted)', 40, self.DAY, 'w', 'pull'), 40)
+        self.assertEqual(book.load('Pull Up (Weighted)', 40, self.DAY, 'pull'), 40)
 
     def test_ids_match_in_any_case_and_a_missing_id_uses_the_title(self):
         book = self.book(AbC='added', xyz='off')
@@ -161,7 +142,7 @@ class StressKindTests(unittest.TestCase):
 
     def kinds(self, measurements=None, enabled=True, picks=None):
         measurements = [weigh(START, 80.0)] if measurements is None else measurements
-        book = bodyweight_load.Loads(measurements, {}, enabled, START, picks or {})
+        book = bodyweight_load.Loads(measurements, enabled, picks or {})
         return bodyweight_load.StressKinds(book, self.TITLES)
 
     def test_each_rule(self):
@@ -239,39 +220,15 @@ class RouteCase(unittest.TestCase):
                                    weight_lbs=40.0, reps=6, rpe=8))
         self.db.commit()
 
-    def put(self, key, use):
-        return self.client.put(f'/api/workout-sessions/{key}/bodyweight', json={'use': use})
-
 
 class RouteTests(RouteCase):
-    def test_answering_and_changing_the_answer(self):
-        r = self.put('pull', True)
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(r.json(), {'status': 'included', 'weight_lbs': 171.5, 'days_old': 4, 'answered': True})
-        r = self.put('pull', False)
-        self.assertEqual((r.json()['status'], r.json()['weight_lbs']), ('declined', 171.5))
-        r = self.put('pull', True)
-        self.assertEqual(r.json()['status'], 'included')
-        row = self.db.query(BodyweightChoice).one()
-        self.assertEqual((row.workout_id, row.use, row.weight_lbs, row.weighed_on),
-                         ('pull', True, 171.5, START - timedelta(days=4)))
-
-    def test_unknown_workout_or_no_matching_lift_is_404(self):
-        self.assertEqual(self.put('missing', True).status_code, 404)
-        self.assertEqual(self.put('squat', True).status_code, 404)
-
-    def test_nothing_to_answer_is_409(self):
-        self.weighed = [weigh(START, 80.0)]
-        r = self.put('pull', True)
-        self.assertEqual(r.status_code, 409, r.text)
-        self.assertIsInstance(r.json()['detail'], str)
-        self.weighed = []
-        self.assertEqual(self.put('pull', True).status_code, 409)
-        self.weighed = [weigh(START - timedelta(days=4), 77.81)]
-        self.db.add(AppSetting(key=bodyweight_load.ENABLED_SETTING, value='0'))
+    def test_a_saved_answer_is_ignored_and_the_route_is_gone(self):
+        self.db.add(BodyweightChoice(workout_id='pull', use=False, weight_lbs=171.5,
+                                     weighed_on=START - timedelta(days=4)))
         self.db.commit()
-        self.assertEqual(self.put('pull', True).status_code, 409)
-        self.assertEqual(self.db.query(BodyweightChoice).count(), 0)
+        self.assertEqual(bodyweight_load.current(self.db).state(START)['status'], 'included')
+        r = self.client.put('/api/workout-sessions/pull/bodyweight', json={'use': True})
+        self.assertIn(r.status_code, (404, 405))
 
     def test_the_settings_switch(self):
         self.assertEqual(self.client.get('/api/settings/bodyweight-lifts').json(), {'enabled': True})
@@ -354,17 +311,18 @@ class ChoiceTests(RouteCase):
         self.assertEqual(self.choose('nothing', True).status_code, 404)
         self.assertEqual(self.stored(), {})
 
-    def test_the_question_follows_the_choices(self):
-        self.log('p', 'push', 'Push Up')
-        self.log('q', 'pull', 'Pull Up')
-        self.assertEqual(self.put('p', True).status_code, 404)
+    def test_body_weight_follows_the_choices(self):
+        def counted():
+            book = bodyweight_load.current(self.db)
+            return [book.load(title, 10, START, key) for title, key in (('Push Up', 'push'), ('Pull Up', 'pull'))]
+        body = 77.81 * LB + 10
+        self.assertEqual(counted(), [10, body])
         self.choose('push', True)
         self.choose('pull', False)
-        self.assertEqual(self.put('p', True).status_code, 200)
-        self.assertEqual(self.put('q', True).status_code, 404)
+        self.assertEqual(counted(), [body, 10])
         self.db.add(AppSetting(key=bodyweight_load.ENABLED_SETTING, value='0'))
         self.db.commit()
-        self.assertEqual(self.put('p', True).status_code, 409)
+        self.assertEqual(counted(), [10, 10])
 
 
 class TitleReadTests(unittest.TestCase):

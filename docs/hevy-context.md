@@ -3360,20 +3360,17 @@ Body weight in volume and estimated max (`bodyweight_load.py`), for pull-ups, ch
 (#396 lets the athlete add or remove bodyweight exercises, see below):
 - Plain is body weight, weighted is body weight plus added, assisted is body weight minus assistance. By default
   band, machine, scapular, muscle-up, bench and floor versions stay as logged, as do push-ups and everything else.
-- It shows in workout details and on the Exercises page, past workouts included. A weigh-in dated the workout day
-  is used automatically (7-day average). Workouts before the start use the 7-day average at most 60 days old and
-  ask nothing. Later workouts with no weigh-in that day ask in workout details, offering the last weigh-in from
-  the past 60 days; Yes uses exactly the weight shown, and one tap changes the answer. A same-day weigh-in that
-  arrives later replaces either answer. A weigh-in dated after the workout is never used.
-- Unanswered, No, or no usable weigh-in: workout details keep the logged numbers, and Exercises charts and
-  records leave those sets out.
+- It shows in workout details and on the Exercises page, past workouts included. Every workout uses the 7-day
+  average on the latest weigh-in on or before the workout day, at most 15 days old, automatically (#401). A
+  weigh-in dated after the workout is never used.
+- No usable weigh-in: workout details keep the logged numbers, and Exercises charts and records leave those sets
+  out.
 - Settings -> Body weight in lifts (app setting `bodyweight_lifts_enabled`, on unless `0`). With it off, or with
   no weigh-ins at all, these lifts behave as before everywhere.
-- Answers are in the host table `bodyweight_choices`, kept by a full sync.
-- Routes: `PUT /api/workout-sessions/{id}/bodyweight` (`{"use": true|false}`; 404 for an unknown workout or one
-  with no such lift, 409 when there is nothing to answer) and `GET`/`PUT /api/settings/bodyweight-lifts`
-  (`{"enabled": ...}`). Session detail adds `bodyweight` and, per exercise, `bodyweight_applies` and
-  `bodyweight_lbs`; exercise metrics adds `includes_bodyweight`; session counts add `unscored_no_rpe`.
+- The host table `bodyweight_choices` holds answers saved before #401. It is no longer read; it is kept for
+  rollback, and a full sync still keeps it.
+- Routes: `GET`/`PUT /api/settings/bodyweight-lifts` (`{"enabled": ...}`). Session detail adds `bodyweight`
+  and, per exercise, `bodyweight_applies` and `bodyweight_lbs`; exercise metrics adds `includes_bodyweight`; session counts add `unscored_no_rpe`.
 
 Deliberately unchanged: saved and imported records (`weight_lbs`, `estimated_1rm`, Hevy payloads), recommendation
 history, the coach's loads, recoverable volume, the fatigue
@@ -3391,8 +3388,8 @@ Tests: `tests/test_session_scoring.py`, `tests/test_bodyweight_load.py`, `tests/
   "not logged yet" button.
 - Defaults are unchanged (the title rule in `bodyweight_load.kind`). Any can be removed and any other bodyweight
   exercise added. There are no percentages: full body weight, plus added weight or minus assistance.
-- Choices apply to past workouts too, and the weigh-in rules, the question and the switch work the same for every
-  chosen exercise. The dashboard's stress is never affected; since #394 the training stress index follows these
+- Choices apply to past workouts too, and the weigh-in rule and the switch work the same for every chosen
+  exercise. The dashboard's stress is never affected; since #394 the training stress index follows these
   choices.
 - Only differences from the title rule are stored, in the host table `bodyweight_exercises` by upper-case exercise
   ID (`added`, `assisted`, `off`), so a rename keeps the choice. A full sync keeps them.
@@ -3458,11 +3455,25 @@ This is the training side's stress (Stress page, live stress and load on Log, th
   weight entered is ignored. Reps-and-RPE sets never set the 84-day reference.
 - A bodyweight set with no RPE adds nothing (`unrated_sets`). Other lifts keep the RPE 5 estimate (#400).
 - Body weight is the 7-day average on the latest weigh-in on or before the workout's local day, at most 15 days old.
-  Nothing is asked and the workout-details answers are not used. With no usable weigh-in, or the switch off, the
-  switched-on lifts are scored from reps and RPE alone.
+  Nothing is asked; since #401 volume and estimated max use the same rule. With no usable weigh-in, or the switch
+  off, the switched-on lifts are scored from reps and RPE alone.
 - Past workouts are rescored, including the coach's figures. Nothing is stored and nothing typed changes: saved sets,
   drafts, Hevy payloads, estimated maxes, TMs, suggested weights and the loads the coach sees are as logged. Saved
   coach reports are not regenerated.
 - Code: `training/bodyweight_stress.py`, `bodyweight_load.StressKinds`, `host_history.bodyweight_kind` through
   `training/host_reader.py`. Tests: `training/tests/test_bodyweight_stress.py`, `training/tests/test_stress_route.py`,
   `tests/test_bodyweight_load.py`, `tests/test_coaching_stress.py`, `training/tests/test_log_set_stress.cjs`.
+
+## One weigh-in rule for body weight, and no question (2027-01-01, local; #401)
+
+- Volume, estimated max and training stress use one rule for every workout, past and new: the 7-day average on the
+  latest weigh-in on or before the workout day, at most 15 days old (`training.bodyweight_stress.MAX_AGE_DAYS`),
+  used automatically.
+- The "Use the last weigh-in?" question, its buttons and `PUT /api/workout-sessions/{id}/bodyweight` are removed.
+  Saved answers are ignored; their rows and the `bodyweight_choices` table stay.
+- With no usable weigh-in nothing new is shown. Past workouts can show different numbers, because nothing is stored.
+- The Settings switch, the exercise picker, the dashboard's fatigue (including its use of
+  `bodyweight_sets_start`) and the training stress formula are unchanged.
+
+Tests: `tests/test_bodyweight_load.py`, `tests/test_session_log_detail.py`, `tests/test_session_log_text.cjs`,
+`tests/test_session_log_ui.cjs`.
